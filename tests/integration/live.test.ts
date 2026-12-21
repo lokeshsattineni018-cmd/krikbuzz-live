@@ -3,7 +3,7 @@ import { start } from '../../apps/api/src/app';
 import { deliver, fresh } from '../../apps/api/src/scoreboard/engine';
 import { contract } from '../contract/http';
 import { env, fan, prefix, until } from './stack';
-import type { Ball } from '../../packages/shared';
+import { INTERVAL, type Ball } from '../../packages/shared';
 import { Store } from '../../apps/api/src/database/store';
 
 const nodes: Awaited<ReturnType<typeof start>>[] = [];
@@ -116,7 +116,7 @@ describe('MongoDB, Redis, Nest HTTP, native WebSockets', () => {
     await until(async () => (await left.db.head()) >= 2, 7000);
     const history = await right.db.after(0);
     expect(history[1].timestamp - history[0].timestamp).toBeLessThanOrEqual(3000);
-    expect(history[1].timestamp - history[0].timestamp).toBeGreaterThanOrEqual(2500);
+    expect(history[1].timestamp - history[0].timestamp).toBeGreaterThanOrEqual(INTERVAL);
     const key = name + ':owner';
     const owner = await left.bus.client.get(key);
     expect([left.bus.id, right.bus.id]).toContain(owner);

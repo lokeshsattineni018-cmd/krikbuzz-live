@@ -14,7 +14,7 @@ Use the reset durations from Groq's response headers for requests and tokens and
 
 ## What fits
 
-At 2.5 seconds per ball, the demo schedules 24 deliveries per minute, 1,440 per hour and 34,560 per day. Even perfect batches of eight distinct deliveries would take 4,320 requests per day if nothing were reused. The commentary budget below is 20 daily requests. A novel remote generation for every ball cannot fit those limits. Model-generated patterns shared across equivalent outcomes are a deliberate compromise. Verify that the evaluator accepts reuse. If every delivery needs fresh remote inference, budget additional model capacity or run local inference.
+At the Phase 2 target of 1.6 seconds per ball, the demo averages 37.5 deliveries per minute, 2,250 per hour and 54,000 per day before scheduling delays. Even perfect batches of eight distinct deliveries would take 6,750 requests per day if nothing were reused. The commentary budget below is 20 daily requests. A novel remote generation for every ball cannot fit those limits. Model-generated patterns shared across equivalent outcomes are a deliberate compromise. Verify that the evaluator accepts reuse. If every delivery needs fresh remote inference, budget additional model capacity or run local inference.
 
 | Purpose | Share | Requests/min | Requests/day | Tokens/min | Tokens/day |
 | --- | ---: | ---: | ---: | ---: | ---: |

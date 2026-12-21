@@ -1,5 +1,6 @@
 export const OVERS = 5;
-export const INTERVAL = 2500;
+// Keep headroom for a delayed scheduler tick within the three-second delivery deadline.
+export const INTERVAL = 1600;
 export type Outcome =
   'dot' | 'one' | 'two' | 'three' | 'four' | 'six' | 'wicket' | 'wide' | 'noBall' | 'noBallFour';
 export type Batter = {

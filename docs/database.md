@@ -12,8 +12,12 @@ Each document carries its matchId, cycle, seq, innings, over, attempted legal po
 
 The unique index on (matchId, seq) supports ordered replay. The second index on (matchId, cycle, innings, over, seq) supports later settlement and statistics. A match update and delivery insert share the same session. Only the committed delivery is published. A failed transaction does not leave a reserved number behind.
 
-The append-only log has no TTL. At the target rate, plan for 34,560 documents per day plus indexes and oplog. Inspect storage growth on the target hardware. Never delete records still needed for the required since contract.
+The append-only log has no TTL. At the target rate, plan for 54,000 documents per day plus indexes and oplog. Inspect storage growth on the target hardware. Never delete records still needed for the required since contract.
 
-## Later collections
+## Accounts, sessions and predictions
 
-Users will have a normalized unique email, password hash, display name and server-controlled role. Predictions will be unique by matchId, cycle, innings, over and userId, with settlement tied to the final legal delivery. Chat will reference a user and match and keep only approved messages ordered by time. These collections and their endpoints are intentionally outside Phase 1.
+Users have a normalized unique email, display name, server-controlled role and private salted password representation. Sessions have a unique token digest, user reference and expiry. A TTL index handles eventual cleanup independently of the synchronous expiry check.
+
+Predictions are unique by matchId, cycle, innings, over and userId. Each stores the public name, submitted sequence, status, bucket and eventual points, runs and settlement sequence. The leaderboard aggregates only scored records up to a captured match sequence. New cycles reset the displayed aggregate without deleting earlier records.
+
+On an upgrade from Phase 1, the API reconstructs openedOver and overRuns from the last over and patches the current match snapshot under a sequence check. Older immutable events keep their original shape. Use a coordinated upgrade of both producers. Keep a backup before changing any existing database.
