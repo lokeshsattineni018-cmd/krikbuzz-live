@@ -15,7 +15,8 @@
     "test": "vitest run tests/unit",
     "test:integration": "vitest run tests/integration --no-file-parallelism",
     "test:load": "node tests/load/fans.mjs",
-    "format": "prettier --write 'apps/**/src/**/*.{ts,tsx,css}' 'tests/**/*.{ts,mjs}' 'packages/**/*.ts'"
+    "format": "prettier --write 'apps/**/src/**/*.{ts,tsx,css}' 'tests/**/*.{ts,mjs}' 'packages/**/*.ts'",
+    "admin:create": "node dist/apps/api/src/auth/provision.js"
   },
   "dependencies": {
     "@nestjs/common": "^11.1.0",
