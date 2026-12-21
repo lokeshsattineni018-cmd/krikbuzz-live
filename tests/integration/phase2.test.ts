@@ -1,4 +1,4 @@
-import { it, expect, afterEach } from 'vitest';
+import { it, expect, afterEach, vi } from 'vitest';
 import request from 'supertest';
 import { WebSocket } from 'ws';
 import { randomUUID } from 'node:crypto';
@@ -232,4 +232,59 @@ it('voids a short chase and its unplayed next over, then resets standings by cyc
   await pickBall(a, 'dot');
   expect(await a.db.predictions.board()).toMatchObject({ cycle: 2, leaderboard: [] });
   expect(await a.db.predictions.tickets.countDocuments({ cycle: 1 })).toBe(3);
+});
+it('rolls back ball six and every award together if settlement fails, then succeeds on retry', async () => {
+  const node = await host();
+  const token = (await signup(node, 'rollback')).body.token;
+  await predict(node, token).expect(201);
+  for (let i = 0; i < 5; i++) await pickBall(node, 'dot');
+  const before = await node.db.snapshot();
+  const settle = node.db.predictions.settle.bind(node.db.predictions);
+  const fault = vi.spyOn(node.db.predictions, 'settle').mockImplementationOnce(async (ball, txn) => {
+    await settle(ball, txn);
+    throw Error('Interrupted after awards');
+  });
+  try {
+    await expect(pickBall(node, 'one')).rejects.toThrow('Interrupted after awards');
+  } finally {
+    fault.mockRestore();
+  }
+  expect(await node.db.snapshot()).toEqual(before);
+  expect(await node.db.after(5)).toEqual([]);
+  const owner = await node.accounts.require('Bearer ' + token);
+  expect((await node.db.predictions.mine(owner)).predictions[0]).toMatchObject({
+    status: 'pending',
+    points: null,
+    runs: null,
+  });
+  expect((await node.db.predictions.board()).leaderboard).toEqual([]);
+  const retry = await pickBall(node, 'one');
+  expect(retry.seq).toBe(6);
+  expect((await node.db.predictions.board()).leaderboard).toMatchObject([{ played: 1, points: 10 }]);
+});
+
+it('recovers a Phase 1 snapshot mid-over without reopening picks or changing the original delivery log', async () => {
+  const node = await host();
+  for (const result of ['one', 'one', 'two', 'dot', 'dot', 'dot', 'wide', 'noBallFour'] as const)
+    await pickBall(node, result);
+  const unset = { 'score.openedOver': 1, 'score.overRuns': 1, 'score.boardRevision': 1 };
+  await node.db.matches.collection.updateOne({ matchId: 'demo' }, { $unset: unset });
+  await node.db.balls.collection.updateMany({ matchId: 'demo' }, { $unset: unset });
+  const history = await node.db.after(0);
+  await node.close();
+  const upgraded = await host();
+  expect(await upgraded.db.snapshot()).toMatchObject({
+    seq: 8,
+    legal: 6,
+    openedOver: 2,
+    overRuns: 6,
+    boardRevision: 8,
+  });
+  expect(await upgraded.db.after(0)).toEqual(history);
+  const token = (await signup(upgraded, 'upgrade')).body.token;
+  await predict(upgraded, token, 2).expect(409);
+  await predict(upgraded, token, 3).expect(201);
+  const ball = await pickBall(upgraded, 'one');
+  expect(ball.score.overRuns).toBe(7);
+  expect(ball.seq).toBe(9);
 });
