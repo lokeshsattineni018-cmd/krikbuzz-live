@@ -2,9 +2,17 @@ import mongoose, { Schema } from 'mongoose';
 import { INTERVAL, type Ball, type State } from '../../../../packages/shared';
 import { deliver, fresh } from '../scoreboard/engine';
 import { choose } from '../simulator/outcome';
-const matches = new Schema<{ matchId: string; seq: number; score: State; nextAt: number }>(
+import { Predictions } from '../predictions/service';
+const matches = new Schema<{
+  predictionVersion: number;
+  matchId: string;
+  seq: number;
+  score: State;
+  nextAt: number;
+}>(
   {
     matchId: { type: String, required: true, unique: true },
+    predictionVersion: { type: Number, default: 0 },
     seq: { type: Number, required: true },
     nextAt: { type: Number, required: true },
     score: { type: Schema.Types.Mixed, required: true },
@@ -43,15 +51,43 @@ export class Store {
   readonly conn = mongoose.createConnection();
   readonly matches = this.conn.model('Match', matches);
   readonly balls = this.conn.model('Ball', deliveries);
+  readonly predictions = new Predictions(this);
   async open(uri: string) {
     await this.conn.openUri(uri, { serverSelectionTimeoutMS: 4000, maxPoolSize: 32, autoIndex: false });
     await this.matches.createIndexes();
     await this.balls.createIndexes();
+    await this.predictions.tickets.createIndexes();
     await this.matches.updateOne(
       { matchId: 'demo' },
       { $setOnInsert: { seq: 0, score: fresh(), nextAt: 0 } },
       { upsert: true },
     );
+    // One-time compatibility repair for a Phase 1 score, guarded by its cursor.
+    const current = await this.snapshot();
+    if (current.openedOver === undefined) {
+      const last = current.seq ? (await this.after(current.seq - 1, current.seq))[0] : undefined;
+      const openedOver = last?.over ?? 0;
+      const history = await this.balls
+        .find({
+          matchId: 'demo',
+          cycle: current.cycle,
+          innings: current.innings,
+          over: openedOver,
+          seq: { $lte: current.seq },
+        })
+        .select({ totalRuns: 1 })
+        .lean();
+      await this.matches.updateOne(
+        { matchId: 'demo', seq: current.seq },
+        {
+          $set: {
+            'score.openedOver': openedOver,
+            'score.overRuns': history.reduce((v, b) => v + b.totalRuns, 0),
+            'score.boardRevision': current.seq,
+          },
+        },
+      );
+    }
   }
   async head() {
     return (
@@ -69,24 +105,30 @@ export class Store {
       .lean()) as Ball[];
   }
   // MongoDB's sequence and due-time check fences a delayed producer after a lease change.
-  async append(seed: number, now = Date.now()): Promise<Ball | undefined> {
-    const eligible = await this.matches.exists({ matchId: 'demo', nextAt: { $lte: now } });
+  async append(seed: number, now = Date.now(), manual = false): Promise<Ball | undefined> {
+    const due = manual ? {} : { nextAt: { $lte: now } };
+    const eligible = manual || (await this.matches.exists({ matchId: 'demo', ...due }));
     if (!eligible) return;
     return this.conn.transaction(
       async (session) => {
         const before = await this.matches
-          .findOne({ matchId: 'demo', nextAt: { $lte: now } })
+          .findOne({ matchId: 'demo', ...due })
           .session(session)
           .lean();
         if (!before) return;
-        const event = deliver(before.score as State, choose(seed, before.seq + 1), now);
+        const event = deliver(
+          before.score as State,
+          choose(seed, before.seq + 1),
+          Math.max(now, before.score.updatedAt),
+        );
         const updated = await this.matches.updateOne(
-          { matchId: 'demo', seq: before.seq, nextAt: { $lte: now } },
-          { $set: { score: event.score, seq: event.seq, nextAt: now + INTERVAL } },
+          { matchId: 'demo', seq: before.seq, ...due },
+          { $set: { score: event.score, seq: event.seq, nextAt: event.timestamp + INTERVAL } },
           { session },
         );
         if (!updated.modifiedCount) return;
         await this.balls.create([event], { session });
+        await this.predictions.settle(event, session);
         return event;
       },
       { readPreference: 'primary', writeConcern: { w: 'majority' } },

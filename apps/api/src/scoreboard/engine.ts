@@ -46,6 +46,9 @@ export function fresh(now = Date.now(), cycle = 1, seq = 0, target: number | nul
     extras: 0,
     legal: 0,
     overs: '0.0',
+    openedOver: 0,
+    overRuns: 0,
+    boardRevision: 0,
     striker: 0,
     nonStriker: 1,
     bowler: 0,
@@ -96,6 +99,8 @@ export function deliver(prev: State, input: Outcome, timestamp: number): Ball {
     extras = legal ? 0 : 1;
   const over = Math.floor(s.legal / 6) + 1,
     ball = (s.legal % 6) + 1;
+  s.overRuns = (s.openedOver === over ? s.overRuns : 0) + runs + extras;
+  s.openedOver = over;
   const bat = s.batters[s.striker],
     bowl = s.bowlers[s.bowler];
   bat.runs += runs;
@@ -135,6 +140,10 @@ export function deliver(prev: State, input: Outcome, timestamp: number): Ball {
   }
   s.seq++;
   s.updatedAt = timestamp;
+  s.boardRevision =
+    s.cycle !== prev.cycle || s.status !== 'playing' || (legal && ball === 6)
+      ? s.seq
+      : prev.boardRevision;
   return {
     type: 'ball',
     matchId: s.id,

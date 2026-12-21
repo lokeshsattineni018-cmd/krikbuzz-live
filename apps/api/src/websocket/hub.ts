@@ -5,7 +5,14 @@ import { setTimeout as delay } from 'node:timers/promises';
 import { sequence } from '../matches/query';
 import type { Store } from '../database/store';
 
-type Peer = { socket: WebSocket; sent: number; high: number; busy: boolean; alive: boolean };
+type Peer = {
+  board: number | null;
+  socket: WebSocket;
+  sent: number;
+  high: number;
+  busy: boolean;
+  alive: boolean;
+};
 const MAX_QUEUE = 512 * 1024;
 export class Hub {
   private wss = new WebSocketServer({ noServer: true, perMessageDeflate: false, maxPayload: 1024 });
@@ -36,7 +43,9 @@ export class Hub {
           (req.headers.origin && !origins.includes(req.headers.origin))
         )
           return void reject();
-        this.wss.handleUpgrade(req, socket, head, (ws) => this.join(ws, since));
+        this.wss.handleUpgrade(req, socket, head, (ws) =>
+          this.join(ws, since, q.get('leaderboard') === '1'),
+        );
       } catch {
         reject();
       }
@@ -51,8 +60,15 @@ export class Hub {
       }
     }, 15000);
   }
-  private join(socket: WebSocket, since: number) {
-    const peer = { socket, sent: since, high: since, busy: true, alive: true } as Peer;
+  private join(socket: WebSocket, since: number, wantsBoard: boolean) {
+    const peer = {
+      board: wantsBoard ? -1 : null,
+      socket,
+      sent: since,
+      high: since,
+      busy: true,
+      alive: true,
+    } as Peer;
     this.peers.add(peer);
     this.onCount(this.size);
     socket.on('pong', () => (peer.alive = true));
@@ -119,8 +135,33 @@ export class Hub {
     if (!this.size || this.recovering) return;
     this.recovering = true;
     try {
-      const seq = await this.db.head();
+      const subscribers = [...this.peers].filter((p) => p.board !== null);
+      const snapshot = subscribers.length ? await this.db.snapshot() : undefined;
+      const seq = snapshot?.seq ?? (await this.db.head());
       for (const peer of this.peers) this.advance(peer, seq);
+      // Opt-in peers get a separate leaderboard frame only after the corresponding ball.
+      // Aggregate once per hub, regardless of the number of listeners.
+      if (snapshot) {
+        const revision = snapshot.boardRevision;
+        const ready = subscribers.filter(
+          (p) => p.board !== null && p.board < revision && !p.busy && p.sent >= revision,
+        );
+        if (ready.length) {
+          const board = await this.db.predictions.board(snapshot);
+          const raw = JSON.stringify({
+            type: 'leaderboard',
+            matchId: 'demo',
+            throughSeq: revision,
+            cycle: board.cycle,
+            leaderboard: board.leaderboard,
+          });
+          for (const p of ready) {
+            if (p.socket.readyState !== WebSocket.OPEN || p.socket.bufferedAmount >= MAX_QUEUE) continue;
+            p.socket.send(raw);
+            p.board = revision;
+          }
+        }
+      }
     } finally {
       this.recovering = false;
     }

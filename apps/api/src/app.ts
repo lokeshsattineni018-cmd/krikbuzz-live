@@ -1,5 +1,8 @@
 import 'reflect-metadata';
-import { INTERVAL } from '../../../packages/shared';
+import { Accounts } from './auth/accounts';
+import { AuthController } from './auth/controller';
+import { PlayController, ADD_BALL } from './predictions/controller';
+import { INTERVAL, type Ball } from '../../../packages/shared';
 import { Module, Logger, ConsoleLogger } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import type { Config } from './config/env';
@@ -21,7 +24,26 @@ export async function start(
     void bus.seen(n).catch(warn);
   };
   const hub = new Hub(db, onCount);
-  @Module({ controllers: [Health, Matches], providers: [{ provide: Store, useValue: db }] })
+  const accounts = new Accounts(db.conn, bus.client, options.namespace);
+  function announce(event: Ball) {
+    const raw = JSON.stringify(event);
+    hub.broadcast(raw);
+    void bus.publish(raw).catch(warn);
+  }
+  async function manual() {
+    const event = await db.append(conf.SEED, Date.now(), true);
+    if (!event) throw new Error('Could not commit manual delivery');
+    announce(event);
+    return event;
+  }
+  @Module({
+    controllers: [Health, Matches, AuthController, PlayController],
+    providers: [
+      { provide: Store, useValue: db },
+      { provide: Accounts, useValue: accounts },
+      { provide: ADD_BALL, useValue: manual },
+    ],
+  })
   class Api {}
   const app = await NestFactory.create(Api, {
     abortOnError: false,
@@ -53,9 +75,7 @@ export async function start(
       return;
     }
     due = event.timestamp + INTERVAL;
-    const raw = JSON.stringify(event);
-    hub.broadcast(raw);
-    void bus.publish(raw).catch(warn);
+    announce(event);
   }
   async function close() {
     if (stopped) return;
@@ -68,6 +88,7 @@ export async function start(
   }
   try {
     await db.open(conf.MONGODB_URI);
+    await accounts.index();
     await bus.open((raw) => hub.broadcast(raw));
     app.enableCors({ origin: conf.WEB_ORIGINS });
     hub.attach(app.getHttpServer(), conf.WEB_ORIGINS);
@@ -89,7 +110,7 @@ export async function start(
               });
         }, 50),
       );
-    return { app, db, hub, bus, close };
+    return { app, db, hub, bus, accounts, close };
   } catch (err) {
     await close();
     throw err;

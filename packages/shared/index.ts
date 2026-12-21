@@ -26,6 +26,9 @@ export type State = {
   extras: number;
   legal: number;
   overs: string;
+  openedOver: number;
+  overRuns: number;
+  boardRevision: number;
   striker: number;
   nonStriker: number;
   bowler: number;
@@ -64,10 +67,30 @@ export type Ball = {
   score: State;
 };
 
-export type User = { id:string; name:string; email:string; role:'fan'|'admin' };
-export const buckets = ['0-5','6-10','11+'] as const;
-export type Bucket = typeof buckets[number];
-export type PredictionWindow={cycle:number; innings:1|2; over:number};
-export type Standing={rank:number; userId:string; name:string; points:number; correct:number; played:number};
-export type Leaderboard={matchId:'demo'; cycle:number; seq:number; leaderboard:Standing[]};
-export type PickRecord = PredictionWindow & {bucket:Bucket; status:'pending'|'scored'|'void'; points:number|null; runs:number|null};
+export type User = { id: string; name: string; email: string; role: 'fan' | 'admin' };
+export const buckets = ['0-5', '6-10', '11+'] as const;
+export type Bucket = (typeof buckets)[number];
+export type PredictionWindow = { cycle: number; innings: 1 | 2; over: number };
+export type Standing = {
+  rank: number;
+  userId: string;
+  name: string;
+  points: number;
+  correct: number;
+  played: number;
+};
+export type Leaderboard = { matchId: 'demo'; cycle: number; seq: number; leaderboard: Standing[] };
+export type PickRecord = PredictionWindow & {
+  bucket: Bucket;
+  status: 'pending' | 'scored' | 'void';
+  points: number | null;
+  runs: number | null;
+};
+
+// An attempted delivery opens the over, including a wide before its first legal ball.
+export function nextWindow(s: State): PredictionWindow {
+  if (s.status === 'playing' && s.openedOver < s.maxOvers)
+    return { cycle: s.cycle, innings: s.innings, over: s.openedOver + 1 };
+  if (s.innings === 1) return { cycle: s.cycle, innings: 2, over: 1 };
+  return { cycle: s.cycle + 1, innings: 1, over: 1 };
+}

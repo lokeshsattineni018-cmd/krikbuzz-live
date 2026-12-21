@@ -1,5 +1,6 @@
 import {
   Controller,
+  Header,
   Get,
   Inject,
   Param,
@@ -10,14 +11,16 @@ import {
 } from '@nestjs/common';
 import type { ServerResponse } from 'node:http';
 import { once } from 'node:events';
+import { nextWindow } from '../../../../packages/shared';
 import { Store } from '../database/store';
 import { sequence } from './query';
 
 @Controller('api/matches')
 export class Matches {
   constructor(@Inject(Store) private db: Store) {}
-  @Get() async matches() {
-    return { matches: [await this.db.snapshot()] };
+  @Get() @Header('Cache-Control', 'no-store') async matches() {
+    const score = await this.db.snapshot();
+    return { matches: [{ ...score, nextPrediction: nextWindow(score) }] };
   }
   @Get(':id/balls') async deliveries(
     @Param('id') id: string,
