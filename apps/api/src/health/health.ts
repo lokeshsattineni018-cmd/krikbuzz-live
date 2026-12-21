@@ -1,5 +1,7 @@
-import {Controller,Get} from '@nestjs/common';
+import { Controller, Get } from '@nestjs/common';
 @Controller('api')
-export class Health{
- @Get('health') health(){return {status:'ok'}}
+export class Health {
+  @Get('health') health() {
+    return { status: 'ok' };
+  }
 }

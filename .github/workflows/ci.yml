@@ -1,0 +1,42 @@
+name: Verify Phase 1
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --global pnpm@11.25.0
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: docker compose up -d --wait mongo redis
+      - run: pnpm test:integration
+      - run: docker compose up -d --wait --build
+      - run: DOMAIN=example.org WEB_ORIGINS=https://example.org docker compose -f docker-compose.yml -f infrastructure/production.yml config --quiet
+      - run: node tests/load/idle.mjs
+        env:
+          IDLE_SECONDS: 12
+      - run: node tests/load/fans.mjs | tee result.json
+        shell: bash
+        env:
+          BASE_URLS: http://127.0.0.1:4000,http://127.0.0.1:4001
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: WebSocket-delivery-results
+          path: result.json
+          if-no-files-found: ignore
+      - if: always()
+        run: docker compose down

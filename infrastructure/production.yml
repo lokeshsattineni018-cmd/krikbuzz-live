@@ -1,0 +1,31 @@
+services:
+  mongo:
+    ports: !reset []
+  redis:
+    ports: !reset []
+  api:
+    ports: !reset []
+  api2:
+    ports: !reset []
+  web:
+    ports: !reset []
+    build:
+      args:
+        NEXT_PUBLIC_API_URL: ""
+  edge:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      DOMAIN: ${DOMAIN:?Set the DNS hostname}
+    ports: ["80:80","443:443"]
+    volumes:
+      - ./infrastructure/Caddyfile:/etc/caddy/Caddyfile:ro
+      - certs:/data
+      - caddyconfig:/config
+    depends_on:
+      api: { condition: service_healthy }
+      api2: { condition: service_healthy }
+      web: { condition: service_healthy }
+volumes:
+  certs:
+  caddyconfig:
