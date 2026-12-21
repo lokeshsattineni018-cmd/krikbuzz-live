@@ -1,8 +1,8 @@
 # Krikbuzz Live
 
-Phase 1 is a runnable five-over India vs Australia simulation with a minimal live scoreboard. The backend serves the score, keeps every delivery in MongoDB and streams the same sequence through two WebSocket instances.
+Phase 2 adds fan accounts, admin-controlled simulation, next-over predictions and live standings to the five-over India vs Australia demo. The backend serves the score, keeps every delivery in MongoDB and streams the same sequence through two WebSocket instances.
 
-**Start here:** [Measured results](docs/phase-1-report.md) · [How reconnect works](docs/websocket-recovery.md) · [Tests](docs/testing.md) · [Deployment](docs/deployment.md)
+[Try Phase 2](docs/phase-2.md) · [Phase 2 results](docs/phase-2-report.md) · [Phase 1 results](docs/phase-1-report.md) · [How reconnect works](docs/websocket-recovery.md) · [Tests](docs/testing.md) · [Deployment](docs/deployment.md)
 
 ## Quick start with Docker
 
@@ -38,7 +38,7 @@ For simultaneous edits, `pnpm dev` starts the API in watch mode. Use `pnpm build
 
 ## Phase boundary
 
-The service provides exactly the Phase 1 read contracts below. It exposes no manual simulation route. Authentication, user prediction scoring, chat, live model calls, Ask, final page design and offline support are outside this build. The offline scorecard PWA comes before optional wicket push and voice input.
+The original read contracts below still work. See [the Phase 2 API](docs/phase-2.md) for signup, login, predictions, standings and admin simulation. Chat, external AI calls, Ask, final page design and offline support are outside this build. The offline scorecard PWA comes before optional wicket push and voice input.
 
 | Request | Response |
 | --- | --- |
@@ -59,12 +59,12 @@ Missing since means zero. Invalid HTTP sequence inputs return 400, unknown match
 | WEB_ORIGINS | Comma-separated browser origins including scheme and port |
 | NEXT_PUBLIC_API_URL | Public API origin only. This value is visible in client code. |
 | SEED | Optional deterministic integer, default 2026. Keep it identical on both instances. |
-| AI_PROVIDER, AI_MODEL | Future adapter identity. No provider requests ship in Phase 1. |
+| AI_PROVIDER, AI_MODEL | Future adapter identity. No provider requests ship in Phase 2. |
 | AI_RPM, AI_RPD, AI_TPM, AI_TPD | Request and token ceilings per minute and day |
 | AI_SHARES | Integer percentages for moderation, Ask, commentary and summary in that order |
 | AI_BATCH_SIZE, AI_TIMEOUT_MS | Maximum active delivery window and provider timeout |
 | DOMAIN | DNS name for the production TLS proxy |
 
-The source archive includes a Git bundle. To restore local commit history, run `git clone history.bundle ../krikbuzz-history` from this directory. No remote or credentials are included.
+The source archive includes a Git bundle. To restore local commit history, run `git clone --branch phase-2 history.bundle ../krikbuzz-history` from this directory. No remote or credentials are included.
 
 Read [architecture](docs/architecture.md), [database](docs/database.md), [cricket rules](docs/cricket-engine.md) and [the LLM budget](docs/ai-quota.md) before extending the app.

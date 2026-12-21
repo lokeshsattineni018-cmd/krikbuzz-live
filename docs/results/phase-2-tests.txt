@@ -1,0 +1,13 @@
+Admin account created.
+
+ RUN  v4.1.12 krikbuzz-live
+
+
+ Test Files  8 passed (8)
+      Tests  57 passed (57)
+   Start at  19:55:50
+   Duration  38.09s (transform 604ms, setup 0ms, import 5.52s, tests 29.69s, environment 2ms)
+
+Production page and initial JS/CSS assets OK
+Prediction preflight with Authorization and X-Match-Cycle OK
+Production fan signup, prediction, admin-only check and sign-out OK

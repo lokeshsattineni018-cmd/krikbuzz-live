@@ -1,6 +1,6 @@
 # Testing and acceptance
 
-Use Node 24 and install dependencies with the frozen lockfile. Start the real MongoDB replica set and Redis first. The integration tests start isolated Nest servers on ports 4367, 4368 and 4370. They use random test database names and drop only the generated database at teardown. Run them against test services only.
+Use Node 24 and install dependencies with the frozen lockfile. Start the real MongoDB replica set and Redis first. The integration tests start isolated Nest servers on ports 4367, 4368, 4370, 4381, 4382, 4390 and 4391. They use random test database names and drop only the generated database at teardown. Run them against test services only.
 
 ```sh
 docker compose up -d --wait mongo redis
@@ -18,9 +18,12 @@ To use an existing replica set and Redis for tests, explicitly export MONGODB_UR
 | --- | --- |
 | tests/unit/cricket.test.ts | A01–A20 plus a 9,000-step conservation run |
 | tests/unit/config.test.ts | Startup checks and cursor validation |
+| tests/unit/predictions.test.ts | Run boundaries, the full 10/3/0 matrix and first-delivery locks, including wides and no-balls |
 | tests/contract/http.ts | C01–C10, run by the live integration suite |
 | tests/integration/live.test.ts | Storage, transaction rollback, sequencing, Redis lease transfer, replay race, database repair, multi-page reads and two disconnected Redis clients |
 | tests/integration/client.test.ts | Browser connection module with real HTTP and sockets, simulated local storage, process restart and refresh |
+| tests/integration/phase2.test.ts | Accounts, server roles, concurrent picks, first-ball races, awards, rollback, restart, early chases and upgrades from a Phase 1 score |
+| tests/integration/fan-flow.test.ts | The web client's request and connection modules in Node, including signup, login, prediction, admin simulation, standings over the other hub and logout |
 | tests/integration/quota.test.ts | Concurrent rolling budgets, mock provider calls, idle suppression, reuse, response validation, throttling and timeouts |
 | tests/load/fans.mjs | 50 WebSocket clients and ledger comparison |
 | tests/load/idle.mjs | Period with no test requests and post-idle timestamp audit |

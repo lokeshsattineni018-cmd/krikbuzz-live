@@ -1,0 +1,28 @@
+{
+  "origins": [
+    "http://127.0.0.1:4101",
+    "http://127.0.0.1:4102"
+  ],
+  "startedAt": "2026-12-21T19:49:04.206Z",
+  "seconds": 300.003371324,
+  "clients": 50,
+  "first": 2,
+  "last": 119,
+  "generated": 118,
+  "expected": 5900,
+  "received": 5900,
+  "missing": 0,
+  "duplicates": 0,
+  "outOfOrder": 0,
+  "invalid": 0,
+  "disconnected": 0,
+  "maxInterval": 3502,
+  "serverClockOffsetMs": 0,
+  "latencyMs": {
+    "min": 7,
+    "mean": 28.55593220338983,
+    "p95": 55,
+    "p99": 289,
+    "max": 438
+  }
+}
