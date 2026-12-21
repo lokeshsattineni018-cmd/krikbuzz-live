@@ -1,0 +1,6 @@
+{
+ "name":"@krikbuzz/web","private":true,
+ "scripts":{"build":"next build --webpack","typecheck":"tsc --noEmit","dev":"next dev","start":"next start"},
+ "dependencies":{"next":"^16.0.0","react":"^19.2.0","react-dom":"^19.2.0"},
+ "devDependencies":{"@types/react":"^19","@types/react-dom":"^19","typescript":"~5.9.3","@tailwindcss/postcss":"^4.1.0","tailwindcss":"^4.1.0"}
+}

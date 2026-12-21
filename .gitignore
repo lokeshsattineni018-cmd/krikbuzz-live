@@ -1,0 +1,13 @@
+node_modules/
+.next/
+dist/
+*.log
+*.tsbuildinfo
+.env*
+!.env.example
+coverage/
+*.pem
+*.pid
+.DS_Store
+artifacts/
+.pnpm-store/
