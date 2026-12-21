@@ -1,11 +1,21 @@
 'use client';
 import { useEffect, useState } from 'react';
-import type { State } from '../../../../packages/shared';
+import type { State, Standing } from '../../../../packages/shared';
 import { connect, type Status } from '../lib/live';
+import { Play } from './play';
 export default function Page() {
   const [state, setScore] = useState<State>();
   const [status, setStatus] = useState<Status>('connecting');
-  useEffect(() => connect('demo', { score: setScore, status: setStatus }), []);
+  const [board, setBoard] = useState<{ cycle: number; rows: Standing[] }>();
+  useEffect(
+    () =>
+      connect('demo', {
+        score: setScore,
+        status: setStatus,
+        leaderboard: (cycle, rows) => setBoard({ cycle, rows }),
+      }),
+    [],
+  );
   return (
     <main className="mx-auto max-w-lg p-6 font-sans">
       <h1 className="text-2xl font-semibold">Krikbuzz Live</h1>
@@ -33,6 +43,13 @@ export default function Page() {
             <p>Target {state.target}</p>
           ) : null}
         </section>
+      )}
+      {state && typeof state.openedOver === 'number' && (
+        <Play
+          score={state}
+          live={status === 'live'}
+          board={state.cycle === board?.cycle ? board.rows : undefined}
+        />
       )}
     </main>
   );

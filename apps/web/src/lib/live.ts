@@ -1,8 +1,9 @@
-import type { State, Ball } from '../../../../packages/shared';
+import type { State, Ball, Standing } from '../../../../packages/shared';
 export type Status = 'connecting' | 'live' | 'recovering';
 export type Fan = {
   score: (state: State) => void;
   status: (status: Status) => void;
+  leaderboard?: (cycle: number, rows: Standing[]) => void;
   delivery?: (event: Ball) => void;
 };
 export function connect(match: string, fan: Fan) {
@@ -50,6 +51,7 @@ export function connect(match: string, fan: Fan) {
       url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:';
       url.searchParams.set('matchId', match);
       url.searchParams.set('since', String(state!.seq));
+      if (fan.leaderboard) url.searchParams.set('leaderboard', '1');
       const ws = (socket = new WebSocket(url));
       ws.onopen = () => {
         if (!closed && state!.seq >= current.seq) fan.status('live');
@@ -57,7 +59,14 @@ export function connect(match: string, fan: Fan) {
       ws.onmessage = (e) => {
         if (closed || socket !== ws || ws.readyState !== WebSocket.OPEN) return;
         try {
-          const b: Ball = JSON.parse(e.data);
+          const b:
+            Ball | { type: 'leaderboard'; cycle: number; throughSeq: number; leaderboard: Standing[] } =
+            JSON.parse(e.data);
+          if (b.type === 'leaderboard') {
+            if (state?.cycle === b.cycle && b.throughSeq === state.boardRevision)
+              fan.leaderboard?.(b.cycle, b.leaderboard);
+            return;
+          }
           if (b.type !== 'ball' || b.matchId !== match || b.seq <= state!.seq) return;
           if (b.seq !== state!.seq + 1 || b.score.seq !== b.seq || b.score.id !== match)
             throw Error('Sequence gap');
