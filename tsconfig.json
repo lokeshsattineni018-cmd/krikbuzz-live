@@ -1,9 +1,17 @@
 {
- "compilerOptions": {
-  "target": "ES2022", "lib":["ES2022","DOM"], "module":"Node16","moduleResolution":"Node16",
-  "strict":true,"noImplicitOverride":true,"esModuleInterop":true,
-  "skipLibCheck":true,"experimentalDecorators":true,"emitDecoratorMetadata":true,
-  "forceConsistentCasingInFileNames":true,"types":["node"]
- },
- "include":["apps/api/src/**/*.ts","packages/shared/**/*.ts","tests/**/*.ts"]
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM"],
+    "module": "Node16",
+    "moduleResolution": "Node16",
+    "strict": true,
+    "noImplicitOverride": true,
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": true,
+    "forceConsistentCasingInFileNames": true,
+    "types": ["node"]
+  },
+  "include": ["apps/api/src/**/*.ts", "packages/shared/**/*.ts", "tests/**/*.ts"]
 }

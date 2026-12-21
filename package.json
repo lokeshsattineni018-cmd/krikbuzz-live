@@ -1,20 +1,41 @@
 {
   "name": "krikbuzz-live",
   "private": true,
-  "packageManager":"pnpm@11.25.0",
-  "engines":{"node":">=24 <25"},
-  "scripts":{
-    "build":"pnpm build:api && pnpm build:web",
-    "build:api":"tsc -p apps/api/tsconfig.json",
-    "build:web":"pnpm --dir apps/web build",
-    "typecheck":"tsc -p tsconfig.json --noEmit && pnpm --dir apps/web typecheck",
-    "dev":"tsx watch apps/api/src/main.ts",
-    "start":"node dist/apps/api/src/main.js",
-    "test":"vitest run tests/unit",
-    "test:integration":"vitest run tests/integration --no-file-parallelism",
-    "test:load":"node tests/load/fans.mjs",
-    "format":"prettier --write 'apps/**/src/**/*.{ts,tsx,css}' 'tests/**/*.{ts,mjs}' 'packages/**/*.ts'"
+  "packageManager": "pnpm@11.25.0",
+  "engines": {
+    "node": ">=24 <25"
   },
-  "dependencies":{"@nestjs/common":"^11.1.0","@nestjs/core":"^11.1.0","@nestjs/platform-express":"^11.1.0","mongoose":"^9.0.0","ioredis":"^5.8.0","reflect-metadata":"^0.2.2","rxjs":"^7.8.2","ws":"^8.18.0","zod":"^4.1.0"},
-  "devDependencies":{"@types/node":"^24","@types/supertest":"^6","@types/ws":"^8.18","prettier":"^3.6.0","supertest":"^7.1.0","tsx":"^4.20","typescript":"~5.9.3","vitest":"^4.0.0"}
+  "scripts": {
+    "build": "pnpm build:api && pnpm build:web",
+    "build:api": "tsc -p apps/api/tsconfig.json",
+    "build:web": "pnpm --dir apps/web build",
+    "typecheck": "tsc -p tsconfig.json --noEmit && pnpm --dir apps/web typecheck",
+    "dev": "tsx watch apps/api/src/main.ts",
+    "start": "node dist/apps/api/src/main.js",
+    "test": "vitest run tests/unit",
+    "test:integration": "vitest run tests/integration --no-file-parallelism",
+    "test:load": "node tests/load/fans.mjs",
+    "format": "prettier --write 'apps/**/src/**/*.{ts,tsx,css}' 'tests/**/*.{ts,mjs}' 'packages/**/*.ts'"
+  },
+  "dependencies": {
+    "@nestjs/common": "^11.1.0",
+    "@nestjs/core": "^11.1.0",
+    "@nestjs/platform-express": "^11.1.0",
+    "mongoose": "^9.0.0",
+    "ioredis": "^5.8.0",
+    "reflect-metadata": "^0.2.2",
+    "rxjs": "^7.8.2",
+    "ws": "^8.18.0",
+    "zod": "^4.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24",
+    "@types/supertest": "^6",
+    "@types/ws": "^8.18",
+    "prettier": "^3.6.0",
+    "supertest": "^7.1.0",
+    "tsx": "^4.20",
+    "typescript": "~5.9.3",
+    "vitest": "^4.0.0"
+  }
 }
