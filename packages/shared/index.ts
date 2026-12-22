@@ -88,6 +88,19 @@ export type PickRecord = PredictionWindow & {
   runs: number | null;
 };
 
+/** Public chat shape. Private account fields and idempotency keys never leave the API. */
+export type ChatMessage = {
+  id: string;
+  matchId: 'demo';
+  cycle: number;
+  cursor: number;
+  author: { id: string; name: string };
+  text: string;
+  timestamp: string;
+};
+export type ChatFrame = { type: 'chat'; message: ChatMessage };
+export type ChatReadyFrame = { type: 'chat-ready'; cursor: number };
+
 // An attempted delivery opens the over, including a wide before its first legal ball.
 export function nextWindow(s: State): PredictionWindow {
   if (s.status === 'playing' && s.openedOver < s.maxOvers)

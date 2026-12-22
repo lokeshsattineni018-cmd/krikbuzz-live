@@ -3,10 +3,13 @@ import { useEffect, useState } from 'react';
 import type { State, Standing } from '../../../../packages/shared';
 import { connect, type Status } from '../lib/live';
 import { Play } from './play';
+import { Chat } from './chat';
+import type { Session } from '../lib/play';
 export default function Page() {
   const [state, setScore] = useState<State>();
   const [status, setStatus] = useState<Status>('connecting');
   const [board, setBoard] = useState<{ cycle: number; rows: Standing[] }>();
+  const [session, setSession] = useState<Session>();
   useEffect(
     () =>
       connect('demo', {
@@ -49,8 +52,10 @@ export default function Page() {
           score={state}
           live={status === 'live'}
           board={state.cycle === board?.cycle ? board.rows : undefined}
+          onSessionChange={setSession}
         />
       )}
+      <Chat session={session} />
     </main>
   );
 }

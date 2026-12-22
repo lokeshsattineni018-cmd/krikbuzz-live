@@ -234,13 +234,27 @@ function Account({
   );
 }
 
-export function Play({ score, live, board }: { score: State; live: boolean; board?: Standing[] }) {
+export function Play({
+  score,
+  live,
+  board,
+  onSessionChange,
+}: {
+  score: State;
+  live: boolean;
+  board?: Standing[];
+  onSessionChange?: (session: Session | undefined) => void;
+}) {
   const [session, setSession] = useState<Session>();
   const [notice, setNotice] = useState('');
-  const leave = useCallback((reason: string) => {
-    setSession(undefined);
-    setNotice(reason);
-  }, []);
+  const leave = useCallback(
+    (reason: string) => {
+      setSession(undefined);
+      onSessionChange?.(undefined);
+      setNotice(reason);
+    },
+    [onSessionChange],
+  );
   return (
     <>
       <div className="border-t border-slate-300 mt-5 py-4">
@@ -251,6 +265,7 @@ export function Play({ score, live, board }: { score: State; live: boolean; boar
           <SignIn
             accept={(s) => {
               setSession(s);
+              onSessionChange?.(s);
               setNotice('');
             }}
           />

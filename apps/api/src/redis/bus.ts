@@ -1,6 +1,7 @@
 import { Redis } from 'ioredis';
 import { randomUUID } from 'node:crypto';
 import { Logger } from '@nestjs/common';
+import type { ChatMessage } from '../../../../packages/shared';
 
 const renew = `
 local owner=redis.call('GET',KEYS[1])
@@ -21,6 +22,7 @@ export class Bus {
   readonly id = randomUUID();
   private log = new Logger('Redis');
   private channel: string;
+  private chatChannel: string;
   private lock: string;
   private viewers: string;
   constructor(url: string, prefix: string) {
@@ -34,21 +36,26 @@ export class Bus {
     this.sub = new Redis(url, opts);
     for (const c of [this.client, this.sub]) c.on('error', (e) => this.log.warn(e.name));
     this.channel = prefix + ':balls';
+    this.chatChannel = prefix + ':chat';
     this.lock = prefix + ':owner';
     this.viewers = prefix + ':viewers';
   }
-  async open(onBall: (raw: string) => void) {
+  async open(onBall: (raw: string) => void, onChat: (raw: string) => void = () => {}) {
     await Promise.all([this.client.connect(), this.sub.connect()]);
     this.sub.on('message', (channel, raw) => {
       if (channel === this.channel) onBall(raw);
+      else if (channel === this.chatChannel) onChat(raw);
     });
-    await this.sub.subscribe(this.channel);
+    await this.sub.subscribe(this.channel, this.chatChannel);
   }
   async claim() {
     return (await this.client.eval(renew, 1, this.lock, this.id)) === 1;
   }
   async publish(raw: string) {
     await this.client.publish(this.channel, raw);
+  }
+  async publishChat(raw: string) {
+    await this.client.publish(this.chatChannel, raw);
   }
   async seen(count: number) {
     if (count > 0) await this.client.zadd(this.viewers, Date.now() + 6000, this.id);

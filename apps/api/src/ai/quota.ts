@@ -55,6 +55,7 @@ export class Quota {
     private conf: Config,
     scope = 'org',
     private clock = Date.now,
+    private isolated = false,
   ) {
     this.key = '{kb:' + scope + ':' + conf.AI_PROVIDER + ':' + conf.AI_MODEL + '}';
   }
@@ -71,7 +72,7 @@ export class Quota {
         const k = this.key + ':' + name + ':' + duration;
         keys.push(k, k + ':tokens');
         const budget = (cap: number) =>
-          name === 'all' ? cap : portions(cap, c.AI_SHARES)[operations.indexOf(op)];
+          name === 'all' || this.isolated ? cap : portions(cap, c.AI_SHARES)[operations.indexOf(op)];
         params.push(duration, budget(r), budget(t));
       }
     }

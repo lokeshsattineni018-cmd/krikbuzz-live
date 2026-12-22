@@ -4,6 +4,7 @@ import type { Server } from 'node:http';
 import { setTimeout as delay } from 'node:timers/promises';
 import { sequence } from '../matches/query';
 import type { Store } from '../database/store';
+import type { ChatMessage, ChatFrame, ChatReadyFrame } from '../../../../packages/shared';
 
 type Peer = {
   board: number | null;
@@ -11,6 +12,10 @@ type Peer = {
   sent: number;
   high: number;
   busy: boolean;
+  chatCursor: number | null;
+  chatSent: number;
+  chatHigh: number;
+  chatBusy: boolean;
   alive: boolean;
 };
 const MAX_QUEUE = 512 * 1024;
@@ -34,17 +39,22 @@ export class Hub {
       try {
         const { pathname, searchParams: q } = new URL(req.url ?? '', 'http://localhost');
         const since = sequence(q.get('since'));
+        const wantsChat = q.get('chat') === '1';
+        const chatSince = sequence(q.get('chatSince'));
         if (
           pathname !== '/ws' ||
           q.get('matchId') !== 'demo' ||
           since < 0 ||
           q.getAll('since').length > 1 ||
           q.getAll('matchId').length !== 1 ||
+          q.getAll('chat').length > 1 ||
+          (wantsChat && (chatSince < 0 || q.getAll('chatSince').length !== 1)) ||
+          (!wantsChat && q.has('chatSince')) ||
           (req.headers.origin && !origins.includes(req.headers.origin))
         )
           return void reject();
         this.wss.handleUpgrade(req, socket, head, (ws) =>
-          this.join(ws, since, q.get('leaderboard') === '1'),
+          this.join(ws, since, q.get('leaderboard') === '1', wantsChat ? chatSince : undefined),
         );
       } catch {
         reject();
@@ -60,13 +70,17 @@ export class Hub {
       }
     }, 15000);
   }
-  private join(socket: WebSocket, since: number, wantsBoard: boolean) {
+  private join(socket: WebSocket, since: number, wantsBoard: boolean, chatSince?: number) {
     const peer = {
       board: wantsBoard ? -1 : null,
       socket,
       sent: since,
       high: since,
       busy: true,
+      chatCursor: chatSince === undefined ? null : chatSince,
+      chatSent: chatSince ?? 0,
+      chatHigh: chatSince ?? 0,
+      chatBusy: chatSince !== undefined,
       alive: true,
     } as Peer;
     this.peers.add(peer);
@@ -78,6 +92,7 @@ export class Hub {
       this.onCount(this.size);
     });
     void this.drain(peer, true);
+    if (chatSince !== undefined) void this.drainChat(peer, true);
   }
   // The buffer is a high-water mark. MongoDB stores the actual queue, so a long replay
   // cannot create an unbounded per-viewer list or drop events during the handoff.
@@ -125,10 +140,73 @@ export class Hub {
       peer.sent = seq;
     } else void this.drain(peer);
   }
+  private async drainChat(peer: Peer, joining = false) {
+    if (peer.chatCursor === null) return;
+    peer.chatBusy = true;
+    const ws = peer.socket;
+    try {
+      if (joining) {
+        const boundary = await this.db.chatHead('demo');
+        if (peer.chatSent > boundary) {
+          ws.close(1008, 'Chat cursor ahead of history');
+          return;
+        }
+        peer.chatHigh = Math.max(peer.chatHigh, boundary);
+      }
+      while (peer.chatSent < peer.chatHigh && ws.readyState === WebSocket.OPEN) {
+        const page = await this.db.chatAfter('demo', peer.chatSent, peer.chatHigh, 64);
+        if (!page.length) throw Error('Missing persisted chat message');
+        for (const message of page) {
+          if (message.cursor !== peer.chatSent + 1) throw Error('Chat cursor discontinuity');
+          const deadline = Date.now() + 5000;
+          while (ws.bufferedAmount > MAX_QUEUE && Date.now() < deadline) await delay(10);
+          if (ws.readyState !== WebSocket.OPEN) return;
+          if (ws.bufferedAmount > MAX_QUEUE) {
+            ws.terminate();
+            return;
+          }
+          ws.send(JSON.stringify({ type: 'chat', message } satisfies ChatFrame));
+          peer.chatSent = message.cursor;
+        }
+      }
+      if (ws.readyState === WebSocket.OPEN && peer.chatSent >= peer.chatHigh)
+        ws.send(JSON.stringify({ type: 'chat-ready', cursor: peer.chatSent } satisfies ChatReadyFrame));
+    } catch {
+      this.log.warn('Chat replay interrupted');
+      ws.close(1013, 'Retry chat from last cursor');
+    } finally {
+      peer.chatBusy = false;
+    }
+  }
+  private advanceChat(peer: Peer, message: ChatMessage, raw?: string) {
+    if (peer.chatCursor === null || message.cursor <= peer.chatSent || peer.socket.readyState !== WebSocket.OPEN)
+      return;
+    peer.chatHigh = Math.max(peer.chatHigh, message.cursor);
+    if (peer.chatBusy) return;
+    if (raw && message.cursor === peer.chatSent + 1 && peer.socket.bufferedAmount < MAX_QUEUE) {
+      peer.socket.send(raw);
+      peer.chatSent = message.cursor;
+    } else void this.drainChat(peer);
+  }
   broadcast(raw: string) {
     const event = JSON.parse(raw);
     if (event.type !== 'ball' || event.matchId !== 'demo' || !Number.isSafeInteger(event.seq)) return;
     for (const peer of this.peers) this.advance(peer, event.seq, raw);
+  }
+  broadcastChat(raw: string) {
+    let frame: ChatFrame;
+    try {
+      frame = JSON.parse(raw) as ChatFrame;
+    } catch {
+      return;
+    }
+    if (
+      frame.type !== 'chat' ||
+      frame.message?.matchId !== 'demo' ||
+      !Number.isSafeInteger(frame.message.cursor) ||
+      typeof frame.message.text !== 'string'
+    ) return;
+    for (const peer of this.peers) this.advanceChat(peer, frame.message, raw);
   }
   // Pub/Sub is an acceleration path. Repair silent tail loss even if no later packet arrives.
   async reconcile() {
@@ -137,8 +215,17 @@ export class Hub {
     try {
       const subscribers = [...this.peers].filter((p) => p.board !== null);
       const snapshot = subscribers.length ? await this.db.snapshot() : undefined;
-      const seq = snapshot?.seq ?? (await this.db.head());
+      const chatSubscribers = [...this.peers].filter((p) => p.chatCursor !== null);
+      const [seq, chatHead] = await Promise.all([
+        snapshot?.seq ? Promise.resolve(snapshot.seq) : this.db.head(),
+        chatSubscribers.length ? this.db.chatHead('demo') : Promise.resolve(undefined),
+      ]);
       for (const peer of this.peers) this.advance(peer, seq);
+      if (chatHead !== undefined)
+        for (const peer of chatSubscribers) {
+          peer.chatHigh = Math.max(peer.chatHigh, chatHead);
+          if (!peer.chatBusy && peer.chatSent < peer.chatHigh) void this.drainChat(peer);
+        }
       // Opt-in peers get a separate leaderboard frame only after the corresponding ball.
       // Aggregate once per hub, regardless of the number of listeners.
       if (snapshot) {
