@@ -70,7 +70,7 @@ export function createEngine(db, ai, publish, { interval, seedFans = false, star
     const cycle = (last?.cycle || 0) + (pos === 0 ? 1 : 0),
       seq = (last?.seq || 0) + 1
     const info = schedule[pos],
-      cached = get('SELECT line FROM ai_cache WHERE position=?', pos)?.line
+      cached = ai.cachedCommentary(info)
     const d = {
       ...info,
       seq,
@@ -79,7 +79,8 @@ export function createEngine(db, ai, publish, { interval, seedFans = false, star
       matchId: 'demo',
       ts: now,
       createdAt: now,
-      commentary: cached || info.comment || phrases(info)[0],
+      provider: cached?.provider || 'scorebook',
+      commentary: cached?.text || info.comment || phrases(info)[0],
       source: cached ? 'model' : 'scorebook',
     }
     run('INSERT INTO balls VALUES (?,?,?,?,?)', seq, cycle, d.innings, d.over, JSON.stringify(d))
@@ -191,24 +192,34 @@ export function createEngine(db, ai, publish, { interval, seedFans = false, star
     return true
   })
   async function comment(d, historical = false) {
-    if (d.source === 'model') return
-    const line = await ai.line(d, historical)
-    if (!line || closed) return
-    run('INSERT OR IGNORE INTO ai_cache VALUES (?,?)', d.position, line)
-    run(
-      "UPDATE balls SET record=json_set(record,'$.commentary',?,'$.source','model') WHERE seq=?",
+    if (d.provider === 'gemini' || (d.source === 'model' && !ai.hasGemini)) return
+    const result = await ai.commentary(d, historical)
+    if (!result || closed || result.provider === d.provider) return
+    const { text: line, provider } = result
+    // Avoid downgrading a concurrent Gemini write by the other hub.
+    const updated = run(
+      `UPDATE balls SET record=json_set(record,'$.commentary',?,'$.source','model','$.provider',?)
+       WHERE seq=? AND coalesce(json_extract(record,'$.provider'),'')!='gemini'`,
       line,
+      provider,
       d.seq,
     )
-    publish({ type: 'commentary', cycle: d.cycle, seq: d.seq, commentary: line })
+    if (updated.changes)
+      publish({ type: 'commentary', cycle: d.cycle, seq: d.seq, commentary: line, provider })
   }
   async function finish(d) {
     const a = tally(match(d.cycle).deliveries.filter((x) => x.innings === d.innings))
     const generated = await ai.summary(book.teams[d.innings - 1].name, a)
     if (closed) return
     const msg = { type: 'summary', cycle: d.cycle, innings: d.innings, ...generated }
-    run('INSERT OR REPLACE INTO summaries VALUES(?,?,?)', d.cycle, d.innings, JSON.stringify(msg))
-    publish(msg)
+    const updated = run(
+      `INSERT INTO summaries VALUES(?,?,?) ON CONFLICT(cycle,innings)
+      DO UPDATE SET detail=excluded.detail WHERE coalesce(json_extract(detail,'$.provider'),'')!='gemini'`,
+      d.cycle,
+      d.innings,
+      JSON.stringify(msg),
+    )
+    if (updated.changes) publish(msg)
   }
   async function push(d) {
     const payload = JSON.stringify({
@@ -231,9 +242,11 @@ export function createEngine(db, ai, publish, { interval, seedFans = false, star
   }
   if (seeded || ai.status() !== 'fallback') {
     const log = match().deliveries.reverse()
-    for (const d of log)
-      if (d.inningsEnd && !get('SELECT 1 FROM summaries WHERE cycle=? AND innings=?', d.cycle, d.innings))
-        void finish(d)
+    for (const d of log) {
+      if (!d.inningsEnd) continue
+      const report = get('SELECT detail FROM summaries WHERE cycle=? AND innings=?', d.cycle, d.innings)
+      if (!report || (ai.hasGemini && JSON.parse(report.detail).provider !== 'gemini')) void finish(d)
+    }
     ;(async () => {
       for (const d of log) {
         if (closed) return

@@ -8,6 +8,13 @@ x-krikbuzz: &krikbuzz
     REDIS_URL: redis://redis:6379
     DEMO_FANS: "1"
     LLM_THREADS: "2"
+    AI_MODE: "${AI_MODE:-auto}"
+    GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
+    GEMINI_MODEL: "${GEMINI_MODEL:-gemini-3.5-flash-lite}"
+    GEMINI_RPM: "${GEMINI_RPM:-3}"
+    GEMINI_RPD: "${GEMINI_RPD:-15}"
+    GEMINI_INPUT_TPM: "${GEMINI_INPUT_TPM:-12000}"
+    GEMINI_TIMEOUT_MS: "${GEMINI_TIMEOUT_MS:-4500}"
   depends_on:
     redis:
       condition: service_healthy

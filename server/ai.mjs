@@ -1,9 +1,50 @@
+import book from '../src/match.json' with { type: 'json' }
+import { createGemini } from './gemini.mjs'
 import { fork } from 'node:child_process'
 import { value, getMatch, striker } from '../public/score.mjs'
 
-// Run CPU inference outside the hub. Priority work can pass historical commentary.
+// Compile independent delivery types once. No scores, timeline, future batters or fan text
+// are in the cloud request. A repeated outcome can reuse its calls with the correct names.
+function outcome(d) {
+  return { bat: d.bat, extras: d.extras, shot: d.shot, dismissal: d.wicket?.kind }
+}
+function callsForDemo(cloud) {
+  const indices = new Map(),
+    facts = {},
+    fields = {}
+  for (const d of book.deliveries) {
+    const data = outcome(d),
+      key = JSON.stringify(data)
+    if (indices.has(key)) continue
+    const field = 'call' + indices.size
+    indices.set(key, field)
+    facts[field] = data
+    fields[field] = phrases({ ...d, batter: '{batter}', bowler: '{bowler}' })
+  }
+  const job = cloud.prepare({ kind: 'commentary', facts, fields })
+  function choose(d, pack) {
+    const lines = pack?.[indices.get(JSON.stringify(outcome(d)))]
+    if (!lines) return null
+    const value = lines[(d.position ?? d.seq ?? 0) % lines.length]
+      .replaceAll('{batter}', d.batter.split(' ').at(-1))
+      .replaceAll('{bowler}', d.bowler.split(' ').at(-1))
+    return phrases(d).includes(value) ? { text: value, provider: 'gemini' } : null
+  }
+  return {
+    peek: (d) => choose(d, job.peek()),
+    resolve: async (d) => choose(d, await job.resolve()),
+  }
+}
+function deliveryInput(d) {
+  return { batter: d.batter, bowler: d.bowler, bat: d.bat, extras: d.extras, shot: d.shot, wicket: d.wicket }
+}
+// Run local inference outside the hub. Priority work can pass historical commentary.
 // Constrained decoding restricts the model to facts already obtained from the scorer.
-export function createAI(mode = 'local') {
+export function createAI(mode = 'local', { db, gemini } = {}) {
+  if (!['auto', 'gemini', 'local', 'off'].includes(mode))
+    throw Error('AI_MODE must be auto, gemini, local or off.')
+  const cloud = (mode === 'auto' || mode === 'gemini') && db ? createGemini(db, gemini) : null
+  const calls = cloud ? callsForDemo(cloud) : null
   let child,
     ready = false,
     current,
@@ -31,9 +72,13 @@ export function createAI(mode = 'local') {
     job.resolve(job.choices.includes(value) ? value : null)
     pump()
   }
-  if (mode === 'local') {
+  if (mode !== 'off') {
+    const localEnv = { ...process.env }
+    delete localEnv.GEMINI_API_KEY
+    delete localEnv.GOOGLE_API_KEY
     child = fork(new URL('model.mjs', import.meta.url), [], {
       execArgv: [],
+      env: localEnv,
       stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
     })
     child.on('message', (msg) => {
@@ -48,7 +93,7 @@ export function createAI(mode = 'local') {
       child = null
       finish(null)
       for (const j of jobs.splice(0)) j.resolve(null)
-      if (!closed) console.error('Local model unavailable. Using scorebook fallbacks.')
+      if (!closed) console.error('Qwen unavailable. Scorebook fallback enabled.')
     })
   }
   async function generate(system, input, choices, priority = 0) {
@@ -74,23 +119,10 @@ export function createAI(mode = 'local') {
     })
     return result
   }
-  async function line(d, backfill = false) {
-    const input = {
-      batter: d.batter,
-      bowler: d.bowler,
-      bat: d.bat,
-      extras: d.extras,
-      shot: d.shot,
-      wicket: d.wicket,
-    }
-    const key = JSON.stringify(input)
+  // Coalesce simultaneous local fallbacks as well, even during an API outage.
+  function memo(key, fn) {
     if (!cache.has(key)) {
-      const result = generate(
-        'Write one short live cricket commentary line using only this delivery. Use the batter or bowler name, runs and outcome.',
-        input,
-        phrases(d),
-        backfill ? -1 : 1,
-      )
+      const result = fn()
       cache.set(key, result)
       if (cache.size > 600) cache.delete(cache.keys().next().value)
       result.then((v) => {
@@ -98,6 +130,51 @@ export function createAI(mode = 'local') {
       })
     }
     return cache.get(key)
+  }
+  function localLine(d) {
+    if (!db || closed || mode === 'off') return null
+    const key = JSON.stringify(deliveryInput(d))
+    const line = db.get('SELECT line FROM qwen_lines WHERE id=?', key)?.line
+    return line && phrases(d).includes(line) ? { text: line, provider: 'qwen' } : null
+  }
+  function cachedCommentary(d) {
+    return calls?.peek(d) || localLine(d)
+  }
+  async function commentary(d, backfill = false) {
+    if (closed) return null
+    const primary = await calls?.resolve(d)
+    if (primary || closed) return primary ?? null
+    const known = localLine(d)
+    if (known) return known
+    const input = deliveryInput(d),
+      key = JSON.stringify(input)
+    const text = await memo(key, () =>
+      generate(
+        'Write one short live cricket commentary line using only this delivery. Use the batter or bowler name, runs and outcome.',
+        input,
+        phrases(d),
+        backfill ? -1 : 1,
+      ),
+    )
+    if (!text || closed) return null
+    db?.run('INSERT OR REPLACE INTO qwen_lines VALUES(?,?)', key, text)
+    return { text, provider: 'qwen' }
+  }
+  const line = async (d, backfill) => (await commentary(d, backfill))?.text ?? null
+  async function select(kind, record, choices, localPrompt, localInput, priority) {
+    // Grounding happens before inference. Identical facts share a response even if
+    // asked by different fans, and changing a relevant number changes the key.
+    const request = cloud?.prepare({ kind, facts: record, fields: { line: choices } })
+    const result = await request?.resolve()
+    if (result) return { text: result.line, source: 'model', provider: 'gemini' }
+    const value = await memo(JSON.stringify([kind, record, choices]), () =>
+      generate(localPrompt, localInput, choices, priority),
+    )
+    return {
+      text: value || choices[0],
+      source: value ? 'model' : 'scorebook',
+      provider: value ? 'qwen' : 'scorebook',
+    }
   }
   async function moderate(text) {
     if (blocked(text)) return 'blocked'
@@ -112,13 +189,19 @@ export function createAI(mode = 'local') {
   async function ask(question, match) {
     const f = facts(question, match)
     if (!f) return { answer: 'I can’t answer that from the recorded deliveries.', source: 'refusal' }
-    const result = await generate(
+    const {
+      text: answer,
+      source,
+      provider,
+    } = await select(
+      'ask',
+      { verified: f.lines[0], comparison: f.comparison },
+      f.lines,
       'Answer the cricket question with only the supplied record. Use the most direct phrasing for the question.',
       { question, record: f.lines[0] },
-      f.lines,
       2,
     )
-    return { answer: result || f.lines[0], source: result ? 'model' : 'scorebook', comparison: f.comparison }
+    return { answer, source, provider, comparison: f.comparison }
   }
   async function summary(team, a) {
     const top = [...a.batters].sort((a, b) => b.r - a.r)[0],
@@ -133,22 +216,31 @@ export function createAI(mode = 'local') {
       'Over ' + peak.number + ' brought ' + peak.runs + ' runs.',
       most.name + ' took ' + most.w + ' for ' + most.r + '.',
     ]
-    const result = await generate(
-      'Summarise this innings in one factual sentence.',
-      { team, runs: a.runs, wickets: a.wickets, overs: a.overs, highlights },
-      lines,
-      1,
-    )
-    return { summary: result || lines[0], highlights, source: result ? 'model' : 'scorebook' }
+    const record = { team, runs: a.runs, wickets: a.wickets, overs: a.overs, highlights }
+    const {
+      text: summary,
+      source,
+      provider,
+    } = await select('summary', record, lines, 'Summarise this innings in one factual sentence.', record, 1)
+    return { summary, highlights, source, provider }
   }
   return {
+    cachedCommentary,
+    commentary,
+    hasGemini: !!cloud,
+    diagnostics: () => ({
+      primary: cloud ? 'gemini' : mode === 'off' ? 'scorebook' : 'qwen',
+      gemini: cloud?.status() ?? null,
+      qwen: ready ? 'ready' : child ? 'loading' : mode === 'off' ? 'off' : 'unavailable',
+    }),
     line,
     ask,
     moderate,
     summary,
-    status: () => (ready ? 'ready' : child ? 'loading' : 'fallback'),
+    status: () => (ready || cloud ? 'ready' : child ? 'loading' : 'fallback'),
     close() {
       closed = true
+      cloud?.close()
       ready = false
       child?.kill()
       finish(null)
@@ -189,7 +281,13 @@ export function phrases(d) {
     1: ['A single.', bat + ' takes one.', 'One more for ' + bat + '.', 'One run off ' + bowl + '.'],
     2: ['Two runs.', bat + ' collects a pair.', 'Two more for ' + bat + '.'],
     4: ['Four!', bat + ' finds the boundary.', 'Four runs for ' + bat + '!', 'A boundary off ' + bowl + '.'],
-    6: ['Six!', bat + ' clears the rope for six!', 'Six more for ' + bat + '!', 'Six off ' + bowl + '!'],
+    6: [
+      'Six!',
+      bat + ' clears the rope for six!',
+      'Six more for ' + bat + '!',
+      'Six off ' + bowl + '!',
+      'All the way! Six for ' + bat + '.',
+    ],
   }
   return opts[d.bat] || [value(d) + ' runs.']
 }

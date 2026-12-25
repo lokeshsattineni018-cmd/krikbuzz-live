@@ -279,6 +279,7 @@ function message(msg) {
     if (ball) {
       ball.commentary = msg.commentary
       ball.source = 'model'
+      ball.provider = msg.provider
     }
     if (
       (v.path === '/' && $('[data-seq="' + msg.seq + '"]')) ||
@@ -344,7 +345,11 @@ async function connect() {
           const known = new Map(v.m.deliveries.map((ball) => [ball.seq, ball]))
           for (const ball of d.deliveries)
             if (ball.source === 'model' && known.has(ball.seq))
-              Object.assign(known.get(ball.seq), { source: 'model', commentary: ball.commentary })
+              Object.assign(known.get(ball.seq), {
+                source: 'model',
+                provider: ball.provider,
+                commentary: ball.commentary,
+              })
           redraw()
           saveScore()
         })

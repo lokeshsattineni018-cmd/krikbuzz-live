@@ -55,7 +55,7 @@ const field = (v, max) => {
 }
 export async function start(options = {}) {
   const db = store(options.path ?? process.env.DB_PATH ?? 'data/krikbuzz.sqlite')
-  const ai = createAI(options.ai ?? process.env.AI_MODE ?? 'local')
+  const ai = createAI(options.ai ?? process.env.AI_MODE ?? 'auto', { db, gemini: options.gemini })
   const interval = options.interval ?? Math.max(1000, Math.min(2750, Number(process.env.BALL_MS) || 2500))
   const seedFans = options.seedFans ?? (process.argv.includes('--fans') || process.env.DEMO_FANS === '1')
   let hub
@@ -118,6 +118,11 @@ export async function start(options = {}) {
             ? '; Secure'
             : ''),
       )
+    if (p === '/api/admin/ai' && !post) {
+      mustSignIn()
+      if (user.role !== 'admin') fail(403, 'Admin only.')
+      return ai.diagnostics()
+    }
     if (post && ['/api/auth/signup', '/api/auth/login'].includes(p)) {
       db.limit('auth', ip, 35, 60000)
       const result = await db.auth(await jsonBody(req), p.endsWith('signup'))
@@ -339,6 +344,18 @@ export async function start(options = {}) {
 if (resolve(process.argv[1] || '') === fileURLToPath(import.meta.url)) {
   const app = await start()
   console.log('Krikbuzz Live listening on port ' + app.port)
+  const { primary, gemini } = app.ai.diagnostics()
+  if (gemini)
+    console.log(
+      'AI primary: Gemini (' +
+        gemini.model +
+        '). Backup: Qwen. Caps: ' +
+        gemini.limits.rpm +
+        '/minute, ' +
+        gemini.limits.rpd +
+        '/24h.',
+    )
+  else console.log('AI provider: ' + primary + '. Cloud calls disabled.')
   for (const name of ['SIGINT', 'SIGTERM'])
     process.once(name, async () => {
       await app.close()
