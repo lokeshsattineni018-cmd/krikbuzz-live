@@ -33,7 +33,7 @@ Status key: [ ] not done, [~] partly done, [x] done and tested. Update this file
 | [~] A1 | Mobile-first client: scoreboard, ball feed, predictions, leaderboard, chat, Ask | all six work on phone and desktop |
 | [x] A4 | Ball simulator built by us | valid cricket state over many balls |
 | [x] A5 | `demo` match starts automatically and runs forever | no user action needed |
-| [~] A6 | At least one ball every 3 seconds (target about 2.5s) | measure gaps, none over 3s |
+| [x] A6 | At least one ball every 3 seconds (target about 2.5s) | measure gaps, none over 3s |
 | [x] A7 | Demo loops after finishing, history kept, seq continues | several loops plus a server restart |
 | [x] A8 | Persist users, balls, predictions, chat | restart, data remains |
 | [~] A9 | LLM used for commentary, Q&A, moderation | real calls, timeouts, failure handling |
@@ -161,3 +161,4 @@ This Node 24 project uses the checklist and statement supplied with the sibling 
 1. [x] C7–C8. Originless clients and configured origins, bad cursors and matches, complete score fields on historical and live deliveries. See tests/ws.contract.test.mjs.
 2. [x] C1–C14 and E1. The CI contract command checks each required path, JSON errors, role boundaries, bad types and body limits. Missing since starts at zero. Repeated or malformed cursors return 400 and future HTTP cursors return an empty array.
 3. [x] A5, A7, A8, M1.4 and C11. A disposable database exercises seeding, signup, chat, settlement, personal rank, production filtering and automatic ticks across restart.
+4. [~] M3. Local [five-minute results](load-test-results.md) show 5,950/5,950 receipts, 10/10 recoveries and an 8 ms maximum live delay on paired streams. A6 passed locally. TCP, Redis and live WSS remain open.

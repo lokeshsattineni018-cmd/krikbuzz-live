@@ -5,7 +5,7 @@ import net from 'node:net'
 import { duplexPair } from 'node:stream'
 import { mock } from 'node:test'
 
-if (process.env.NODE_TEST_CONTEXT) {
+if (process.env.NODE_TEST_CONTEXT || process.env.KB_LOAD_STREAMS === '1') {
   if (process.env.TEST_REDIS) throw Error('Run npm test for a real Redis integration.')
   process.env.KB_TEST_TRANSPORT = 'streams'
   const servers = new Map()

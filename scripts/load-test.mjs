@@ -1,16 +1,63 @@
-// Same-origin read-only check. Run only against a deployment you control.
-// Client and server clocks must be synchronized for absolute latency.
-export async function measure(origin, report = console.log) {
-  const root = new URL(origin)
-  if (!['http:', 'https:'].includes(root.protocol) || root.username || root.password)
-    throw Error('Expected an HTTP(S) origin without credentials.')
-  const count = 50,
-    rounds = 5
-  const stream = new URL('/ws?matchId=demo', root)
-  stream.protocol = root.protocol === 'https:' ? 'wss:' : 'ws:'
+// Read-only. Use a deployment you control and synchronized client/server clocks.
+import { WebSocket } from 'ws'
+import { setTimeout as wait } from 'node:timers/promises'
+
+export function targets(input) {
+  const url = new URL(input)
+  if (!['http:', 'https:', 'ws:', 'wss:'].includes(url.protocol) || url.username || url.password)
+    throw Error('Use an HTTP(S) or WS(S) URL without credentials.')
+  const secure = ['wss:', 'https:'].includes(url.protocol)
+  url.protocol = secure ? 'https:' : 'http:'
+  const base = url.origin
+  url.protocol = secure ? 'wss:' : 'ws:'
+  if (url.pathname === '/') url.pathname = '/ws'
+  url.hash = ''
+  url.searchParams.set('matchId', 'demo')
+  return { base, stream: url }
+}
+export function stats(values) {
+  const sorted = values.toSorted((a, b) => a - b)
+  const pct = (p) => sorted[Math.ceil(sorted.length * p) - 1] ?? null
+  return {
+    samples: sorted.length,
+    minMs: sorted[0] ?? null,
+    p50Ms: pct(0.5),
+    p95Ms: pct(0.95),
+    p99Ms: pct(0.99),
+    maxMs: pct(1),
+  }
+}
+
+export function observe(c, d, now) {
+  if (d.type !== 'ball') return
+  if (
+    !Number.isSafeInteger(d.seq) ||
+    !Number.isSafeInteger(d.ts) ||
+    d.matchId !== 'demo' ||
+    !Number.isInteger(d.over) ||
+    !Number.isInteger(d.runs) ||
+    !('extras' in d) ||
+    !('wicket' in d) ||
+    d.score?.runs !== d.total ||
+    d.score?.wickets !== d.wickets
+  ) {
+    c.invalid++
+    return
+  }
+  if (c.balls.has(d.seq)) {
+    c.duplicates++
+    return
+  }
+  if (d.seq <= c.last) c.outOfOrder++
+  c.last = Math.max(c.last, d.seq)
+  c.balls.set(d.seq, { ts: d.ts, lag: now - d.ts, total: d.total, wickets: d.wickets, now })
+}
+
+export async function measure(input, report = console.log, durationMs = 300000) {
+  const { base, stream } = targets(input)
   const read = async (path) => {
-    const r = await fetch(new URL(path, root), {
-      signal: AbortSignal.timeout(6000),
+    const r = await fetch(base + path, {
+      signal: AbortSignal.timeout(10000),
       redirect: 'error',
       cache: 'no-store',
     })
@@ -18,111 +65,174 @@ export async function measure(origin, report = console.log) {
     return r.json()
   }
   const head = async () => {
-    const item = (await read('/api/matches')).matches.find((m) => m.id === 'demo')
-    if (!Number.isSafeInteger(item?.seq)) throw Error('Missing demo cursor.')
-    return item.seq
+    const match = (await read('/api/matches')).matches.find((m) => m.id === 'demo')
+    if (!Number.isSafeInteger(match?.seq)) throw Error('Missing demo cursor')
+    return match.seq
   }
-  const clients = []
-  let failure
-  async function until(check, ms, reason) {
-    const deadline = performance.now() + ms
-    while (!check()) {
-      if (failure) throw failure
-      if (performance.now() > deadline) throw Error(reason)
-      await new Promise((resolve) => setTimeout(resolve, 25))
-    }
-    if (failure) throw failure
-  }
-  function open(since) {
-    const socket = new WebSocket(stream.href + '&since=' + since)
-    const client = { socket, last: since, balls: new Map() }
-    clients.push(client)
-    socket.onmessage = (event) => {
+  const initial = await head()
+  const clients = Array.from({ length: 50 }, () => ({
+    last: initial,
+    balls: new Map(),
+    invalid: 0,
+    duplicates: 0,
+    outOfOrder: 0,
+  }))
+  const dropped = clients.slice(0, 10)
+  let disconnects = 0
+  function open(c) {
+    const endpoint = new URL(stream)
+    endpoint.searchParams.set('since', String(c.last))
+    const ws = (c.socket = new WebSocket(endpoint, { handshakeTimeout: 8000 }))
+    ws.on('message', (raw) => {
       const now = Date.now()
       try {
-        const d = JSON.parse(event.data)
-        if (d.type !== 'ball') return
-        if (d.seq !== client.last + 1 || !Number.isSafeInteger(d.ts) || d.matchId !== 'demo')
-          throw Error('Expected demo ball ' + (client.last + 1) + ', received ' + d.seq)
-        client.last = d.seq
-        client.balls.set(d.seq, { ts: d.ts, lag: now - d.ts, total: d.total, wickets: d.wickets })
-      } catch (error) {
-        failure ||= error
+        observe(c, JSON.parse(raw), now)
+      } catch {
+        c.invalid++
       }
-    }
-    socket.onerror = () => {
-      failure ||= Error('WebSocket error.')
-    }
-    socket.onclose = () => {
-      if (!client.closing) failure ||= Error('Unexpected disconnect.')
-    }
-    return client
+    })
+    ws.on('error', () => {
+      c.invalid++
+    })
+    ws.on('close', () => {
+      if (c.socket === ws) disconnects++
+    })
   }
   function close(c) {
-    c.closing = true
-    c.socket.close()
+    const ws = c.socket
+    c.socket = null
+    ws?.terminate()
+  }
+  async function until(fn, ms) {
+    const end = performance.now() + ms
+    while (!fn() && performance.now() < end) await wait(10)
+    return fn()
   }
   try {
-    const initial = await head()
-    for (let i = 0; i < count; i++) open(initial)
-    await until(() => clients.every((c) => c.socket.readyState === 1), 10000, 'Could not open 50 sockets.')
-    const start = await head()
-    report('50 connected. Measuring five live balls after sequence ' + start + '.')
-    await until(() => clients.every((c) => c.last >= start + rounds), 19000, 'Live ball timeout.')
+    clients.forEach(open)
+    if (!(await until(() => clients.every((c) => c.socket.readyState === 1), 10000)))
+      throw Error('Could not open 50 sockets')
+    const first = await head(),
+      start = performance.now()
+    report('50 connected after seq ' + first + '. Measuring ' + durationMs / 1000 + ' seconds.')
+    await wait(durationMs / 2)
+    for (const c of dropped) {
+      close(c)
+      c.resumeFrom = c.last
+    }
+    const before = await head()
+    await until(() => clients[10].last >= before + 2, 8000)
+    const through = await head()
+    const rejoin = Date.now()
+    dropped.forEach(open)
+    report('10 reconnecting through seq ' + through + '.')
+    await wait(Math.max(0, durationMs - (performance.now() - start)))
+    const { balls } = await read('/api/matches/demo/balls?since=' + first)
+    const elapsedMs = Math.round(performance.now() - start)
+    const end = balls.at(-1)?.seq ?? first
+    await until(() => clients.every((c) => c.last >= end), 2000)
+    let missing = 0,
+      invalid = 0,
+      duplicates = 0,
+      outOfOrder = 0,
+      maxGapMs = 0,
+      recovered = 0,
+      replayed = 0,
+      expectedReplay = 0
     const times = [],
-      gaps = []
-    const history = (await read('/api/matches/demo/balls?since=' + start)).balls
-    for (let i = 0; i < rounds; i++) {
-      const d = history[i]
-      if (d?.seq !== start + i + 1) throw Error('HTTP history gap.')
-      if (i) gaps.push(d.ts - history[i - 1].ts)
-      for (const c of clients) {
-        const ball = c.balls.get(d.seq)
-        if (!ball || ball.ts !== d.ts || ball.total !== d.total || ball.wickets !== d.wickets)
-          throw Error('History mismatch at sequence ' + d.seq)
-        times.push(ball.lag)
+      recovery = []
+    for (const [i, d] of balls.entries()) {
+      if (d.seq !== first + i + 1) invalid++
+      if (i) maxGapMs = Math.max(maxGapMs, d.ts - balls[i - 1].ts)
+    }
+    for (const c of clients) {
+      invalid += c.invalid
+      duplicates += c.duplicates
+      outOfOrder += c.outOfOrder
+      let complete = true,
+        lastReplay = 0
+      for (const d of balls) {
+        const b = c.balls.get(d.seq)
+        const replay = c.resumeFrom !== undefined && d.seq > c.resumeFrom && d.seq <= through
+        if (replay) expectedReplay++
+        if (!b) {
+          missing++
+          complete = false
+          continue
+        }
+        if (b.ts !== d.ts || b.total !== d.total || b.wickets !== d.wickets) {
+          invalid++
+          complete = false
+        }
+        if (replay) {
+          replayed++
+          lastReplay = Math.max(lastReplay, b.now - rejoin)
+        } else times.push(b.lag)
+      }
+      if (
+        complete &&
+        c.resumeFrom !== undefined &&
+        through > c.resumeFrom &&
+        end > through &&
+        !c.duplicates &&
+        !c.outOfOrder &&
+        !c.invalid
+      ) {
+        recovered++
+        recovery.push(lastReplay)
       }
     }
-    times.sort((a, b) => a - b)
+    const live = stats(times)
     const result = {
-      clients: count,
-      received: times.length,
-      expected: count * rounds,
-      minMs: times[0],
-      p99Ms: times[Math.ceil(times.length * 0.99) - 1],
-      maxMs: times.at(-1),
-      maxGapMs: Math.max(...gaps),
+      clients: clients.length,
+      elapsedMs,
+      firstSeq: first + 1,
+      lastSeq: end,
+      balls: balls.length,
+      expected: balls.length * clients.length,
+      received: times.length + replayed,
+      missing,
+      duplicates,
+      outOfOrder,
+      invalid,
+      disconnects,
+      maxGapMs,
+      live,
+      dropped: dropped.length,
+      recovered,
+      expectedReplay,
+      replayed,
+      recovery: stats(recovery),
     }
-    report(JSON.stringify(result))
-    // Rejoin after two missed balls. Also force replay over the 128-row page boundary.
-    const cursor = clients[0].last
-    close(clients[0])
-    await until(() => clients[1].last >= cursor + 2, 8000, 'Wait for missed balls timed out.')
-    const resumed = open(cursor),
-      backlog = open(Math.max(0, cursor - 130))
-    const target = clients[1].last + 1
-    await until(() => [clients[1], resumed, backlog].every((c) => c.last >= target), 7000, 'Replay timeout.')
-    for (let seq = cursor + 1; seq <= target; seq++) {
-      const ref = clients[1].balls.get(seq)
-      for (const c of [resumed, backlog]) {
-        const b = c.balls.get(seq)
-        if (!ref || !b || ref.ts !== b.ts || ref.total !== b.total || ref.wickets !== b.wickets)
-          throw Error('Replay mismatch at sequence ' + seq)
-      }
-    }
-    report('Ordered replay through sequence ' + target + ', including next live ball.')
-    if (result.minMs < 0) throw Error('Clock mismatch. Synchronize the machines before timing.')
-    if (result.maxMs >= 1000 || result.maxGapMs > 3000) throw Error('Latency or cadence missed target.')
+    report(JSON.stringify(result, null, 2))
+    if (
+      missing ||
+      duplicates ||
+      outOfOrder ||
+      invalid ||
+      disconnects ||
+      recovered !== 10 ||
+      replayed !== expectedReplay
+    )
+      throw Error('Delivery integrity or reconnect failure.')
+    if (
+      !times.length ||
+      live.minMs < 0 ||
+      live.maxMs >= 1000 ||
+      maxGapMs > 3000 ||
+      balls.length < Math.floor(durationMs / 3000)
+    )
+      throw Error('Clock, latency or cadence outside target.')
     return result
   } finally {
-    for (const client of clients) if (!client.closing) close(client)
+    clients.forEach(close)
   }
 }
-if (typeof window === 'undefined' && import.meta.main) {
+if (import.meta.main) {
   try {
-    await measure(process.argv[2] || 'http://127.0.0.1:3000')
-  } catch (error) {
-    console.error(error.message)
+    await measure(process.argv[2] || 'ws://127.0.0.1:3000/ws')
+  } catch (e) {
+    console.error(e.message)
     process.exitCode = 1
   }
 }
