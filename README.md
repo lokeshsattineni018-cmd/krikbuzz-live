@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-A live T20 match centre with a looping India v Australia demo, recorded delivery history, fan accounts, predictions, moderated chat and a local language model. The six screens use the approved blue and yellow helmet artwork. The match and player names are simulated.
+A live T20 match centre with a looping India v Australia demo, recorded delivery history, fan accounts, predictions, moderated chat, Gemini and a local Qwen backup. The six screens use the approved blue and yellow helmet artwork. The match and player names are simulated.
 
 ## Run on a Mac or Linux
 
@@ -12,13 +12,58 @@ npm ci
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The same process serves the client, API and WebSocket. Stop it with Control-C. Run `npm run dev` again to resume. No separate database installation or AI key is needed.
+Open [http://localhost:3000](http://localhost:3000). The same process serves the client, API and WebSocket. Stop it with Control-C. Run `npm run dev` again to resume. SQLite is built into Node. Without a Gemini key, Qwen runs locally.
 
 - The first install needs an internet connection. Allow a few GB of free space for native packages, npm's cache and the 397 MB local model. Install scripts are disabled by the checked-in npm configuration. Keep optional dependencies enabled for the native runtime.
 - The first launch assembles the model in `models/` and checks the pinned SHA-256 digest. Apple Silicon uses the prebuilt Metal runtime. Linux uses the prebuilt CPU runtime. Model loading and inference happen in a child process.
 - A new database opens at 156/4 after 17.3 overs and advances every 2.5 seconds. The score in the screenshots is a moment in the chase. The simulator runs only while the server process runs.
 - `npm run dev` adds eight demo accounts, simulated predictions and clearly marked chat reactions. `npm start` runs without new demo activity. For a clean room, start with a separate database, e.g. `DB_PATH=data/clean.sqlite npm start`.
 - The optional settings are documented in `.env.example`. Copy it to `.env` if needed. No passwords, keys or user database are included.
+
+## Set up Gemini and Qwen
+
+Use a [Google AI Studio API key](https://aistudio.google.com/apikey) from a **free-tier project**. Keep a separate project for this demo if you can. Its [actual model quotas](https://aistudio.google.com/rate-limit) can vary. Leave billing disabled if you need to guarantee zero spend. The app cannot look up your Google billing plan.
+
+From the extracted project root, create the local settings file once. On macOS, Command-Shift-Period toggles hidden files in Finder.
+
+```sh
+cp -n .env.example .env
+```
+
+Open **.env next to package.json** in your editor. If you have the old config, change AI_MODE from local to auto. Set these entries, replacing the example value with your key.
+
+```dotenv
+AI_MODE=auto
+GEMINI_API_KEY=replace_with_your_key
+GEMINI_MODEL=gemini-3.5-flash-lite
+```
+
+Restart with `npm run dev`. The server loads .env on startup. A pre-existing environment variable takes precedence. For a hosted server, set the same values with its private environment settings. Docker Compose forwards the selected variables to both hubs. Never put the key in public/, the client bundle, .env.example, Git or a screenshot. The server sends it in a request header and excludes it from the local Qwen child process.
+
+### Check that it works
+
+1. On a new database, look for the Gemini primary startup message and wait a few seconds. This banner confirms configuration only.
+2. In another terminal at the project root, run `npm run ai:status`. The command reads local request counts, validated cached replies and any active cooldown without spending quota. For Docker Compose, run `docker compose exec hub1 npm run ai:status` instead.
+3. Open Ask the match. You can inspect the answer's provider field in the network response. A successful Gemini reply or cache hit says `gemini`. A local reply says `qwen`. The scorebook supplies a last-resort answer. Unsupported questions return a refusal before any inference.
+4. On a fresh database, a positive cache count means a Gemini response passed validation. On a reused database, a cache hit can come from earlier runs, even if the key has since changed. A 403 can indicate a key or access problem. After correcting configuration, restart and allow any recorded cooldown to expire.
+
+With no key, the project automatically uses local Qwen. To force local processing set `AI_MODE=local`. For deterministic tests without an LLM use `AI_MODE=off`. Qwen stays available for chat moderation in both auto and local modes. No fan messages, account details or raw questions go to Google.
+
+### Cloud budget and caching
+
+| Setting | Default | Behavior |
+| --- | --- | --- |
+| GEMINI_RPM | 3 | Maximum attempts in any rolling 60 seconds |
+| GEMINI_RPD | 15 | Maximum attempts in any rolling 24 hours |
+| GEMINI_INPUT_TPM | 12000 | Estimated input budget per minute, using the UTF-8 bytes of the request plus 256 units of headroom per call |
+| GEMINI_TIMEOUT_MS | 4500 | Request timeout before local fallback |
+
+These are app limits. Check your project quota and lower them if necessary. Zero disables cloud processing. Input estimates can differ from Google's token meter. Other apps or databases using the same Google project can consume its quota independently. Keep the SQLite file persistent and shared by both hubs. A fresh file starts a fresh counter.
+
+- A new demo typically uses one request for the 14 independent delivery types and one for the completed first innings. The commentary batch uses the outcome, extras, dismissal type and recorded shot. The scorer supplies player names locally. Each delivery starts with a cached or scorebook line, and late AI text updates it asynchronously.
+- Ask computes the record at the requested sequence first. Equivalent questions with identical answer facts share a reply. A change to a relevant figure creates a new cache key. The current seq and overs are attached to each response separately.
+- Only validated responses are saved. The cache includes the model, prompt, schema and relevant data in its key and expires after 30 days. The app uses a local SQLite cache with no paid context caching. Qwen has a separate delivery cache so fallback text cannot overwrite a valid Gemini result.
+- Concurrent requests share one in-flight operation. A database transaction coordinates claims and counts attempts across hubs and restarts. Failures count toward limits. There are no immediate retries. HTTP 429 respects Retry-After and provider delay hints. An identified daily exhaustion pauses calls for at least a day. Timeouts and invalid output pause new requests for a minute. Already validated cache hits remain available.
 
 ## Try the six screens
 
@@ -49,13 +94,13 @@ npm run test:ai
 npm run build
 ```
 
-The default suite uses temporary databases. Redis integration is skipped unless TEST_REDIS is provided. The model check starts real local inference and fails if it cannot initialise. To include the two-hub integration test, start a disposable local Redis and run the suite with the model enabled for the latency test.
+The default suite uses temporary databases. Redis integration is skipped unless TEST_REDIS is provided. The Gemini tests use a simulated HTTP transport. The model check deliberately simulates a Gemini 429, then starts real local inference and fails if Qwen cannot initialise. The logged pauses in the test output are expected. These tests do not use real Google credentials. To include the two-hub integration test, start a disposable local Redis and run the suite with the model enabled for the latency test.
 
 ```sh
 TEST_REDIS=redis://127.0.0.1:6379 TEST_AI=local npm test
 ```
 
-A clean Node 24 Linux run with these options passed all 27 tests. The cadence test opened 50 independent sockets and observed three consecutive deliveries on each, with 150/150 updates and a maximum local delay of 14 ms. The test compares the server's delivery timestamp to the receiving process on the same host. Internet latency, TLS proxies and a 100,000-connection workload require separate deployment tests.
+A clean Node 24 Linux run with these options passed all 34 tests. The cadence test opened 50 independent sockets and observed three consecutive deliveries on each, with 150/150 updates and a maximum local delay of 5 ms. The test compares the server's delivery timestamp to the receiving process on the same host. Internet latency, TLS proxies and a 100,000-connection workload require separate deployment tests.
 
 The build checks JavaScript syntax and manifest icons, then copies a complete Node release into `dist/`. Run `npm ci` and `npm start` in a fresh copy of that directory. The source root is also directly runnable. Keep the server files and database out of any static web root. Only `public/` is served.
 
@@ -70,6 +115,7 @@ All POST bodies use JSON. Supply the token from signup or login as `Authorizatio
 | POST /api/auth/login | Public | `{email,password}` returns `{token,user}`. |
 | GET /api/auth/me | Public | `{user}` or a null user. |
 | POST /api/auth/logout | Session | Ends that session. |
+| GET /api/admin/ai | Admin | Provider configuration, Qwen state, local Gemini budgets and cooldown without the key. |
 | GET /api/matches | Public | `{matches:[...]}` with the latest seq, innings, over and score. |
 | GET /api/matches/demo | Public | Current cycle snapshot, including scorebook, chat, picks, votes, summaries, model state and public push key. |
 | GET /api/matches/demo/balls?since=230 | Public | `{balls:[...]}` with every stored seq greater than 230 in ascending order, across restarts and cycles. |
@@ -107,9 +153,9 @@ Innings and over inputs are one-based. A prediction is accepted only for the nex
 
 The scorer computes facts from stored balls at the requested cursor. Supported questions cover scores, run rates, targets, top scorers, batter runs, counts, partnership, strike, last delivery, wickets and the effect of a six. A question outside the supported patterns receives an explicit refusal. No arbitrary model-generated number is accepted.
 
-Qwen3 0.6B runs through node-llama-cpp with a grammar restricting output to validated phrasings. Live commentary starts with a delivery-derived line and is updated asynchronously when the model finishes. Repeated deliveries reuse model results. An innings summary includes three computed highlights. Moderation combines normalized abuse checks and a two-label classifier. A small local classifier can miss abuse or reject benign text.
+Gemini uses structured replies constrained to approved factual wordings, and the server checks each response against its allowed values. Qwen3 0.6B uses grammar-constrained inference through node-llama-cpp. Both models select wording for facts computed by the scorer. An innings summary includes three computed highlights. Moderation combines normalized abuse checks with a local two-label classifier. A small classifier can miss abuse or reject benign text.
 
-The snapshot reports model state as loading, ready or fallback. If inference fails, times out or is disabled with AI_MODE=off, the scorer still supplies deterministic text and the local abuse filter remains active. Check the response source to distinguish model, scorebook and refusal. Run the separate model check before presenting the project.
+The score stream never waits for either model. If both fail, the scorer still supplies deterministic text and the local abuse filter remains active. Run the separate model check before presenting the project.
 
 ### What would break first at 100,000 fans
 
@@ -125,7 +171,7 @@ For a national-scale deployment, shard WebSocket gateways by match, cache replay
 - SQLite WAL requires a local filesystem. Multi-host deployments need shared transactional storage. Avoid putting this SQLite file on a network share. The simulation retains historical balls, so plan disk monitoring and backups.
 - Wicket notifications use Web Push. The bell asks signed-in fans to opt in. A supported browser, a secure origin, permission and access to its push service are required. Voice input and spoken answers use browser APIs. Speech recognition may use a browser vendor's voice service.
 - After a successful online load, the service worker caches the application shell and the last scorecard is kept in local storage. Offline mode labels the saved score. Authentication, messaging and predictions require connectivity. Live updates resume on reconnect.
-- The responsive layouts and API were checked locally. Cloud hosting, the Docker image, delivery to a physical push endpoint and microphone recognition need verification on their target devices.
+- The responsive layouts and API were checked locally. A live Google API call with your own key, cloud hosting, the Docker image, delivery to a physical push endpoint and microphone recognition need verification on their target devices.
 
 ## Project map
 
@@ -136,7 +182,8 @@ For a national-scale deployment, shard WebSocket gateways by match, cache replay
 | server/store.mjs | SQLite schema, transactions, rate limits, passwords and sessions |
 | server/engine.mjs | Simulator clock, persistence, picking, scoring, summaries and push |
 | server/hub.mjs | WebSocket replay, fan-out, heartbeat and Redis |
-| server/ai.mjs and server/model.mjs | Fact extraction, moderation, queue, model loading and constrained inference |
+| server/ai.mjs and server/model.mjs | Provider selection, fact extraction, moderation and local inference |
+| server/gemini.mjs | Gemini requests, validation, cache, quotas and cooldowns |
 | src/match.json and scripts/fixture.mjs | Fictional T20 scorebook and its reproducible generator |
 | tests/ | Contract, scoring, replay, concurrency, rendering and load tests |
 
