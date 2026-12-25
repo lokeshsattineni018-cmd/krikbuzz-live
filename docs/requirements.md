@@ -61,7 +61,7 @@ Status key: [ ] not done, [~] partly done, [x] done and tested. Update this file
 | ID | Requirement | Test |
 |---|---|---|
 | [~] M3.1 | Fan-out to every client of a match, isolated per match | clients on two matches |
-| [~] M3.2 | Every ball reaches every client in under 1 second | measure per ball per client |
+| [~] M3.2 | Every ball reaches every client in under 1 second | 31 ms maximum locally, public WSS pending |
 | [ ] M3.3 | 50 simultaneous clients on the deployed link | load script against live URL |
 | [x] M3.4 | Client remembers last seq and reconnects with `since` | disconnect at 50, expect since=50 |
 | [x] M3.5 | Missed balls all delivered | compare with DB |
@@ -161,12 +161,12 @@ This Node 24 project uses the checklist and statement supplied with the sibling 
 1. [x] C7–C8. Originless clients and configured origins, bad cursors and matches, complete score fields on historical and live deliveries. See tests/ws.contract.test.mjs.
 2. [x] C1–C14 and E1. The CI contract command checks each required path, JSON errors, role boundaries, bad types and body limits. Missing since starts at zero. Repeated or malformed cursors return 400 and future HTTP cursors return an empty array.
 3. [x] A5, A7, A8, M1.4 and C11. A disposable database exercises seeding, signup, chat, settlement, personal rank, production filtering and automatic ticks across restart.
-4. [~] M3. Local [five-minute results](load-test-results.md) show 5,950/5,950 receipts, 10/10 recoveries and an 8 ms maximum live delay on paired streams. A6 passed locally. A short local TCP check delivered 150/150 messages to 50 clients with a maximum delay of 5 ms. Both Redis integration checks passed separately. Public WSS remains open.
+4. [x] Local realtime verification. The [five-minute Docker test](load-test-results.md) delivered 5,950/5,950 messages. Live p50/p95/p99/max were 5/7/8/31 ms. All ten clients resumed with 20/20 replays and zero integrity errors. The longest ball interval was 2,578 ms. The live results section is ready for M3.3. Public WSS remains unmeasured.
 5. [x] Local [AI results](ai-results.md). Real CPU Qwen, 30 validated lines, 30 Ask cases, tie and simulated provider failures passed. M6.8 remains partial for automatic retry of every failed generation. Hosted inference is unverified.
 6. [x] M5.3–M5.6. [Moderation results](moderation-results.md) cover 49 labels, 422, no rejected storage or broadcast, and rate-limit recovery.
 7. [x] M4. Partial innings, winning extras, unplayed overs, exact sixth-ball finish, stale cycles and 12 simultaneous submissions across two hubs passed. See [settlement rules](decisions.md).
 8. [x] E1–E4. CI includes a separate contract run and registry audit. Reviewed the original 11 commits and new commits without rewriting history. [High tar finding resolved](dependency-audit.md). The operator reran the registry audit and saw zero vulnerabilities. Hosted CI execution remains unverified.
-9. [~] [Vercel deployment guide](deployment.md), compose configuration, site generator, relay and post-deploy script prepared. Local smoke, worker simulations and relay tests passed. Full model image, public WSS, offline relaunch, voice and real push remain unverified.
+9. [~] [Vercel deployment guide](deployment.md), compose configuration, site generator, relay and post-deploy script prepared. Local smoke, worker simulations, relay tests and cached container recreation passed. Full model image, public WSS, offline relaunch, voice and real push remain unverified.
 10. [x] [Updated project report](Krikbuzz-Live-Project-Report.pdf) with measured local results and live placeholders. A separate [recorded final](../tests/fixtures/README.md) verifies all 251 deliveries, 240 legal balls, 176/7 and 169/8 through the scorer, HTTP and WebSocket replay. The public demo is unchanged.
 
 ### Verification after the dependency update on 25 December 2026
@@ -184,5 +184,7 @@ These suites overlap. The default Mac Ask and moderation regression sets used de
 ### Docker follow-up to items 4 and 9 on revision becc6ff
 
 [x] G1. Docker Engine 29.10.2 ran the two cached application containers and Redis 7.4.12. Both Redis tests passed with zero skips. One covered cross-hub chat, predictions and sequenced balls. The other compared storage with replay for 25 clients per hub across two switches per client.
+
+[x] The cached Docker test measured 50 clients for 300.011 seconds over local TCP. The two container hubs shared a SQLite volume. Both resumed after recreation, the sequence advanced and the script cleaned up its disposable volumes. This verifies local persistence.
 
 [~] The full image build on 86a91e8 lost its npm connection before startup. The [cached build](deployment.md#docker-build-recovery) succeeded with 24 JavaScript packages and AI off. The full production image and public WSS still need verification.

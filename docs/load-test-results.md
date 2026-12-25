@@ -1,5 +1,7 @@
 # Realtime delivery checks
 
+**Local Docker result — passed on 25 December 2026.** Over 300.011 seconds, all 50 clients received all 119 balls. Maximum live latency was 31 ms, all ten interrupted clients recovered, and the match continued after the containers were recreated. Public HTTPS and WSS results remain pending.
+
 ## Procedure
 
 Run against your own already running server from a second terminal. Use synchronized clocks on both machines. The same script accepts an HTTP(S) origin or a WS(S) URL, including a custom WebSocket path on the same host as the API.
@@ -36,11 +38,66 @@ Two tests ran on the Mac against the disposable Redis container. Both passed wit
 
 The separate timed check connected 50 clients to the second application container after sequence 234. The two application containers shared one SQLite volume. This is local TCP via Docker Desktop with no public TLS or reverse proxy.
 
+The measurement lasted **300.011 seconds** and covered sequences **235–353**. These 119 deliveries crossed a cycle boundary. HTTP history accounted for 119 × 50 = **5,950 expected receipts**. All 5,930 live and 20 replayed receipts matched. There were zero missing, duplicate, out-of-order or invalid messages and zero unexpected disconnects. The longest interval between stored balls was 2,578 ms.
+
+| Population | Count | Minimum | p50 | p95 | p99 | Maximum |
+|---|---:|---:|---:|---:|---:|---:|
+| Live delivery | 5,930 | 2 ms | 5 ms | 7 ms | 8 ms | 31 ms |
+| Reconnect to complete backlog | 10 | 5 ms | 6 ms | 6 ms | 6 ms | 6 ms |
+
+The ten intentionally disconnected clients rejoined through sequence 296. All ten recovered and continued receiving ordered live deliveries. The 6 ms maximum measures reconnect initiation to receipt of the last missed delivery. It excludes the intentional time offline.
+
+### Persistence after recreation
+
+The script saved the current cursor, removed the containers while retaining the named volumes, then recreated both hubs and Redis. All three services reported healthy. The restored cursor was at least as high as the saved cursor. After 3.5 seconds the other hub reported a higher sequence. The terminal confirmed “Both hubs resumed the persisted stream after recreation.” The script then removed the test containers, network and both disposable volumes.
+
+### Docker measurement output
+
+The following JSON is from the operator’s terminal on revision becc6ff. Whitespace has been normalized.
+
+```json
+{
+  "clients": 50,
+  "elapsedMs": 300011,
+  "firstSeq": 235,
+  "lastSeq": 353,
+  "balls": 119,
+  "expected": 5950,
+  "received": 5950,
+  "missing": 0,
+  "duplicates": 0,
+  "outOfOrder": 0,
+  "invalid": 0,
+  "disconnects": 0,
+  "maxGapMs": 2578,
+  "live": {
+    "samples": 5930,
+    "minMs": 2,
+    "p50Ms": 5,
+    "p95Ms": 7,
+    "p99Ms": 8,
+    "maxMs": 31
+  },
+  "dropped": 10,
+  "recovered": 10,
+  "expectedReplay": 20,
+  "replayed": 20,
+  "recovery": {
+    "samples": 10,
+    "minMs": 5,
+    "p50Ms": 6,
+    "p95Ms": 6,
+    "p99Ms": 6,
+    "maxMs": 6
+  }
+}
+```
+
 ## Short local TCP check on 25 December 2026
 
 On revision b617b8e the operator ran `npm test` on macOS with Node 24.24.0. The TCP fan-out check in `tests/http.test.mjs` connected 50 clients and checked three consecutive deliveries per client at a 2.5-second interval. It received **150/150** deliveries with **5 ms** maximum local delay. The test took about 7.66 seconds. The separate accelerated ten-client reconnect regression also passed. Redis was skipped.
 
-The short TCP check does not measure five-minute network stability, public WSS latency or proxy behavior. The 300-second timings below come from the separate paired-stream run.
+This short regression is separate from both five-minute runs. It does not measure public WSS latency or proxy behavior.
 
 ## Five-minute paired-stream run on 25 December 2026
 

@@ -6,7 +6,9 @@ Suppose the last displayed ball was 230 and the server is at 233. The browser op
 
 While draining 128-row pages, the socket skips live broadcasts. A ball committed during replay enters the next read. The last read and the switch to live happen in the same JavaScript turn. A Redis notification from another instance or the 350 ms SQLite poll covers a subsequent commit. Per-socket cursors suppress repeated notifications. The browser advances only on the next contiguous ball and reconnects at a gap. Chat and ranks refresh from a separate snapshot.
 
-The [local five-minute check](load-test-results.md) reconciled 5,950 receipts including 20 recovered balls. With a disposable Redis instance, another regression moved 25 clients per hub to the opposite hub twice. Each time, every client matched all 135 missed and three subsequent deliveries against storage. In a separate short TCP check on a Mac, 50 clients received all 150 expected messages with a 5 ms maximum delay. Public latency remains unmeasured.
+The [five-minute Docker check](load-test-results.md) received 5,930 live messages and all 20 missed messages. All ten disconnected clients caught up within 6 ms of reconnecting. Live p99 was 8 ms and the slowest live message took 31 ms. The containers then restarted against the retained volume and continued from the stored sequence.
+
+A separate Redis regression moved 25 clients per hub to the opposite hub twice. Every client matched all 135 missed and three subsequent deliveries against storage on each switch. Public latency remains unmeasured.
 
 ## How do you stop AI inventing stats?
 
