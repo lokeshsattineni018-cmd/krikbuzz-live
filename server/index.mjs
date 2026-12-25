@@ -35,7 +35,7 @@ function serve(path, res) {
   res.end(assets.get(file))
 }
 async function jsonBody(req) {
-  if (!/^application\/json\b/i.test(req.headers['content-type'] || '')) fail(415, 'Send JSON.')
+  if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) fail(415, 'Send JSON.')
   const parts = []
   let n = 0
   for await (const chunk of req) {
@@ -203,7 +203,7 @@ export async function start(options = {}) {
           return { user: user || null, ...snapshot(uid) }
         case 'balls': {
           const since = cursor(q.get('since') ?? '0')
-          if (since < 0) fail(400, 'Invalid sequence.')
+          if (since < 0 || q.getAll('since').length > 1) fail(400, 'Invalid sequence.')
           if (last.seq - since <= 128) return { balls: engine.history(since, Math.max(0, last.seq - since)) }
           res.setHeader('content-type', 'application/json')
           return pipeline(historyChunks(since, last.seq), res)
@@ -223,10 +223,14 @@ export async function start(options = {}) {
     if (op === 'simulate') {
       mustSignIn()
       if (user.role !== 'admin') fail(403, 'Admin only.')
+      if (req.headers['transfer-encoding'] || Number(req.headers['content-length']) > 0) {
+        if (Object.keys(await jsonBody(req)).length) fail(400, 'Simulation accepts no fields.')
+      }
       return { ball: engine.tick(true) }
     }
     if (op !== 'ask') mustSignIn()
     const b = await jsonBody(req)
+    if (b.cycle !== undefined && (!Number.isSafeInteger(b.cycle) || b.cycle < 1)) fail(400, 'Invalid cycle.')
     if (b.cycle != null && b.cycle !== cycle) fail(409, 'A new match has started.')
     switch (op) {
       case 'predictions':

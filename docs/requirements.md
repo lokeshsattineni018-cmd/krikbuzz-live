@@ -42,7 +42,7 @@ Status key: [ ] not done, [~] partly done, [x] done and tested. Update this file
 | ID | Requirement | Test |
 |---|---|---|
 | [x] M1.1 | Passwords hashed, never returned | no plaintext in DB or responses |
-| [~] M1.2 | Opaque tokens hashed at rest and expiring | expired and tampered tokens rejected |
+| [x] M1.2 | Opaque tokens hashed at rest and expiring | expired and tampered tokens rejected |
 | [x] M1.3 | Roles `fan` and `admin` enforced on the server | cannot self-assign admin at signup |
 | [~] M1.4 | Admin created through server configuration | admin can call simulate |
 
@@ -117,7 +117,7 @@ Extras count toward over runs. An over cut short by innings end voids its predic
 | [~] M7.4 | Error states | failed requests, offline |
 | [~] M7.5 | Keyboard use | complete every action by keyboard |
 | [~] M7.6 | Screen-reader basics | labels, live regions, automated checks |
-| [~] E1 | Contract tests for every endpoint and the WebSocket | run suite |
+| [x] E1 | Contract tests for every endpoint and the WebSocket | run suite |
 | [~] E2 | Unit tests: scoring, legal balls, buckets, locking, seq, moderation, AI validation | run suite |
 | [~] E3 | Docs: install, env vars, architecture, API, tests, deploy | follow from a clean machine |
 | [x] E4 | Meaningful small commits | review history |
@@ -159,3 +159,4 @@ Visual polish never delays the score. Anything not listed here comes after every
 This Node 24 project uses the checklist and statement supplied with the sibling Krikbuzz-Live-Codex project. Results from that different implementation are excluded. Unless a row explicitly calls for deployment, checks here are local. Paired streams exercise HTTP and WebSocket framing without TCP. The release needs HTTPS and WSS measurements.
 
 1. [x] C7–C8. Originless clients and configured origins, bad cursors and matches, complete score fields on historical and live deliveries. See tests/ws.contract.test.mjs.
+2. [x] C1–C14 and E1. The CI contract command checks each required path, JSON errors, role boundaries, bad types and body limits. Missing since starts at zero. Repeated or malformed cursors return 400 and future HTTP cursors return an empty array.

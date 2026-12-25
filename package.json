@@ -14,6 +14,7 @@
     "admin": "node scripts/admin.mjs",
     "ai:status": "node scripts/ai-status.mjs",
     "test:ai": "node scripts/check-ai.mjs",
+    "test:contract": "node --test tests/*.contract.test.mjs",
     "test:hub": "node --test tests/http.test.mjs",
     "format": "prettier --single-quote --no-semi --print-width 110 --write \"server/*.mjs\" \"public/*.{html,css,js,mjs}\" \"scripts/*.mjs\" \"tests/*.mjs\" package.json",
     "test:load": "node scripts/load-test.mjs",

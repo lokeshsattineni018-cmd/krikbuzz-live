@@ -27,6 +27,7 @@ jobs:
         env:
           TEST_REDIS: redis://127.0.0.1:6379
           TEST_AI: local
+      - run: npm run test:contract
       - run: npm run test:ai
       - run: npm run build
       - run: npm run test:docker

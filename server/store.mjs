@@ -85,7 +85,7 @@ export function store(path) {
       name = typeof body.name === 'string' ? body.name.trim() : ''
     if (
       email.length > 254 ||
-      !/^\S+@[^@\s]+\.[^@\s]+$/.test(email) ||
+      !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ||
       email.includes('@demo.invalid') ||
       typeof password !== 'string' ||
       password.length > 256 ||
