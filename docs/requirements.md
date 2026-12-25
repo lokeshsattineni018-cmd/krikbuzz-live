@@ -1,0 +1,161 @@
+# Krikbuzz Live: Requirements Checklist
+
+Derived from `docs/problem.md`. If this file conflicts with problem.md, problem.md wins.
+Status key: [ ] not done, [~] partly done, [x] done and tested. Update this file as work lands.
+
+## Decisions (change only with a note in docs/decisions.md)
+- Demo match: 20 overs per innings, two innings, loops forever with the same `matchId` `demo`.
+- Database: keep whatever the repo already uses; do not migrate.
+- `seq` is per match, starts at 1, and keeps increasing across demo loops (never resets).
+- Each loop has an internal `cycleId`. Predictions and the leaderboard are scoped to the cycle, so old loops never clash with new ones.
+
+## Contract (automated tests will hit these exactly)
+| ID | Requirement | Test |
+|---|---|---|
+| [x] C1 | `GET /api/health` -> `{"status":"ok"}` | 200 and exact JSON |
+| [x] C2 | `POST /api/auth/signup {email,password,name}` -> `{token,user}` | valid, duplicate, invalid input |
+| [x] C3 | `POST /api/auth/login {email,password}` -> `{token,user}` | valid and invalid credentials |
+| [x] C4 | Bearer token auth on protected routes | valid, missing, invalid token |
+| [x] C5 | `GET /api/matches` includes `demo` | demo present |
+| [x] C6 | `GET /api/matches/:id/balls?since=<seq>` -> `{balls:[...]}` ascending, only seq > since | various `since`, empty result |
+| [x] C7 | WebSocket `/ws?matchId=<id>&since=<seq>` | replay then live |
+| [x] C8 | Each ball message: `"type":"ball"`, integer increasing `"seq"` | validate every message |
+| [x] C9 | `POST /api/matches/:id/predictions {innings,over,bucket}` | valid, duplicate, late, invalid |
+| [x] C10 | Buckets exactly `0-5`, `6-10`, `11+` | accept 3, reject others |
+| [x] C11 | `GET /api/matches/:id/leaderboard` | matches independent scoring |
+| [x] C12 | `POST /api/matches/:id/chat {text}` | ok, abuse, rate limit |
+| [x] C13 | `POST /api/matches/:id/ask {question}` -> `{answer}` | correct answer, refusal |
+| [x] C14 | `POST /api/matches/:id/simulate` admin only | admin ok, fan 403, anonymous 401 |
+
+## Platform
+| ID | Requirement | Test |
+|---|---|---|
+| [~] A1 | Mobile-first client: scoreboard, ball feed, predictions, leaderboard, chat, Ask | all six work on phone and desktop |
+| [x] A4 | Ball simulator built by us | valid cricket state over many balls |
+| [x] A5 | `demo` match starts automatically and runs forever | no user action needed |
+| [~] A6 | At least one ball every 3 seconds (target about 2.5s) | measure gaps, none over 3s |
+| [x] A7 | Demo loops after finishing, history kept, seq continues | several loops plus a server restart |
+| [x] A8 | Persist users, balls, predictions, chat | restart, data remains |
+| [~] A9 | LLM used for commentary, Q&A, moderation | real calls, timeouts, failure handling |
+
+## M1 Auth and roles (10)
+| ID | Requirement | Test |
+|---|---|---|
+| [x] M1.1 | Passwords hashed, never returned | no plaintext in DB or responses |
+| [~] M1.2 | Opaque tokens hashed at rest and expiring | expired and tampered tokens rejected |
+| [x] M1.3 | Roles `fan` and `admin` enforced on the server | cannot self-assign admin at signup |
+| [~] M1.4 | Admin created through server configuration | admin can call simulate |
+
+## M2 Live feed and data model (12)
+| ID | Requirement | Test |
+|---|---|---|
+| [x] M2.1 | Every delivery stored with unique increasing per-match seq | no gaps or duplicates |
+| [x] M2.2 | Runs correct, including extras | singles, fours, sixes, wides, no-balls |
+| [x] M2.3 | Wickets correct | wicket and non-wicket balls, innings end |
+| [x] M2.4 | Overs count legal balls only | wide/no-ball do not advance the over |
+| [x] M2.5 | Run rate = runs x 6 / legal balls, zero-ball safe | 36 from 24 = 9.00 |
+| [x] M2.6 | Ball and scoreboard saved atomically before broadcast | compare to independent calculation |
+| [x] M2.7 | Replay returns every ball after a given seq | compare with full history |
+
+## M3 Realtime (20)
+| ID | Requirement | Test |
+|---|---|---|
+| [~] M3.1 | Fan-out to every client of a match, isolated per match | clients on two matches |
+| [~] M3.2 | Every ball reaches every client in under 1 second | measure per ball per client |
+| [ ] M3.3 | 50 simultaneous clients on the deployed link | load script against live URL |
+| [x] M3.4 | Client remembers last seq and reconnects with `since` | disconnect at 50, expect since=50 |
+| [x] M3.5 | Missed balls all delivered | compare with DB |
+| [x] M3.6 | Missed balls arrive in order before live ones | balls generated during replay |
+| [x] M3.7 | No gaps or duplicates after reconnect | repeated disconnects |
+| [~] M3.8 | Scoreboard updates immediately; animation never delays data | measure UI latency |
+
+Acceptance targets: 50 clients, max latency under 1000 ms, 0 missing, 0 duplicate, 0 out of order, 100% recovery.
+
+## M4 Predictions and leaderboard (15)
+| ID | Requirement | Test |
+|---|---|---|
+| [x] M4.1 | Predict the runs bucket for the next over | next over ok, current or past rejected |
+| [x] M4.2 | Totals map to buckets correctly | 0, 5, 6, 10, 11 |
+| [x] M4.3 | Locks when the over starts (first delivery, including wides and no-balls) | before, during, after |
+| [x] M4.4 | One prediction per fan per over (unique constraint) | simultaneous duplicate requests |
+| [~] M4.5 | Scored after the over completes, never twice | settlement runs once |
+| [x] M4.6 | 10 points for the right bucket | all three buckets |
+| [x] M4.7 | 3 points for the adjacent bucket, 0 otherwise | scoring matrix |
+| [x] M4.8 | Live leaderboard updates for connected clients | no refresh needed |
+
+Scoring matrix (predicted rows, actual columns): 0-5: 10/3/0, 6-10: 3/10/3, 11+: 0/3/10.
+Extras count toward over runs. An over cut short by innings end voids its predictions.
+
+## M5 Fan chat (10)
+| ID | Requirement | Test |
+|---|---|---|
+| [x] M5.1 | Realtime chat per match | two clients |
+| [~] M5.2 | Isolation between matches | other match gets nothing |
+| [~] M5.3 | 5 messages per 10 seconds per user per match | 6th rejected with 429, recovers |
+| [~] M5.4 | AI moderation blocks abuse before storing or broadcasting | abusive, harmless, ambiguous |
+| [x] M5.5 | Abuse returns HTTP 422 | assert status |
+| [x] M5.6 | Approved messages persisted | restart |
+
+## M6 AI (18)
+| ID | Requirement | Test |
+|---|---|---|
+| [~] M6.1 | One commentary line per ball | one per seq after processing |
+| [~] M6.2 | Generated from that ball's data only | no invented facts |
+| [x] M6.3 | Never blocks the live feed | slow LLM, latency still under 1s |
+| [~] M6.4 | Ask answers from stored data | known-answer questions |
+| [x] M6.5 | Handles "who is the top scorer?" including ties | known scorecard |
+| [x] M6.6 | Never invents numbers; backend computes, LLM only phrases | misleading prompts |
+| [x] M6.7 | Refuses what data cannot answer | future, unknown, out of scope |
+| [~] M6.8 | Output validated against facts; failures retried without duplicates | provider failure |
+
+## M7 Product quality and engineering (15)
+| ID | Requirement | Test |
+|---|---|---|
+| [~] M7.1 | Responsive mobile UI | phone, tablet, desktop |
+| [~] M7.2 | Loading states | throttled network |
+| [~] M7.3 | Empty states | empty chat, leaderboard, feed |
+| [~] M7.4 | Error states | failed requests, offline |
+| [~] M7.5 | Keyboard use | complete every action by keyboard |
+| [~] M7.6 | Screen-reader basics | labels, live regions, automated checks |
+| [~] E1 | Contract tests for every endpoint and the WebSocket | run suite |
+| [~] E2 | Unit tests: scoring, legal balls, buckets, locking, seq, moderation, AI validation | run suite |
+| [~] E3 | Docs: install, env vars, architecture, API, tests, deploy | follow from a clean machine |
+| [x] E4 | Meaningful small commits | review history |
+
+## Good to have
+| ID | Requirement | Test |
+|---|---|---|
+| [~] G1 | Hub across 2 instances with Redis pub/sub, one active simulator | 25 clients per instance, all get the same ordered balls |
+| [~] G2 | AI innings summary with exactly 3 highlights at innings end | facts match stored data |
+
+## Bonus (+30)
+| ID | Requirement | Order |
+|---|---|---|
+| [~] B2 | PWA with offline scorecard | first |
+| [~] B1 | Push notification for wickets | second |
+| [~] B3 | Voice Ask the match | third |
+
+Must work on the live HTTPS link.
+
+## Assumptions to document
+- T20-style structure scaled down to 20 overs per innings.
+- Over numbers are one-based in the prediction API.
+- `GET /api/matches` returns `{matches:[...]}`; the leaderboard returns `{leaderboard:[...]}`.
+- Public: match view, balls, WebSocket, leaderboard, Ask. Authenticated: predictions and chat writes.
+- Duplicate or locked prediction returns 409; invalid fields return 400; chat rate limit returns 429.
+- Public signup always creates a fan.
+- LLM down: live feed continues with scorebook lines, Ask uses verified facts or refuses, local filters moderate chat. See [decisions](decisions.md).
+
+## Walkthrough answers to prepare
+1. Reconnect: stored seq, `since`, buffer live events, replay from DB, then drain and de-duplicate.
+2. No invented stats: backend computes every number, the LLM only interprets and phrases, outputs are validated, unsupported questions are refused.
+3. At 100,000 fans: connection count per node, fan-out bandwidth, slow clients, Redis throughput, and database reads on reconnect storms. Back it with measurements.
+
+## Rule for UI work
+Visual polish never delays the score. Anything not listed here comes after every mandatory item above passes.
+
+## Verification in this checkout
+
+This Node 24 project uses the checklist and statement supplied with the sibling Krikbuzz-Live-Codex project. Results from that different implementation are excluded. Unless a row explicitly calls for deployment, checks here are local. Paired streams exercise HTTP and WebSocket framing without TCP. The release needs HTTPS and WSS measurements.
+
+1. [x] C7–C8. Originless clients and configured origins, bad cursors and matches, complete score fields on historical and live deliveries. See tests/ws.contract.test.mjs.

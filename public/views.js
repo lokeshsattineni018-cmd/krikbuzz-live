@@ -57,7 +57,7 @@ function chip(d) {
   if (!d) return '<span class="chip empty" aria-hidden="true"></span>'
   return (
     '<span class="chip ' +
-    (d.wicket ? 'out' : d.bat >= 4 ? 'boundary' : d.extras ? 'extra' : '') +
+    (d.wicket ? 'out' : d.bat >= 4 ? 'boundary' : Object.keys(d.extras ?? {}).length ? 'extra' : '') +
     '">' +
     esc(ballLabel(d)) +
     '</span>'

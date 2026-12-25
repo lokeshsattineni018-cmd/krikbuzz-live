@@ -7,7 +7,12 @@ import { legal, value, getMatch, striker } from '../public/score.mjs'
 // Compile independent delivery types once. No scores, timeline, future batters or fan text
 // are in the cloud request. A repeated outcome can reuse its calls with the correct names.
 function outcome(d) {
-  return { bat: d.bat, extras: d.extras, shot: d.shot, dismissal: d.wicket?.kind }
+  return {
+    bat: d.bat,
+    extras: Object.keys(d.extras ?? {}).length ? d.extras : undefined,
+    shot: d.shot,
+    dismissal: d.wicket?.kind,
+  }
 }
 function callsForDemo(cloud) {
   const indices = new Map(),
@@ -37,7 +42,14 @@ function callsForDemo(cloud) {
   }
 }
 function deliveryInput(d) {
-  return { batter: d.batter, bowler: d.bowler, bat: d.bat, extras: d.extras, shot: d.shot, wicket: d.wicket }
+  return {
+    batter: d.batter,
+    bowler: d.bowler,
+    bat: d.bat,
+    extras: Object.keys(d.extras ?? {}).length ? d.extras : undefined,
+    shot: d.shot,
+    wicket: d.wicket ?? undefined,
+  }
 }
 // Run local inference outside the hub. Priority work can pass historical commentary.
 // Constrained decoding restricts the model to facts already obtained from the scorer.
@@ -332,7 +344,7 @@ export function phrases(d) {
       'Out! ' + bat + ' falls to ' + bowl + ' (' + dismissal + ').',
     ]
   }
-  if (d.extras) {
+  if (Object.keys(d.extras ?? {}).length) {
     const [k, n] = Object.entries(d.extras)[0]
     const ex = { wide: 'wide', bye: 'bye', legBye: 'leg bye', noBall: 'no-ball' }[k]
     return [

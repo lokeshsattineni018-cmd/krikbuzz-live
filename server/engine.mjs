@@ -32,7 +32,16 @@ const schedule = book.deliveries.map((ball, position) => {
   }
 })
 const base = { id: 'demo', teams: book.teams, overs: book.overs }
-const parse = (row) => row && JSON.parse(row.record)
+// Normalize legacy rows too, so replay and live messages share the same shape.
+function delivery(d) {
+  return {
+    ...d,
+    extras: d.extras ?? {},
+    wicket: d.wicket ?? null,
+    score: { runs: d.total, wickets: d.wickets, overs: d.overs, crr: d.crr },
+  }
+}
+const parse = (row) => row && delivery(JSON.parse(row.record))
 export function createEngine(db, ai, publish, { interval, seedFans = false, start = book.start }) {
   const { get, all, run, transaction } = db
   let closed = false
@@ -71,7 +80,7 @@ export function createEngine(db, ai, publish, { interval, seedFans = false, star
       seq = (last?.seq || 0) + 1
     const info = schedule[pos],
       cached = ai.cachedCommentary(info)
-    const d = {
+    const d = delivery({
       ...info,
       seq,
       cycle,
@@ -82,7 +91,7 @@ export function createEngine(db, ai, publish, { interval, seedFans = false, star
       provider: cached?.provider || 'scorebook',
       commentary: cached?.text || info.comment || phrases(info)[0],
       source: cached ? 'model' : 'scorebook',
-    }
+    })
     run('INSERT INTO balls VALUES (?,?,?,?,?)', seq, cycle, d.innings, d.over, JSON.stringify(d))
     if (d.legal && d.number === 6) {
       const total = get(

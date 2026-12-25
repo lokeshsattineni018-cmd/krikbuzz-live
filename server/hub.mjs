@@ -5,7 +5,17 @@ export function validOrigin(req, expected = process.env.APP_ORIGIN) {
   try {
     const origin = new URL(req.headers.origin)
     if (!['http:', 'https:'].includes(origin.protocol) || origin.origin !== req.headers.origin) return false
-    return expected ? origin.origin === new URL(expected).origin : origin.host === req.headers.host
+    if (!expected?.trim()) return origin.host === req.headers.host
+    return expected
+      .trim()
+      .split(/[,\s]+/)
+      .some((entry) => {
+        try {
+          return new URL(entry).origin === origin.origin
+        } catch {
+          return false
+        }
+      })
   } catch {
     return false
   }
@@ -109,7 +119,11 @@ export async function createHub(server, engine, redisUrl, channel) {
   }
   server.on('upgrade', (req, socket, head) => {
     socket.on('error', () => socket.destroy())
-    const deny = () => socket.end('HTTP/1.1 400 Bad Request\r\nConnection: close\r\n\r\n')
+    const deny = (code = 400, message = 'Invalid WebSocket request') =>
+      socket.end(
+        `HTTP/1.1 ${code} ${message}\r\nConnection: close\r\nContent-Type: application/json\r\n\r\n` +
+          JSON.stringify({ error: message }),
+      )
     let url
     try {
       url = new URL(req.url, 'http://localhost')
@@ -118,14 +132,11 @@ export async function createHub(server, engine, redisUrl, channel) {
     }
     const latest = engine.head().seq,
       since = cursor(url.searchParams.get('since') ?? String(latest))
-    if (
-      url.pathname !== '/ws' ||
-      url.searchParams.get('matchId') !== 'demo' ||
-      !validOrigin(req) ||
-      since < 0 ||
-      since > latest
-    )
-      return deny()
+    if (url.pathname !== '/ws' || url.searchParams.get('matchId') !== 'demo')
+      return deny(404, 'Unknown match or path')
+    if (!validOrigin(req)) return deny(403, 'Origin not allowed')
+    if (since < 0 || url.searchParams.getAll('since').length > 1) return deny(400, 'Invalid since sequence')
+    if (since > latest) return deny(400, 'Sequence exceeds latest ball')
     wss.handleUpgrade(req, socket, head, (ws) => {
       ws.on('error', () => ws.terminate())
       ws.alive = true

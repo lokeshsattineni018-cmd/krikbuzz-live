@@ -11,7 +11,6 @@ import { createHub, cursor, validOrigin } from './hub.mjs'
 import { createAI } from './ai.mjs'
 import { getMatch } from '../public/score.mjs'
 
-if (existsSync('.env')) process.loadEnvFile('.env')
 const types = {
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css',
@@ -393,6 +392,7 @@ export async function start(options = {}) {
   }
 }
 if (resolve(process.argv[1] || '') === fileURLToPath(import.meta.url)) {
+  if (existsSync('.env')) process.loadEnvFile('.env')
   const app = await start()
   console.log('Krikbuzz Live listening on port ' + app.port)
   const { primary, gemini } = app.ai.diagnostics()
