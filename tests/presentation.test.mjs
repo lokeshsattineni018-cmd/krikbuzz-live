@@ -139,3 +139,13 @@ test('The six views handle a fresh innings and an empty room', () => {
     }
   }
 })
+
+test('The moving ball follows the same curve as the six trail and starts only on demand', () => {
+  const html = file('index.html')
+  const line = html.match(/<path d="([^"]+)" pathLength="1"/)?.[1]
+  assert.ok(line)
+  assert.equal(html.match(/<animateMotion\s+path="([^"]+)"/)?.[1], line)
+  assert.match(html, /begin="indefinite"/)
+  assert.match(html, /dur="0.86s"/)
+  assert.match(file('app.js'), /beginElement/)
+})

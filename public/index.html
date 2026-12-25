@@ -45,7 +45,18 @@
           <div id="meta"></div>
           <svg class="arc" viewBox="0 0 640 200" aria-hidden="true">
             <path d="M20 184Q305 -123 623 140" pathLength="1" />
-            <circle cx="623" cy="140" r="7" />
+            <circle r="7">
+              <animateMotion
+                path="M20 184Q305 -123 623 140"
+                begin="indefinite"
+                dur="0.86s"
+                fill="freeze"
+                calcMode="spline"
+                keyPoints="0;1"
+                keyTimes="0;1"
+                keySplines="0 0 0.58 1"
+              />
+            </circle>
           </svg>
         </div>
       </section>

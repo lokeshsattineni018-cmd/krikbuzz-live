@@ -77,6 +77,7 @@ function route(p, replace = false) {
   if (!pages.includes(p)) return
   if (!replace && p !== v.path) history.pushState({}, '', p)
   if (modal.open) modal.close()
+  if (v.path === '/ask' && p !== '/ask') recognition?.abort()
   v.path = p
   v.innings = undefined
   v.shown = 12
@@ -93,6 +94,7 @@ function route(p, replace = false) {
     )
   askExample()
 }
+let flightFrame
 function score(animate = false) {
   const fields = hero(v.s)
   const prev = $('#score').textContent
@@ -120,10 +122,23 @@ function score(animate = false) {
         { duration: 380, easing: 'ease-out' },
       )
     const d = v.m.deliveries.at(-1)
+    const chips = $$('#strip .chip:not(.empty)')
+    chips[chips.length - 1]?.animate(
+      [
+        { transform: 'translateY(3px) scale(.8)', opacity: 0.5 },
+        { transform: 'none', opacity: 1 },
+      ],
+      { duration: 210, easing: 'ease-out' },
+    )
     if (d.bat === 6) {
       const arc = $('.arc')
+      cancelAnimationFrame(flightFrame)
       arc.classList.remove('flight')
-      requestAnimationFrame(() => arc.classList.add('flight'))
+      flightFrame = requestAnimationFrame(() => {
+        if (last !== d.seq || !motion()) return
+        arc.classList.add('flight')
+        arc.querySelector('animateMotion')?.beginElement?.()
+      })
     }
     if (d.bat >= 4 || d.wicket)
       $('.stadium').animate([{ filter: 'brightness(1.07)' }, { filter: 'none' }], { duration: 440 })
@@ -136,7 +151,8 @@ function redraw(reset = false, follow = false) {
   const prev = $('.stream'),
     scroll = prev?.scrollTop || 0
   const followEnd = reset || follow || !prev || prev.scrollHeight - prev.clientHeight - scroll < 36
-  const focus = document.activeElement
+  const focus = document.activeElement?.closest('button, a')
+  const restore = !reset && focus && container.contains(focus)
   const template = document.createElement('template')
   template.innerHTML = body
   const form = container.querySelector('form'),
@@ -160,12 +176,17 @@ function redraw(reset = false, follow = false) {
     }
     form.querySelector('.send').disabled = !!v.busy[v.path]
   } else {
-    const key = focus?.closest('button')?.outerHTML
     container.replaceChildren(template.content)
-    if (key && !reset && focus !== document.activeElement) {
-      const twin = [...container.querySelectorAll('button')].find((n) => n.outerHTML === key)
-      twin?.focus({ preventScroll: true })
-    }
+  }
+  // Live counts, labels and aria-pressed change without changing the control.
+  if (restore && !focus.isConnected) {
+    const keys = Object.keys(focus.dataset)
+    const twin = [...container.querySelectorAll(focus.localName)].find((node) =>
+      keys.length
+        ? keys.every((key) => node.dataset[key] === focus.dataset[key])
+        : node.getAttribute('href') === focus.getAttribute('href') && node.className === focus.className,
+    )
+    twin?.focus({ preventScroll: true })
   }
   const stream = $('.stream')
   if (stream) stream.scrollTop = followEnd ? stream.scrollHeight : scroll
@@ -264,7 +285,7 @@ function message(msg) {
     }
     m.deliveries.push(msg)
     last = msg.seq
-    latestAnim = Math.abs(Date.now() - msg.ts) < 3500
+    latestAnim = !renderFrame && !document.hidden && Math.abs(Date.now() - msg.ts) < 1500
     if (!renderFrame) renderFrame = requestAnimationFrame(flush)
     return
   }
@@ -288,6 +309,7 @@ function message(msg) {
       redraw()
   } else if (msg.type === 'summary') {
     m.summaries = m.summaries.filter((d) => d.innings !== msg.innings).concat(msg)
+    saveScore()
     redraw()
   } else if (msg.type === 'leaderboard') {
     m.leaderboard = msg.leaderboard
@@ -334,7 +356,6 @@ async function connect() {
       if (ws !== socket) return
       connection(true)
       attempt = 0
-      askExample()
       // Replay is the sole source of missed deliveries. Refresh secondary data separately.
       api()
         .then((d) => {
@@ -354,6 +375,9 @@ async function connect() {
           saveScore()
         })
         .catch(() => {})
+        .finally(() => {
+          if (ws === socket && online) askExample()
+        })
     }
     socket.onclose = async () => {
       if (socket !== ws) return
@@ -558,7 +582,12 @@ function askExample() {
       : 'Who is the top scorer?'
   void ask(q)
 }
+let recognition
 function voice() {
+  if (recognition) {
+    recognition.stop()
+    return
+  }
   const Speech = window.SpeechRecognition || window.webkitSpeechRecognition
   if (!Speech) return toast('Voice input is unavailable in this browser. You can type your question.')
   const sr = new Speech()
@@ -570,12 +599,18 @@ function voice() {
   }
   sr.onerror = () => toast('Could not hear your question. Check microphone access.')
   sr.onend = () => {
-    $('[data-action="voice"]')?.classList.remove('listening')
+    recognition = null
+    const button = $('[data-action="voice"]')
+    button?.classList.remove('listening')
+    button?.setAttribute('aria-pressed', 'false')
     v.listening = false
   }
   sr.start()
+  recognition = sr
   v.listening = true
-  $('[data-action="voice"]').classList.add('listening')
+  const button = $('[data-action="voice"]')
+  button.classList.add('listening')
+  button.setAttribute('aria-pressed', 'true')
 }
 async function savePick(key) {
   if (!signed() || v.saving) return
@@ -657,7 +692,15 @@ async function click(b) {
       v.questions = []
       v.choices = {}
       v.drafts = {}
+      recognition?.abort()
+      if (v.m) {
+        v.m.predictions = []
+        v.m.vote = null
+        for (const msg of v.m.chat) msg.liked = false
+      }
+      account()
       modal.close()
+      redraw(true)
       await sync()
       return
     case 'simulate':
@@ -729,9 +772,11 @@ document.addEventListener('submit', async (e) => {
   btn.disabled = true
   try {
     if (kind === 'chat') {
+      const cycle = v.m.cycle
       v.busy[current] = true
       const text = $('#draft').value
-      const r = await api('/chat', { text, cycle: v.m.cycle })
+      const r = await api('/chat', { text, cycle })
+      if (cycle !== v.m.cycle) return
       if (v.drafts[current] === text) {
         v.drafts[current] = ''
         if (v.path === current) $('#draft').value = ''

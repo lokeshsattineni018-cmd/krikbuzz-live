@@ -520,6 +520,8 @@ function compose(v, ask) {
     (ask
       ? '<button type="button" data-action="voice" class="' +
         (v.listening ? 'listening' : '') +
+        '" aria-pressed="' +
+        Boolean(v.listening) +
         '" aria-label="Ask by voice">' +
         icon('mic') +
         '</button>'

@@ -2847,6 +2847,20 @@ dialog p {
   }
 }
 @media (min-width: 901px) {
+  /* Keep the extra delivery in line without moving the feed down. */
+  #strip > .over {
+    min-width: max-content;
+    padding-right: 1em;
+  }
+  #strip .chips {
+    flex-wrap: nowrap;
+  }
+  #strip .over:has(.chip:nth-child(7)) {
+    gap: 1em;
+  }
+  #strip .over:has(.chip:nth-child(7)) .chips {
+    gap: 0.42em;
+  }
   .ask-grid .prompts button:not(.replay) {
     padding-block: 1em;
   }
