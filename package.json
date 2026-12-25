@@ -14,6 +14,7 @@
     "seed:admin": "node scripts/seed-admin.mjs",
     "admin": "node scripts/admin.mjs",
     "ai:status": "node scripts/ai-status.mjs",
+    "measure:ai": "node scripts/commentary.mjs",
     "test:ai": "node scripts/check-ai.mjs",
     "test:contract": "node --test tests/*.contract.test.mjs",
     "test:hub": "node --test tests/http.test.mjs",

@@ -65,7 +65,8 @@ export function clientAddress(req, trusted = process.env.TRUSTED_PROXY_IP) {
 }
 export async function start(options = {}) {
   const db = store(options.path ?? process.env.DB_PATH ?? 'data/krikbuzz.sqlite')
-  const ai = createAI(options.ai ?? process.env.AI_MODE ?? 'auto', { db, gemini: options.gemini })
+  const mode = options.ai ?? process.env.AI_MODE ?? (process.env.NODE_ENV === 'production' ? 'off' : 'auto')
+  const ai = createAI(mode, { db, gemini: options.gemini })
   const interval = options.interval ?? Math.max(1000, Math.min(2750, Number(process.env.BALL_MS) || 2500))
   const seedFans =
     process.env.NODE_ENV !== 'production' &&

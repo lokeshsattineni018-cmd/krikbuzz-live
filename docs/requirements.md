@@ -36,7 +36,7 @@ Status key: [ ] not done, [~] partly done, [x] done and tested. Update this file
 | [x] A6 | At least one ball every 3 seconds (target about 2.5s) | measure gaps, none over 3s |
 | [x] A7 | Demo loops after finishing, history kept, seq continues | several loops plus a server restart |
 | [x] A8 | Persist users, balls, predictions, chat | restart, data remains |
-| [~] A9 | LLM used for commentary, Q&A, moderation | real calls, timeouts, failure handling |
+| [x] A9 | LLM used for commentary, Q&A, moderation | real calls, timeouts, failure handling |
 
 ## M1 Auth and roles (10)
 | ID | Requirement | Test |
@@ -99,10 +99,10 @@ Extras count toward over runs. An over cut short by innings end voids its predic
 ## M6 AI (18)
 | ID | Requirement | Test |
 |---|---|---|
-| [~] M6.1 | One commentary line per ball | one per seq after processing |
-| [~] M6.2 | Generated from that ball's data only | no invented facts |
+| [x] M6.1 | One commentary line per ball | one per seq after processing |
+| [x] M6.2 | Generated from that ball's data only | no invented facts |
 | [x] M6.3 | Never blocks the live feed | slow LLM, latency still under 1s |
-| [~] M6.4 | Ask answers from stored data | known-answer questions |
+| [x] M6.4 | Ask answers from stored data | known-answer questions |
 | [x] M6.5 | Handles "who is the top scorer?" including ties | known scorecard |
 | [x] M6.6 | Never invents numbers; backend computes, LLM only phrases | misleading prompts |
 | [x] M6.7 | Refuses what data cannot answer | future, unknown, out of scope |
@@ -126,7 +126,7 @@ Extras count toward over runs. An over cut short by innings end voids its predic
 | ID | Requirement | Test |
 |---|---|---|
 | [~] G1 | Hub across 2 instances with Redis pub/sub, one active simulator | 25 clients per instance, all get the same ordered balls |
-| [~] G2 | AI innings summary with exactly 3 highlights at innings end | facts match stored data |
+| [x] G2 | AI innings summary with exactly 3 highlights at innings end | facts match stored data |
 
 ## Bonus (+30)
 | ID | Requirement | Order |
@@ -162,3 +162,4 @@ This Node 24 project uses the checklist and statement supplied with the sibling 
 2. [x] C1–C14 and E1. The CI contract command checks each required path, JSON errors, role boundaries, bad types and body limits. Missing since starts at zero. Repeated or malformed cursors return 400 and future HTTP cursors return an empty array.
 3. [x] A5, A7, A8, M1.4 and C11. A disposable database exercises seeding, signup, chat, settlement, personal rank, production filtering and automatic ticks across restart.
 4. [~] M3. Local [five-minute results](load-test-results.md) show 5,950/5,950 receipts, 10/10 recoveries and an 8 ms maximum live delay on paired streams. A6 passed locally. TCP, Redis and live WSS remain open.
+5. [x] Local [AI results](ai-results.md). Real CPU Qwen, 30 validated lines, 30 Ask cases, tie and simulated provider failures passed. M6.8 remains partial for automatic retry of every failed generation. Hosted inference is unverified.

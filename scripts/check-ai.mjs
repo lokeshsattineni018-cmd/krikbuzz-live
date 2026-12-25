@@ -1,5 +1,3 @@
-import { existsSync } from 'node:fs'
-if (existsSync('.env')) process.loadEnvFile('.env')
 import assert from 'node:assert/strict'
 import { setTimeout as wait } from 'node:timers/promises'
 import { createAI, phrases, blocked } from '../server/ai.mjs'

@@ -79,6 +79,7 @@ export function createEngine(db, ai, publish, { interval, seedFans = false, star
     const pos = last ? (last.position + 1) % schedule.length : 0
     const cycle = (last?.cycle || 0) + (pos === 0 ? 1 : 0),
       seq = (last?.seq || 0) + 1
+    const began = performance.now()
     const info = schedule[pos],
       cached = ai.cachedCommentary(info)
     const d = delivery({
@@ -92,6 +93,8 @@ export function createEngine(db, ai, publish, { interval, seedFans = false, star
       provider: cached?.provider || 'scorebook',
       commentary: cached?.text || info.comment || phrases(info)[0],
       source: cached ? 'model' : 'scorebook',
+      commentaryMs: +(performance.now() - began).toFixed(3),
+      commentaryPath: cached ? 'cache' : 'fallback',
     })
     run('INSERT INTO balls VALUES (?,?,?,?,?)', seq, cycle, d.innings, d.over, JSON.stringify(d))
     if (d.legal && d.number === 6) {
@@ -204,15 +207,20 @@ export function createEngine(db, ai, publish, { interval, seedFans = false, star
   })
   async function comment(d, historical = false) {
     if (d.provider === 'gemini' || (d.source === 'model' && !ai.hasGemini)) return
+    const began = performance.now()
     const result = await ai.commentary(d, historical)
+    const elapsed = +(performance.now() - began).toFixed(3)
     if (!result || closed || result.provider === d.provider) return
     const { text: line, provider } = result
     // Avoid downgrading a concurrent Gemini write by the other hub.
     const updated = run(
-      `UPDATE balls SET record=json_set(record,'$.commentary',?,'$.source','model','$.provider',?)
+      `UPDATE balls SET record=json_set(record,'$.commentary',?,'$.source','model','$.provider',?,
+       '$.commentaryMs',?,'$.commentaryPath',?)
        WHERE seq=? AND coalesce(json_extract(record,'$.provider'),'')!='gemini'`,
       line,
       provider,
+      elapsed,
+      historical ? 'backfill' : 'async',
       d.seq,
     )
     if (updated.changes)

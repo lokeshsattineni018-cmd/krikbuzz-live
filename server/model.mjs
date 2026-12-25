@@ -70,7 +70,7 @@ async function run({ system, input, choices }) {
 if (process.send) {
   process.on('message', async (job) => {
     try {
-      process.send({ id: job.id, value: await run(job) })
+      process.send({ id: job.id, value: await run(job), peakKiB: process.resourceUsage().maxRSS })
     } catch (e) {
       console.warn('Inference:', e.message)
       process.send({ id: job.id })

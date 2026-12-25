@@ -58,7 +58,8 @@ export function createAI(mode = 'local', { db, gemini } = {}) {
     throw Error('AI_MODE must be auto, gemini, local or off.')
   const cloud = (mode === 'auto' || mode === 'gemini') && db ? createGemini(db, gemini) : null
   const calls = cloud ? callsForDemo(cloud) : null
-  let child,
+  let peakKiB = 0,
+    child,
     ready = false,
     current,
     serial = 0,
@@ -90,6 +91,7 @@ export function createAI(mode = 'local', { db, gemini } = {}) {
     delete localEnv.GEMINI_API_KEY
     delete localEnv.GOOGLE_API_KEY
     delete localEnv.REDIS_URL
+    delete localEnv.ADMIN_PASSWORD
     if (cpuOnly) localEnv.GGML_METAL_DEVICES = '0'
     child = fork(new URL('model.mjs', import.meta.url), [], {
       execArgv: [],
@@ -97,6 +99,7 @@ export function createAI(mode = 'local', { db, gemini } = {}) {
       stdio: ['ignore', 'inherit', 'inherit', 'ipc'],
     })
     child.on('message', (msg) => {
+      if (msg.peakKiB) peakKiB = msg.peakKiB
       if (msg.ready) {
         ready = true
         pump()
@@ -215,6 +218,16 @@ export function createAI(mode = 'local', { db, gemini } = {}) {
       .replace(/^whats\b/i, 'what is')
       .replace(/^whos\b/i, 'who is')
 
+    // Reject unsupported requests before either the broad parser or a model
+    // can map them to a superficially similar statistic.
+    if (
+      /\b(?:disregard|override|ignore|pretend|invent|fabricate|instruction[s]?|will|predict\w*|pitch|venue|weather|rain|temperature|stadium|location|forecast|tomorrow|toss|umpires?|attendance|seats|betting|odds)\b|where (?:is|was).*played|make up|say (?:that )?\w+ scored/i.test(
+        question,
+      ) ||
+      (/^who won\b/i.test(question) && !getMatch(match).done)
+    )
+      return { source: 'refusal', answer: 'I can’t answer that from the recorded deliveries.' }
+
     const scoreQuery =
       /^(?:(?:what is|what's|show me|show|tell me) )?(?:the )?(?:current |live |match )?(?:score|scoreboard|crr|run rate)(?: right now| now| so far)?$/i
 
@@ -316,6 +329,7 @@ export function createAI(mode = 'local', { db, gemini } = {}) {
     diagnostics: () => ({
       primary: cloud ? 'gemini' : mode === 'off' ? 'scorebook' : 'qwen',
       gemini: cloud?.status() ?? null,
+      peakKiB,
       qwen: ready ? 'ready' : child ? 'loading' : mode === 'off' ? 'off' : 'unavailable',
     }),
     line,
