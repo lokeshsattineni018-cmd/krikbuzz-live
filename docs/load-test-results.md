@@ -13,7 +13,13 @@ Fifty independent clients start from the current sequence. The 300-second window
 
 Live latency is the client receipt timestamp minus the server delivery timestamp. This includes the server write and fan-out. It excludes painting the screen. Percentiles use nearest rank. Messages missed during the intentional interruption count toward integrity and replay recovery, separately from live latency. Recovery is measured from reconnect initiation through the last missed delivery. A recovered client must also receive subsequent live traffic in order. An integrity error, unexpected disconnect, negative latency, maximum live delay of 1,000 ms or more, observed gap above 3,000 ms or insufficient volume fails the command.
 
-## Local run on 25 December 2026
+## Local TCP check on 25 December 2026
+
+On revision b617b8e the operator ran `npm test` on macOS with Node 24.24.0. The TCP fan-out check in `tests/http.test.mjs` connected 50 clients and checked three consecutive deliveries per client at a 2.5-second interval. It received **150/150** deliveries with **5 ms** maximum local delay. The test took about 7.66 seconds. The separate accelerated ten-client reconnect regression also passed. Redis was skipped.
+
+The short TCP check does not measure five-minute network stability, public WSS latency or proxy behavior. The 300-second timings below come from the separate paired-stream run.
+
+## Five-minute paired-stream run on 25 December 2026
 
 The runner denied both TCP and Unix socket binds with EPERM. The command below drives the same WebSocket client library, HTTP parser, upgrade handler, simulator, ping/pong and on-disk SQLite store over paired duplex streams within one Node 24.24.0 process. AI and demo fans were off. This measures application delivery only. It cannot establish loopback TCP, internet, TLS, reverse proxy or browser performance.
 

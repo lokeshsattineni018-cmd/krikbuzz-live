@@ -161,17 +161,22 @@ This Node 24 project uses the checklist and statement supplied with the sibling 
 1. [x] C7–C8. Originless clients and configured origins, bad cursors and matches, complete score fields on historical and live deliveries. See tests/ws.contract.test.mjs.
 2. [x] C1–C14 and E1. The CI contract command checks each required path, JSON errors, role boundaries, bad types and body limits. Missing since starts at zero. Repeated or malformed cursors return 400 and future HTTP cursors return an empty array.
 3. [x] A5, A7, A8, M1.4 and C11. A disposable database exercises seeding, signup, chat, settlement, personal rank, production filtering and automatic ticks across restart.
-4. [~] M3. Local [five-minute results](load-test-results.md) show 5,950/5,950 receipts, 10/10 recoveries and an 8 ms maximum live delay on paired streams. A6 passed locally. TCP, Redis and live WSS remain open.
+4. [~] M3. Local [five-minute results](load-test-results.md) show 5,950/5,950 receipts, 10/10 recoveries and an 8 ms maximum live delay on paired streams. A6 passed locally. A short local TCP check delivered 150/150 messages to 50 clients with a maximum delay of 5 ms. Sustained network delivery, Redis and live WSS remain open.
 5. [x] Local [AI results](ai-results.md). Real CPU Qwen, 30 validated lines, 30 Ask cases, tie and simulated provider failures passed. M6.8 remains partial for automatic retry of every failed generation. Hosted inference is unverified.
 6. [x] M5.3–M5.6. [Moderation results](moderation-results.md) cover 49 labels, 422, no rejected storage or broadcast, and rate-limit recovery.
 7. [x] M4. Partial innings, winning extras, unplayed overs, exact sixth-ball finish, stale cycles and 12 simultaneous submissions across two hubs passed. See [settlement rules](decisions.md).
-8. [~] E1–E4. CI includes a separate contract run and registry audit. Reviewed the original 11 commits and new commits without rewriting history. [High tar finding documented](dependency-audit.md), registry rerun and hosted workflow pending.
-A clean npm ci from cached packages in a separate release folder passed the build verification and 68 tests on paired streams. Redis was skipped.
+8. [x] E1–E4. CI includes a separate contract run and registry audit. Reviewed the original 11 commits and new commits without rewriting history. [High tar finding resolved](dependency-audit.md). The operator reran the registry audit and saw zero vulnerabilities. Hosted CI execution remains unverified.
 9. [~] [Vercel deployment guide](deployment.md), compose configuration, site generator, relay and post-deploy script prepared. Local smoke, worker simulations and relay tests passed. Docker runtime, public WSS, offline relaunch, voice and real push are unverified.
 10. [x] [Updated project report](Krikbuzz-Live-Project-Report.pdf) with measured local results and live placeholders. A separate [recorded final](../tests/fixtures/README.md) verifies all 251 deliveries, 240 legal balls, 176/7 and 169/8 through the scorer, HTTP and WebSocket replay. The public demo is unchanged.
 
-Final release check on 25 December 2026. The Node 24 build passed. A fresh copy of dist installed 149 packages from the offline cache. Both that copy and the source with TEST_AI=local passed 72 of 73 tests with zero failures. The Redis integration was skipped in each run. The separate paired-stream contract suite passed 5/5 and the real Qwen check passed. These suites overlap. Network tests, the registry audit, Docker, hosted CI, live browser checks and device results remain open.
+### Verification after the dependency update on 25 December 2026
 
-### Follow-up to item 8
+[x] Revision b617b8e selects tar 8.2.1 only under cmake-js. The Mac terminal confirmed a clean install, zero npm audit findings, successful header extraction, real local Qwen inference and a successful build. The deprecation warning for @tinyhttp/content-disposition remains separate.
 
-[~] The operator's registry audit on 2ae4114 reported one high-severity dependency. The automatic repair preview proposed no changes. This branch pins tar 8.2.1 under cmake-js and adds a header extraction regression. Lockfile validation, the install preview and the Node build passed. The application suite also passed 72 tests with one Redis skip in a separate copy with the previous tar and its unused dependencies removed. Registry access is still needed for a full install, the new extraction test and a fresh audit. See [the release checks](dependency-audit.md).
+| Environment | Passed | Failed | Skipped |
+|---|---:|---:|---:|
+| Mac, npm test over local TCP | 73 | 0 | 1 Redis |
+| Clean offline install, TEST_AI=local, paired streams | 73 | 0 | 1 Redis |
+| Separate contract suite, paired streams | 5 | 0 | 0 |
+
+These suites overlap. The default Mac Ask and moderation regression sets used deterministic rules. The dedicated local Qwen check and the model-enabled suite verified inference. Gemini error responses were simulated. Docker, Redis, hosted CI, live WSS, browser and device checks remain open.
