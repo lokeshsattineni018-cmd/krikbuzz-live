@@ -1,0 +1,6 @@
+{$MATCH_HOST} {
+    reverse_proxy match:3000 {
+        header_up X-Real-IP {remote_host}
+        stream_close_delay 30s
+    }
+}

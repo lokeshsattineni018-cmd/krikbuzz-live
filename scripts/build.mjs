@@ -2,7 +2,7 @@ import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
-const roots = ['public', 'src', 'scripts', 'server', 'tests']
+const roots = ['public', 'src', 'scripts', 'server', 'tests', 'deploy']
 for (const dir of roots) {
   for (const file of readdirSync(dir, { recursive: true })) {
     if (/\.m?js$/.test(file)) execFileSync(process.execPath, ['--check', join(dir, file)])
@@ -25,6 +25,7 @@ for (const f of [
   '.gitignore',
   '.npmrc',
 ]) {
-  if (existsSync(f)) cpSync(f, join('dist', f), { recursive: true })
+  if (existsSync(f))
+    cpSync(f, join('dist', f), { recursive: true, filter: (path) => !/(^|\/)\.env(?!\.example$)/.test(path) })
 }
 console.log('Node release is in dist/. Install dependencies with npm ci, then run npm start.')

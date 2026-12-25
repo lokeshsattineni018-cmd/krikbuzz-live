@@ -1,0 +1,40 @@
+services:
+  match:
+    build:
+      context: ..
+    restart: unless-stopped
+    environment:
+      NODE_ENV: production
+      HOST: 0.0.0.0
+      PORT: "3000"
+      APP_ORIGIN: "https://${MATCH_HOST:?required},https://${WEB_HOST:?required}"
+      DB_PATH: /app/data/krikbuzz.sqlite
+      MODEL_DIR: /app/models
+      BALL_MS: "2500"
+      AI_MODE: "${AI_MODE:-off}"
+      LLM_THREADS: "2"
+      DEMO_FANS: "0"
+      VAPID_SUBJECT: "${VAPID_SUBJECT:?required}"
+    volumes:
+      - data:/app/data
+      - models:/app/models
+  proxy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    depends_on:
+      match:
+        condition: service_healthy
+    environment:
+      MATCH_HOST: "${MATCH_HOST:?required}"
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - certs:/data
+      - config:/config
+volumes:
+  data:
+  models:
+  certs:
+  config:

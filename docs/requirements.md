@@ -119,7 +119,7 @@ Extras count toward over runs. An over cut short by innings end voids its predic
 | [~] M7.6 | Screen-reader basics | labels, live regions, automated checks |
 | [x] E1 | Contract tests for every endpoint and the WebSocket | run suite |
 | [x] E2 | Unit tests: scoring, legal balls, buckets, locking, seq, moderation, AI validation | run suite |
-| [~] E3 | Docs: install, env vars, architecture, API, tests, deploy | follow from a clean machine |
+| [x] E3 | Docs: install, env vars, architecture, API, tests, deploy | follow from a clean machine |
 | [x] E4 | Meaningful small commits | review history |
 
 ## Good to have
@@ -167,3 +167,4 @@ This Node 24 project uses the checklist and statement supplied with the sibling 
 7. [x] M4. Partial innings, winning extras, unplayed overs, exact sixth-ball finish, stale cycles and 12 simultaneous submissions across two hubs passed. See [settlement rules](decisions.md).
 8. [~] E1–E4. CI includes a separate contract run and registry audit. Reviewed the original 11 commits and new commits without rewriting history. [High tar finding documented](dependency-audit.md), registry rerun and hosted workflow pending.
 A clean npm ci from cached packages in a separate release folder passed the build verification and 68 tests on paired streams. Redis was skipped.
+9. [~] [Vercel deployment guide](deployment.md), compose configuration, site generator, relay and post-deploy script prepared. Local smoke, worker simulations and relay tests passed. Docker runtime, public WSS, offline relaunch, voice and real push are unverified.

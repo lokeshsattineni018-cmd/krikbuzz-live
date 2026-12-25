@@ -2,7 +2,7 @@
 
 A live T20 match centre with a looping India v Australia demo, recorded delivery history, fan accounts, predictions, moderated chat, Gemini and a local Qwen backup. The six screens use the approved blue and yellow helmet artwork. The match and player names are simulated.
 
-**Live URL** — pending deployment. The public match ID is `demo`.
+**Live URL** — pending [Vercel deployment](docs/deployment.md). The public match ID is `demo`.
 
 Start with [requirements](docs/requirements.md), [walkthrough](docs/walkthrough.md), [load results](docs/load-test-results.md), [AI verification](docs/ai-results.md), [moderation](docs/moderation-results.md) and [open dependency warning](docs/dependency-audit.md). The earlier [competition audit](docs/competition-audit.md) is historical. Its estimates and commands predate this release.
 
@@ -189,6 +189,8 @@ Socket buffers, per-process broadcast work and outbound bandwidth are the immedi
 For a national-scale deployment, shard WebSocket gateways by match, cache replay windows and immutable score snapshots, use a durable event log and partitioned database, and send top ranks plus each viewer's own position. Bound slow clients and batch push work in separate workers. Monitor commit-to-client p99, event-loop lag, reconnect gaps, queued bytes and model timeouts. The included two-process demonstration deliberately uses one local disk.
 
 ## Running two instances and deployment
+
+For Vercel follow [the release guide](docs/deployment.md). Prepare a local site using `npm run prepare:vercel -- https://YOUR-MATCH-HOST 300`. The persistent backend and the static Vercel project serve the same UI. After deployment run `npm run test:live -- https://YOUR-DOMAIN` on an origin you own. It creates a fan, chat message and prediction before the load test. Run `npm run measure:ai -- https://YOUR-DOMAIN 100` for recent commentary coverage.
 
 - With Docker Compose installed, `docker compose up --build` starts local hubs on ports 3000 and 3001 with a Redis instance and persistent shared volumes. Open both ports to compare updates. Stop with `docker compose down` to retain data.
 - Alternatively, run two terminals from the same project with `PORT=3000 REDIS_URL=redis://127.0.0.1:6379 npm run dev` and `PORT=3001 REDIS_URL=redis://127.0.0.1:6379 npm run dev`. Both processes need the same SQLite file and Redis channel. An atomic check of the shared clock prevents duplicate ticks.

@@ -13,3 +13,6 @@ dist/
 
 /history/
 /verification/
+
+/vercel-site/
+.vercel/

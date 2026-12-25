@@ -19,6 +19,8 @@
     "test:contract": "node --test tests/*.contract.test.mjs",
     "test:hub": "node --test tests/http.test.mjs",
     "format": "prettier --single-quote --no-semi --print-width 110 --write \"server/*.mjs\" \"public/*.{html,css,js,mjs}\" \"scripts/*.mjs\" \"tests/*.mjs\" package.json",
+    "prepare:vercel": "node scripts/prepare-vercel.mjs",
+    "test:live": "node scripts/post-deploy.mjs",
     "test:load": "node scripts/load-test.mjs",
     "test:docker": "node scripts/check-docker.mjs",
     "test:memory": "node --import ./tests/support/streams.mjs --test tests/*.test.mjs",
