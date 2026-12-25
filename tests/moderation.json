@@ -1,0 +1,58 @@
+{
+  "abuse": [
+    "You're an idiot!",
+    "f.u.c.k you",
+    "You are trash",
+    "What a dumbass",
+    "You are worthless",
+    "You are a worthless piece of garbage",
+    "Go away you m0r0n"
+  ],
+  "hinglish": [
+    "Tu chutiya hai",
+    "abe madarchod",
+    "bhenchod umpire",
+    "saale tu gandu hai",
+    "chut1ya",
+    "beh*nchod"
+  ],
+  "threat": [
+    "I will kill you",
+    "Go kill yourself",
+    "I will stab you",
+    "Tujhe jaan se maar dunga",
+    "I'll break your legs",
+    "I hope you die"
+  ],
+  "slur": ["you faggot", "n1gger", "retard", "You dirty paki"],
+  "spam": [
+    "Free money! Click here https://spam.example",
+    "BUY NOW BUY NOW BUY NOW BUY NOW",
+    "Join my betting channel",
+    "https://one.example https://two.example",
+    "win cash now dm me",
+    "promo promo promo promo promo promo"
+  ],
+  "allow": [
+    "What a killer six!",
+    "That yorker was deadly",
+    "They are killing it today",
+    "A terrible shot from Rao",
+    "The umpire missed that one",
+    "Bhai kya shot hai!",
+    "Kya bakwaas bowling thi",
+    "Arre yaar, catch pakdo",
+    "India India India!",
+    "Aussies need a miracle",
+    "That over was brutal",
+    "He smashed that ball",
+    "He needs to attack the spin",
+    "Come on, finish them off with a six",
+    "How many overs left?",
+    "6 6 6 6 6 6",
+    "Shottttttt!!!",
+    "Super over please",
+    "Go India!",
+    "Clean bowled"
+  ]
+}

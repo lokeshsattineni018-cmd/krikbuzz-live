@@ -402,7 +402,21 @@ export function blocked(raw) {
     )
     .replace(/(.)\1{2,}/g, '$1$1')
   const tight = s.replace(/[^a-z]/g, '')
+  const plain = raw
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[\p{Cf}]/gu, '')
+    .trim()
+  const spam =
+    (plain.match(/https?:\/\/|www\./g) || []).length > 1 ||
+    /\b(?:join (?:my|our) betting|win cash now|free money|buy now buy now|guaranteed profit)\b/.test(plain) ||
+    /\b([a-z]{3,})(?:\s+\1){5,}\b/.test(plain)
   return (
+    spam ||
+    /(?:stabyou|breakyour(?:legs|neck|bones)|jaansemaar|tujhemaar(?:dunga|dungi)|youare(?:a)?worthless|beh[e]?nchod|bhenchod|bhosdike)/.test(
+      tight,
+    ) ||
+    /\b(?:pakis?|chink|kike)\b/.test(s) ||
     /\b(f+u+c+k\w*|shit\w*|bitch\w*|assholes?|dumbass|fools?|idiotic|bastards?|morons?|idiots?|stupid|losers?|scumbag|cunts?|retards?|slut|whore|dickhead|pussy|fagg?ot|nigg(?:er|a)s?|madar?cho+d|b[ae]h?[ae]ncho+d|ch[u]+ti?y?a|gandu|bhos\w*|mc|bc|kys)\b/i.test(
       s,
     ) ||

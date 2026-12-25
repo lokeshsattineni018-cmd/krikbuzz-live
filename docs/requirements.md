@@ -91,8 +91,8 @@ Extras count toward over runs. An over cut short by innings end voids its predic
 |---|---|---|
 | [x] M5.1 | Realtime chat per match | two clients |
 | [~] M5.2 | Isolation between matches | other match gets nothing |
-| [~] M5.3 | 5 messages per 10 seconds per user per match | 6th rejected with 429, recovers |
-| [~] M5.4 | AI moderation blocks abuse before storing or broadcasting | abusive, harmless, ambiguous |
+| [x] M5.3 | 5 messages per 10 seconds per user per match | 6th rejected with 429, recovers |
+| [x] M5.4 | AI moderation blocks abuse before storing or broadcasting | abusive, harmless, ambiguous |
 | [x] M5.5 | Abuse returns HTTP 422 | assert status |
 | [x] M5.6 | Approved messages persisted | restart |
 
@@ -118,7 +118,7 @@ Extras count toward over runs. An over cut short by innings end voids its predic
 | [~] M7.5 | Keyboard use | complete every action by keyboard |
 | [~] M7.6 | Screen-reader basics | labels, live regions, automated checks |
 | [x] E1 | Contract tests for every endpoint and the WebSocket | run suite |
-| [~] E2 | Unit tests: scoring, legal balls, buckets, locking, seq, moderation, AI validation | run suite |
+| [x] E2 | Unit tests: scoring, legal balls, buckets, locking, seq, moderation, AI validation | run suite |
 | [~] E3 | Docs: install, env vars, architecture, API, tests, deploy | follow from a clean machine |
 | [x] E4 | Meaningful small commits | review history |
 
@@ -163,3 +163,4 @@ This Node 24 project uses the checklist and statement supplied with the sibling 
 3. [x] A5, A7, A8, M1.4 and C11. A disposable database exercises seeding, signup, chat, settlement, personal rank, production filtering and automatic ticks across restart.
 4. [~] M3. Local [five-minute results](load-test-results.md) show 5,950/5,950 receipts, 10/10 recoveries and an 8 ms maximum live delay on paired streams. A6 passed locally. TCP, Redis and live WSS remain open.
 5. [x] Local [AI results](ai-results.md). Real CPU Qwen, 30 validated lines, 30 Ask cases, tie and simulated provider failures passed. M6.8 remains partial for automatic retry of every failed generation. Hosted inference is unverified.
+6. [x] M5.3–M5.6. [Moderation results](moderation-results.md) cover 49 labels, 422, no rejected storage or broadcast, and rate-limit recovery.

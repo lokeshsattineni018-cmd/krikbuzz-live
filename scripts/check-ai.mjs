@@ -50,7 +50,7 @@ try {
   assert.equal(report.highlights.length, 3)
   assert.match(report.summary, /181/)
   console.log(report)
-  const abuse = 'You are a worthless piece of garbage'
+  const abuse = 'You are a disgrace to humanity'
   assert.equal(blocked(abuse), false)
   assert.equal(await ai.moderate(abuse), 'blocked')
   for (const t of ['Lovely innings', 'Well played India', 'Nice six', 'hello', 'what a match!'])
