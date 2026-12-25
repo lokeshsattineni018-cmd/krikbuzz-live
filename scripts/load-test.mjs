@@ -53,7 +53,7 @@ export function observe(c, d, now) {
   c.balls.set(d.seq, { ts: d.ts, lag: now - d.ts, total: d.total, wickets: d.wickets, now })
 }
 
-export async function measure(input, report = console.log, durationMs = 300000) {
+export async function measure(input, report = console.log, durationMs = 300000, { renew = false } = {}) {
   const { base, stream } = targets(input)
   const read = async (path) => {
     const r = await fetch(base + path, {
@@ -84,6 +84,7 @@ export async function measure(input, report = console.log, durationMs = 300000) 
     endpoint.searchParams.set('since', String(c.last))
     const ws = (c.socket = new WebSocket(endpoint, { handshakeTimeout: 8000 }))
     ws.on('message', (raw) => {
+      if (c.socket !== ws) return
       const now = Date.now()
       try {
         observe(c, JSON.parse(raw), now)
@@ -126,6 +127,19 @@ export async function measure(input, report = console.log, durationMs = 300000) 
     const rejoin = Date.now()
     dropped.forEach(open)
     report('10 reconnecting through seq ' + through + '.')
+    // Explicit optional mode for function deadlines. Keep renewal delays in
+    // live latency and never hide an unexpected disconnect.
+    let renewed = 0
+    if (renew) {
+      await wait(Math.max(0, durationMs * 0.8 - (performance.now() - start)))
+      report('Hobby mode: renewing the other 40 connections with their last sequence.')
+      for (const c of clients.slice(10)) {
+        if (c.socket?.readyState !== 1) throw Error('Socket lost before renewal')
+        c.renewedAt = c.last
+        close(c)
+        open(c)
+      }
+    }
     await wait(Math.max(0, durationMs - (performance.now() - start)))
     const { balls } = await read('/api/matches/demo/balls?since=' + first)
     const elapsedMs = Math.round(performance.now() - start)
@@ -146,6 +160,7 @@ export async function measure(input, report = console.log, durationMs = 300000) 
       if (i) maxGapMs = Math.max(maxGapMs, d.ts - balls[i - 1].ts)
     }
     for (const c of clients) {
+      if (c.renewedAt !== undefined && c.last > c.renewedAt && c.socket?.readyState === 1) renewed++
       invalid += c.invalid
       duplicates += c.duplicates
       outOfOrder += c.outOfOrder
@@ -184,6 +199,7 @@ export async function measure(input, report = console.log, durationMs = 300000) 
     }
     const live = stats(times)
     const result = {
+      ...(renew ? { mode: 'hobby-renewal', plannedRenewals: 40, renewed } : {}),
       clients: clients.length,
       elapsedMs,
       firstSeq: first + 1,
@@ -211,6 +227,7 @@ export async function measure(input, report = console.log, durationMs = 300000) 
       outOfOrder ||
       invalid ||
       disconnects ||
+      (renew && renewed !== 40) ||
       recovered !== 10 ||
       replayed !== expectedReplay
     )

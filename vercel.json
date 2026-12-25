@@ -1,0 +1,32 @@
+{
+  "framework": null,
+  "installCommand": "node scripts/install-cloud.mjs",
+  "buildCommand": null,
+  "outputDirectory": "public",
+  "functions": {
+    "api/server.js": {
+      "maxDuration": 300,
+      "includeFiles": "{src/match.json,public/score.mjs}",
+      "excludeFiles": "{docs/**,tests/**,models/**,data/**,dist/**,server/model.mjs}"
+    }
+  },
+  "rewrites": [
+    { "source": "/ws", "destination": "/api/server?kbroute=ws" },
+    { "source": "/api/:path*", "destination": "/api/server?kbroute=api/:path*" },
+    { "source": "/:page(live|scorecard|predict|leaderboard|chat|ask)", "destination": "/index.html" }
+  ],
+  "headers": [
+    { "source": "/sw.js", "headers": [{ "key": "Cache-Control", "value": "no-cache" }] },
+    {
+      "source": "/(.*)",
+      "headers": [
+        { "key": "X-Content-Type-Options", "value": "nosniff" },
+        { "key": "Referrer-Policy", "value": "same-origin" },
+        {
+          "key": "Content-Security-Policy",
+          "value": "default-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'self'; style-src 'self' 'unsafe-inline'; connect-src 'self' wss:; img-src 'self' data:"
+        }
+      ]
+    }
+  ]
+}

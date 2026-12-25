@@ -140,5 +140,5 @@ if (import.meta.main) {
   const url = process.argv[2]
   if (!url) throw Error('Supply the HTTPS origin of a deployment you control.')
   await check(url)
-  await measure(url)
+  await measure(url, console.log, 300000, { renew: process.argv.includes('--hobby') })
 }

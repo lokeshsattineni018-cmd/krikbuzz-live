@@ -53,7 +53,7 @@ function deliveryInput(d) {
 }
 // Run local inference outside the hub. Priority work can pass historical commentary.
 // Constrained decoding restricts the model to facts already obtained from the scorer.
-export function createAI(mode = 'local', { db, gemini } = {}) {
+export function createAI(mode = 'local', { db, gemini, worker = true } = {}) {
   if (!['auto', 'gemini', 'local', 'off'].includes(mode))
     throw Error('AI_MODE must be auto, gemini, local or off.')
   const cloud = (mode === 'auto' || mode === 'gemini') && db ? createGemini(db, gemini) : null
@@ -116,7 +116,7 @@ export function createAI(mode = 'local', { db, gemini } = {}) {
       if (!closed) console.error('Qwen unavailable. Scorebook fallback enabled.')
     })
   }
-  if (mode !== 'off') startWorker()
+  if (worker && mode !== 'off') startWorker()
   async function generate(system, input, choices, priority = 0) {
     if (!child || closed || jobs.length >= 350) return null
     const result = await new Promise((resolve) => {
@@ -330,7 +330,7 @@ export function createAI(mode = 'local', { db, gemini } = {}) {
       primary: cloud ? 'gemini' : mode === 'off' ? 'scorebook' : 'qwen',
       gemini: cloud?.status() ?? null,
       peakKiB,
-      qwen: ready ? 'ready' : child ? 'loading' : mode === 'off' ? 'off' : 'unavailable',
+      qwen: ready ? 'ready' : child ? 'loading' : !worker || mode === 'off' ? 'off' : 'unavailable',
     }),
     line,
     ask,

@@ -2,9 +2,10 @@ import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
-const roots = ['public', 'src', 'scripts', 'server', 'tests', 'deploy']
+const roots = ['public', 'src', 'scripts', 'server', 'tests', 'deploy', 'api', 'cloud']
 for (const dir of roots) {
   for (const file of readdirSync(dir, { recursive: true })) {
+    if (file.startsWith('node_modules/')) continue
     if (/\.m?js$/.test(file)) execFileSync(process.execPath, ['--check', join(dir, file)])
   }
 }
@@ -14,6 +15,7 @@ rmSync('dist', { recursive: true, force: true })
 for (const f of [
   ...roots,
   'docs',
+  'vercel.json',
   'package.json',
   'package-lock.json',
   'README.md',
@@ -26,6 +28,9 @@ for (const f of [
   '.npmrc',
 ]) {
   if (existsSync(f))
-    cpSync(f, join('dist', f), { recursive: true, filter: (path) => !/(^|\/)\.env(?!\.example$)/.test(path) })
+    cpSync(f, join('dist', f), {
+      recursive: true,
+      filter: (path) => !path.includes('node_modules') && !/(^|\/)\.env(?!\.example$)/.test(path),
+    })
 }
 console.log('Node release is in dist/. Install dependencies with npm ci, then run npm start.')

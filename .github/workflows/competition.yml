@@ -10,6 +10,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 35
     services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
       redis:
         image: redis:7-alpine
         ports:
@@ -23,10 +30,12 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --no-fund --no-audit
+      - run: npm ci --prefix cloud --ignore-scripts
       - run: npm test
         env:
           TEST_REDIS: redis://127.0.0.1:6379
           TEST_AI: local
+          KB_TEST_POSTGRES: postgresql://postgres@127.0.0.1:5432/postgres
       - run: npm run test:contract
       - run: npm run test:ai
       - run: npm run build
@@ -43,3 +52,4 @@ jobs:
         with:
           node-version: 24
       - run: npm audit --audit-level=high
+      - run: npm audit --prefix cloud --audit-level=high

@@ -9,7 +9,7 @@ const digest = (raw) => createHash('sha256').update(raw).digest('hex')
 export function fail(status, message) {
   throw Object.assign(new Error(message), { status })
 }
-export function store(path) {
+export function store(path, existingKeys) {
   if (path !== ':memory:') mkdirSync(dirname(path), { recursive: true })
   const db = new DatabaseSync(path)
   db.exec(`
@@ -66,7 +66,7 @@ export function store(path) {
   const keys = transaction(() => {
     const row = get("SELECT v FROM settings WHERE k='vapid'")
     if (row) return JSON.parse(row.v)
-    const pair = generateVAPIDKeys()
+    const pair = existingKeys ?? generateVAPIDKeys()
     run("INSERT INTO settings VALUES('vapid',?)", JSON.stringify(pair))
     return pair
   })

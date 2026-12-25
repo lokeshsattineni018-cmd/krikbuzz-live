@@ -4,7 +4,7 @@ import { fail } from './store.mjs'
 import { phrases } from './ai.mjs'
 import { sendNotification } from 'web-push'
 const buckets = ['0-5', '6-10', '11+']
-function compile(book) {
+export function compile(book) {
   const balls = [0, 0],
     runs = [0, 0],
     wickets = [0, 0]
@@ -34,7 +34,7 @@ function compile(book) {
   })
 }
 // Normalize legacy rows too, so replay and live messages share the same shape.
-function delivery(d) {
+export function delivery(d) {
   return {
     ...d,
     extras: d.extras ?? {},
@@ -68,29 +68,7 @@ export function createEngine(
       JSON.parse(r.detail),
     )
   }
-  function board(cycle = head().cycle) {
-    return all(
-      `SELECT u.id userId,u.name,u.bot,sum(p.points) points,count(p.points) completed,
-    sum(p.points=10) exact,sum(p.points=3) close FROM picks p JOIN users u ON p.user=u.id
-    WHERE p.cycle=? AND p.points IS NOT NULL AND (u.bot=0 OR ?=1) GROUP BY u.id ORDER BY u.bot,points DESC,exact DESC,u.id`,
-      cycle,
-      Number(seedFans),
-    ).map((p, i) => ({ ...p, name: p.bot ? 'Demo · ' + p.name : p.name, rank: i + 1 }))
-  }
-  // A void is permanent because the closing ball and cycle are durable.
-  // Keep points NULL so it never contributes to completed picks or rank.
-  function picks(uid, cycle = head().cycle) {
-    const last = head()
-    return all(
-      'SELECT innings,over_no AS "over",bucket,runs,points FROM picks WHERE user=? AND cycle=? ORDER BY innings DESC,over_no DESC',
-      uid,
-      cycle,
-    ).map((p) => {
-      const ended =
-        cycle < last.cycle || p.innings < last.innings || (p.innings === last.innings && last.inningsEnd)
-      return { ...p, status: p.points !== null ? 'scored' : ended ? 'void' : 'pending' }
-    })
-  }
+  const { board, picks, selectPick } = standings(db, head, book, seedFans)
   function addBall(last, now) {
     const pos = last ? (last.position + 1) % schedule.length : 0
     const cycle = (last?.cycle || 0) + (pos === 0 ? 1 : 0),
@@ -132,39 +110,6 @@ export function createEngine(
         )
     }
     return d
-  }
-  function selectPick(user, { cycle, innings, over, bucket }) {
-    return transaction(() => {
-      const d = head()
-      if (cycle !== undefined && cycle !== d.cycle) fail(409, 'This round has ended.')
-      if (
-        !buckets.includes(bucket) ||
-        ![1, 2].includes(innings) ||
-        !Number.isInteger(over) ||
-        over < 1 ||
-        over > book.overs
-      )
-        fail(400, 'Invalid innings, over or range.')
-      if (innings < d.innings || (innings === d.innings && over <= d.over))
-        fail(409, 'This over has started.')
-      const next =
-        d.inningsEnd || d.over === book.overs
-          ? { innings: d.innings + 1, over: 1 }
-          : { innings: d.innings, over: d.over + 1 }
-      if (innings !== next.innings || over !== next.over) fail(409, 'Pick only the next over.')
-      if (
-        !run(
-          'INSERT OR IGNORE INTO picks(cycle,innings,over_no,user,bucket) VALUES (?,?,?,?,?)',
-          d.cycle,
-          innings,
-          over,
-          user,
-          bucket,
-        ).changes
-      )
-        fail(409, 'You already picked for this over.')
-      return { cycle: d.cycle, innings, over, bucket, points: null, status: 'pending' }
-    })
   }
   function samplePicks(cycle, innings, over) {
     const users = all('SELECT id FROM users WHERE bot=1 ORDER BY id')
@@ -370,4 +315,65 @@ export function createEngine(
       clearInterval(timer)
     },
   }
+}
+
+export function standings(db, head, book, seedFans = false) {
+  const { all, run, transaction } = db
+  function board(cycle = head().cycle) {
+    return all(
+      `SELECT u.id userId,u.name,u.bot,sum(p.points) points,count(p.points) completed,
+    sum(p.points=10) exact,sum(p.points=3) close FROM picks p JOIN users u ON p.user=u.id
+    WHERE p.cycle=? AND p.points IS NOT NULL AND (u.bot=0 OR ?=1) GROUP BY u.id ORDER BY u.bot,points DESC,exact DESC,u.id`,
+      cycle,
+      Number(seedFans),
+    ).map((p, i) => ({ ...p, name: p.bot ? 'Demo · ' + p.name : p.name, rank: i + 1 }))
+  }
+  // A void is permanent because the closing ball and cycle are durable.
+  // Keep points NULL so it never contributes to completed picks or rank.
+  function picks(uid, cycle = head().cycle) {
+    const last = head()
+    return all(
+      'SELECT innings,over_no AS "over",bucket,runs,points FROM picks WHERE user=? AND cycle=? ORDER BY innings DESC,over_no DESC',
+      uid,
+      cycle,
+    ).map((p) => {
+      const ended =
+        cycle < last.cycle || p.innings < last.innings || (p.innings === last.innings && last.inningsEnd)
+      return { ...p, status: p.points !== null ? 'scored' : ended ? 'void' : 'pending' }
+    })
+  }
+  function selectPick(user, { cycle, innings, over, bucket }) {
+    return transaction(() => {
+      const d = head()
+      if (cycle !== undefined && cycle !== d.cycle) fail(409, 'This round has ended.')
+      if (
+        !buckets.includes(bucket) ||
+        ![1, 2].includes(innings) ||
+        !Number.isInteger(over) ||
+        over < 1 ||
+        over > book.overs
+      )
+        fail(400, 'Invalid innings, over or range.')
+      if (innings < d.innings || (innings === d.innings && over <= d.over))
+        fail(409, 'This over has started.')
+      const next =
+        d.inningsEnd || d.over === book.overs
+          ? { innings: d.innings + 1, over: 1 }
+          : { innings: d.innings, over: d.over + 1 }
+      if (innings !== next.innings || over !== next.over) fail(409, 'Pick only the next over.')
+      if (
+        !run(
+          'INSERT OR IGNORE INTO picks(cycle,innings,over_no,user,bucket) VALUES (?,?,?,?,?)',
+          d.cycle,
+          innings,
+          over,
+          user,
+          bucket,
+        ).changes
+      )
+        fail(409, 'You already picked for this over.')
+      return { cycle: d.cycle, innings, over, bucket, points: null, status: 'pending' }
+    })
+  }
+  return { board, picks, selectPick }
 }

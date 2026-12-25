@@ -34,7 +34,7 @@ function serve(path, res) {
   res.setHeader('cache-control', /^\/(assets|fonts)\//.test(path) ? 'public,max-age=86400' : 'no-cache')
   res.end(assets.get(file))
 }
-async function jsonBody(req) {
+export async function jsonBody(req) {
   if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) fail(415, 'Send JSON.')
   const parts = []
   let n = 0
@@ -58,7 +58,7 @@ const field = (v, max) => {
 // Only an explicitly trusted immediate peer may supply a single client address.
 // That proxy must replace the inbound X-Real-IP header on every request.
 export function clientAddress(req, trusted = process.env.TRUSTED_PROXY_IP) {
-  const peer = req.socket.remoteAddress
+  const peer = req.socket?.remoteAddress || 'unknown'
   const address = req.headers['x-real-ip']
   if (trusted && trusted === peer && typeof address === 'string' && isIP(address)) return address
   return peer
@@ -79,6 +79,70 @@ export async function start(options = {}) {
     start: options.start,
     book: options.book,
   })
+  const server = createServer(httpHandler(createApi({ db, engine, ai, publish, seedFans })))
+  try {
+    hub = await createHub(
+      server,
+      engine,
+      options.redis ?? process.env.REDIS_URL,
+      options.channel || process.env.REDIS_CHANNEL || 'krikbuzz:demo',
+    )
+    const port = options.port ?? Number(process.env.PORT || 3000)
+    await new Promise((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(port, options.host ?? process.env.HOST ?? '0.0.0.0', () => {
+        server.off('error', reject)
+        resolve()
+      })
+    })
+  } catch (error) {
+    engine.close()
+    ai.close()
+    await hub?.close()
+    db.close()
+    throw error
+  }
+  return {
+    port: server.address().port,
+    db,
+    engine,
+    ai,
+    async close() {
+      engine.close()
+      ai.close()
+      await hub.close()
+      await new Promise((r) => {
+        server.close(r)
+        server.closeAllConnections()
+      })
+      db.close()
+    },
+  }
+}
+if (resolve(process.argv[1] || '') === fileURLToPath(import.meta.url)) {
+  if (existsSync('.env')) process.loadEnvFile('.env')
+  const app = await start()
+  console.log('Krikbuzz Live listening on port ' + app.port)
+  const { primary, gemini } = app.ai.diagnostics()
+  if (gemini)
+    console.log(
+      'AI primary: Gemini (' +
+        gemini.model +
+        '). Backup: Qwen. Caps: ' +
+        gemini.limits.rpm +
+        '/minute, ' +
+        gemini.limits.rpd +
+        '/24h.',
+    )
+  else console.log('AI provider: ' + primary + '. Cloud calls disabled.')
+  for (const name of ['SIGINT', 'SIGTERM'])
+    process.once(name, async () => {
+      await app.close()
+      process.exit(0)
+    })
+}
+
+export function createApi({ db, engine, ai, publish, body = jsonBody, peer, seedFans = false }) {
   const { all, get, run, transaction } = db
   function chat(cycle, uid) {
     return all(
@@ -138,7 +202,7 @@ export async function start(options = {}) {
         ? req.headers.authorization.match(/^Bearer (\S+)$/i)?.[1]
         : req.headers.cookie?.match(/(?:^|;\s*)kb=([\w-]+)/)?.[1]
     const user = db.session(token),
-      ip = clientAddress(req)
+      ip = peer ?? clientAddress(req)
     const mustSignIn = () => {
       if (!user) fail(401, 'Sign in to continue.')
     }
@@ -161,7 +225,7 @@ export async function start(options = {}) {
     }
     if (post && ['/api/auth/signup', '/api/auth/login'].includes(p)) {
       db.limit('auth', ip, 35, 60000)
-      const result = await db.auth(await jsonBody(req), p.endsWith('signup'))
+      const result = await db.auth(await body(req), p.endsWith('signup'))
       cookie(result.token, 604800)
       return result
     }
@@ -235,12 +299,12 @@ export async function start(options = {}) {
       mustSignIn()
       if (user.role !== 'admin') fail(403, 'Admin only.')
       if (req.headers['transfer-encoding'] || Number(req.headers['content-length']) > 0) {
-        if (Object.keys(await jsonBody(req)).length) fail(400, 'Simulation accepts no fields.')
+        if (Object.keys(await body(req)).length) fail(400, 'Simulation accepts no fields.')
       }
       return { ball: engine.tick(true) }
     }
     if (op !== 'ask') mustSignIn()
-    const b = await jsonBody(req)
+    const b = await body(req)
     if (b.cycle !== undefined && (!Number.isSafeInteger(b.cycle) || b.cycle < 1)) fail(400, 'Invalid cycle.')
     if (b.cycle != null && b.cycle !== cycle) fail(409, 'A new match has started.')
     switch (op) {
@@ -342,7 +406,11 @@ export async function start(options = {}) {
         fail(404, 'Unknown operation.')
     }
   }
-  const server = createServer(async (req, res) => {
+  return api
+}
+
+export function httpHandler(route) {
+  return async (req, res) => {
     res.setHeader('x-content-type-options', 'nosniff')
     res.setHeader('referrer-policy', 'same-origin')
     res.setHeader(
@@ -353,7 +421,7 @@ export async function start(options = {}) {
     try {
       const url = new URL(req.url, 'http://localhost')
       if (!url.pathname.startsWith('/api/')) return serve(url.pathname, res)
-      const payload = await api(req, res, url)
+      const payload = await route(req, res, url)
       if (res.writableEnded || res.destroyed) return
       res.setHeader('content-type', 'application/json')
       res.end(JSON.stringify(payload))
@@ -362,69 +430,9 @@ export async function start(options = {}) {
         if (!res.destroyed) res.destroy()
         return
       }
-      if (!e.status) console.error(e)
+      if (!e.status) console.error('Request failed', e.code || e.name)
       res.writeHead(e.status || 500, { 'content-type': 'application/json' })
       res.end(JSON.stringify({ error: e.status ? e.message : 'Request failed. Try again.' }))
     }
-  })
-  try {
-    hub = await createHub(
-      server,
-      engine,
-      options.redis ?? process.env.REDIS_URL,
-      options.channel || process.env.REDIS_CHANNEL || 'krikbuzz:demo',
-    )
-    const port = options.port ?? Number(process.env.PORT || 3000)
-    await new Promise((resolve, reject) => {
-      server.once('error', reject)
-      server.listen(port, options.host ?? process.env.HOST ?? '0.0.0.0', () => {
-        server.off('error', reject)
-        resolve()
-      })
-    })
-  } catch (error) {
-    engine.close()
-    ai.close()
-    await hub?.close()
-    db.close()
-    throw error
   }
-  return {
-    port: server.address().port,
-    db,
-    engine,
-    ai,
-    async close() {
-      engine.close()
-      ai.close()
-      await hub.close()
-      await new Promise((r) => {
-        server.close(r)
-        server.closeAllConnections()
-      })
-      db.close()
-    },
-  }
-}
-if (resolve(process.argv[1] || '') === fileURLToPath(import.meta.url)) {
-  if (existsSync('.env')) process.loadEnvFile('.env')
-  const app = await start()
-  console.log('Krikbuzz Live listening on port ' + app.port)
-  const { primary, gemini } = app.ai.diagnostics()
-  if (gemini)
-    console.log(
-      'AI primary: Gemini (' +
-        gemini.model +
-        '). Backup: Qwen. Caps: ' +
-        gemini.limits.rpm +
-        '/minute, ' +
-        gemini.limits.rpd +
-        '/24h.',
-    )
-  else console.log('AI provider: ' + primary + '. Cloud calls disabled.')
-  for (const name of ['SIGINT', 'SIGTERM'])
-    process.once(name, async () => {
-      await app.close()
-      process.exit(0)
-    })
 }

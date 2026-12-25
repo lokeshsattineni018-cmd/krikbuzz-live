@@ -23,12 +23,12 @@ export function validOrigin(req, expected = process.env.APP_ORIGIN) {
 export function cursor(value) {
   return /^\d+$/.test(value) && Number.isSafeInteger(+value) ? +value : -1
 }
-export async function createHub(server, engine, redisUrl, channel) {
+export async function createHub(server, engine, redisUrl, channel, refresh) {
   const id = randomUUID(),
     wss = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: false })
   let pub,
     sub,
-    last = engine.head().seq
+    last = refresh ? 0 : engine.head().seq
   const clients = wss.clients
   function send(ws, s) {
     if (ws.readyState !== WebSocket.OPEN) return
@@ -86,9 +86,27 @@ export async function createHub(server, engine, redisUrl, channel) {
       if (v?.id !== id && v?.msg?.type) dispatch(v.msg)
     })
   }
+  let pending
+  function sync() {
+    if (!pending)
+      pending = refresh()
+        .then((events) => {
+          catchUp()
+          for (const event of events) broadcast(event)
+        })
+        .finally(() => {
+          pending = undefined
+        })
+    return pending
+  }
   const check = setInterval(() => {
-    if (clients.size) catchUp()
+    if (!clients.size) return
+    if (!refresh) return catchUp()
+    sync().catch(() => {
+      for (const ws of clients) ws.close(1013, 'Reconnect using your last sequence')
+    })
   }, 350)
+  check.unref()
   const heartbeat = setInterval(() => {
     for (const ws of clients) {
       if (!ws.alive) {
@@ -99,6 +117,7 @@ export async function createHub(server, engine, redisUrl, channel) {
       ws.ping()
     }
   }, 20000)
+  heartbeat.unref()
   function replay(ws) {
     if (ws.readyState !== WebSocket.OPEN) return
     if (ws.bufferedAmount > 256 * 1024) {
@@ -117,7 +136,7 @@ export async function createHub(server, engine, redisUrl, channel) {
     // The last SELECT and flipping the flag are synchronous, so a live callback cannot interleave.
     ws.replaying = false
   }
-  server.on('upgrade', (req, socket, head) => {
+  server.on('upgrade', async (req, socket, head) => {
     socket.on('error', () => socket.destroy())
     const deny = (code = 400, message = 'Invalid WebSocket request') =>
       socket.end(
@@ -130,11 +149,19 @@ export async function createHub(server, engine, redisUrl, channel) {
     } catch {
       return deny()
     }
-    const latest = engine.head().seq,
-      since = cursor(url.searchParams.get('since') ?? String(latest))
     if (url.pathname !== '/ws' || url.searchParams.get('matchId') !== 'demo')
       return deny(404, 'Unknown match or path')
     if (!validOrigin(req)) return deny(403, 'Origin not allowed')
+    if (refresh) {
+      try {
+        await sync()
+      } catch {
+        return deny(503, 'Stream unavailable')
+      }
+      if (socket.destroyed) return
+    }
+    const latest = engine.head().seq,
+      since = cursor(url.searchParams.get('since') ?? String(latest))
     if (since < 0 || url.searchParams.getAll('since').length > 1) return deny(400, 'Invalid since sequence')
     if (since > latest) return deny(400, 'Sequence exceeds latest ball')
     wss.handleUpgrade(req, socket, head, (ws) => {
