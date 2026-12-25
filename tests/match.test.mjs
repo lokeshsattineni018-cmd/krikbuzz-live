@@ -32,12 +32,12 @@ test('Stored opening cursor displays the right teams, totals, chase and rates',(
  assert.equal(ind.current.number,18)
 })
 test('Batting and bowling use balls faced and legal balls respectively',()=>{
- assert.deepEqual(start.active.batters.at(-1),{name:'D. Rao',r:21,b:12,fours:2,sixes:1,sr:'175.00'})
+ assert.deepEqual(start.active.batters[2],{name:'D. Rao',r:68,b:41,fours:6,sixes:4,sr:'165.85'})
  assert.deepEqual(start.active.bowlers[0],{name:'J. Hart',balls:21,o:'3.3',m:0,r:34,w:1,econ:'9.71'})
 })
 test('Wickets include only the deliveries reached at the cursor',()=>{
  const falls=s=>s.active.falls.map(f=>[f.player,f.runs,f.wicket,f.over])
- assert.deepEqual(falls(start),[['R. Nair',54,1,'6.2'],['K. Shah',83,2,'9.5'],['V. Singh',101,3,'12.0'],['M. Dev',113,4,'13.3']])
+ assert.deepEqual(falls(start),[['R. Nair',36,1,'3.5'],['A. Verma',51,2,'5.4'],['S. Patel',95,3,'10.5'],['M. Dev',108,4,'13.3']])
  assert.deepEqual(falls(getMatch(match,match.start+1)).at(-1),['D. Rao',156,5,'17.4'])
 })
 test('Changing either innings alters the chase and subsequent wicket totals independently',()=>{
@@ -45,11 +45,11 @@ test('Changing either innings alters the chase and subsequent wicket totals inde
  edited.deliveries[0].bat+=2
  const s=getMatch(edited,match.start)
  assert.deepEqual([s.target,s.need,s.rrr],[184,28,'11.20'])
- edited.deliveries.find(d=>d.innings===2).bat=0
+ edited.deliveries.find(d=>d.innings===2&&d.bat===4).bat=0
  const t=getMatch(edited,match.start)
  assert.equal(t.chase,'India need 32 runs from 15 balls')
  assert.equal(t.rrr,'12.80')
- assert.deepEqual(t.active.falls.map(w=>w.runs),[50,79,97,109])
+ assert.deepEqual(t.active.falls.map(w=>w.runs),[32,47,91,104])
 })
 test('Wides and no-balls add runs without consuming a legal ball',()=>{
  const s=tally([ball(0,{wide:2}),ball(4,{noBall:1}),ball(0,{bye:1}),ball(0,{legBye:2}),...over([0,1,0,0,1])])
@@ -97,9 +97,9 @@ test('Predictions score only for completed overs, including bucket boundaries',(
  assert.deepEqual([0,1,2].map(p=>points(p,{balls:6,runs:11})),[0,3,10])
 })
 test('Ask answers refer to the selected cursor and reject unknown data',()=>{
- assert.match(answer('Who is the top scorer?',start),/S\. Patel .*44 runs/)
+ assert.match(answer('Who is the top scorer?',start),/D\. Rao .*68 runs/)
  assert.match(answer('Runs this over',start),/7 runs off 3 legal balls/)
- assert.match(answer('Last wicket',start),/M\. Dev .*113\/4/)
+ assert.match(answer('Last wicket',start),/M\. Dev .*108\/4/)
  assert.match(answer('Required run rate',start),/10\.40/)
  assert.match(answer('How far did the six travel?',start),/can’t answer/)
 })
