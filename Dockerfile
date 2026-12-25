@@ -1,8 +1,24 @@
-FROM node:24-bookworm-slim
+ARG DEPENDENCIES=full
+FROM node:24-bookworm-slim AS base
 WORKDIR /app
+
+FROM base AS full
 RUN apt-get update && apt-get install -y --no-install-recommends libgomp1 ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY package.json package-lock.json .npmrc ./
-RUN npm ci --omit=dev --ignore-scripts --no-fund --no-audit && npm cache clean --force
+# Preserve completed downloads even if a large transfer is interrupted.
+RUN --mount=type=cache,id=krikbuzz-npm,target=/root/.npm,sharing=locked \
+    for attempt in 1 2 3; do \
+      npm ci --omit=dev --ignore-scripts --no-fund --no-audit --prefer-offline --maxsockets=4 --fetch-retries=2 --fetch-timeout=600000 && exit 0; \
+      if [ "$attempt" = 3 ]; then exit 1; fi; \
+      sleep 5; \
+    done
+
+# Only the isolated AI_MODE=off check supplies this temporary build context.
+FROM base AS cached
+COPY package.json ./
+COPY runtime-deps/ ./node_modules/
+
+FROM ${DEPENDENCIES} AS runtime
 COPY public ./public
 COPY src ./src
 COPY server ./server

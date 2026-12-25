@@ -180,3 +180,7 @@ This Node 24 project uses the checklist and statement supplied with the sibling 
 | Separate contract suite, paired streams | 5 | 0 | 0 |
 
 These suites overlap. The default Mac Ask and moderation regression sets used deterministic rules. The dedicated local Qwen check and the model-enabled suite verified inference. Gemini error responses were simulated. Docker, Redis, hosted CI, live WSS, browser and device checks remain open.
+
+### Docker follow-up to items 4 and 9
+
+[~] Docker Engine 29.10.2 started on the Mac. The original build stopped at npm ci with ECONNRESET after approximately 349 seconds. No container load measurements were produced. The full build now keeps completed npm downloads and retries a failed install. A [cached AI-off mode](deployment.md#docker-build-recovery) staged the 24 locked JavaScript packages offline. The Compose configuration and both staging checks passed locally, including HTTP history and WebSocket replay. Running the disposable Redis tests, 300-second TCP measurement and container recreation still requires access to Docker Engine. Live WSS remains pending.

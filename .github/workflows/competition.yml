@@ -30,6 +30,7 @@ jobs:
       - run: npm run test:contract
       - run: npm run test:ai
       - run: npm run build
+      - run: node --test tests/docker-context.check.mjs
       - run: npm run test:docker
 
   dependency-review:

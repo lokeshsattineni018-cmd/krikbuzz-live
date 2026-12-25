@@ -26,6 +26,20 @@ npm run test:docker
 
 The separate Redis run needs a disposable local Redis server. Start it in another terminal with `redis-server --bind 127.0.0.1 --port 16593 --save '' --appendonly no`. Run `TEST_REDIS=redis://127.0.0.1:16593 TEST_AI=local npm test`. Stop only that disposable process afterward.
 
+### Docker build recovery
+
+If the full build prints `ECONNRESET` at `npm ci`, the Docker check has not reached startup or load measurement. On the same Mac or Linux machine and user account that ran npm ci, keep Docker Desktop or Docker Engine running. From the project root run the following.
+
+```sh
+npm run test:docker -- --cached
+```
+
+This test prepares a fresh, temporary runtime from the lockfile with npm in offline mode. It uses 24 JavaScript packages at this revision. It skips the model and native inference packages because both test hubs use AI_MODE=off. The script gives Docker a temporary directory containing app files and those packages. It never mounts the host npm cache into a container. An ENOTCACHED error means the host cache needs a successful npm ci first. Docker still needs node:24-bookworm-slim and redis:7-alpine. Pulls or registry metadata checks may require connectivity.
+
+Both modes create a disposable Compose project, with two hubs and a temporary Redis instance on random loopback ports. Two host-side integration tests use this Redis to exercise cross-hub chat, predictions and reconnects. The 300-second load window starts after all 50 clients connect to hub 2. The script then recreates the services and checks that the cursor survives and continues. Look for the final line `Both hubs resumed the persisted stream after recreation.` Record the metrics and which build mode ran.
+
+The regular Docker build retains the complete Qwen runtime, caches successful package downloads across attempts and retries a failed dependency install up to two more times. Run `npm run test:docker` with reliable connectivity before shipping that image. The cached check covers the AI-off runtime only. Neither local mode proves public WSS performance.
+
 ## 3. Start the persistent origin
 
 Replace match.example.org, the SSH login and the expected Vercel production domain. Point the DNS A record at the machine, plus AAAA only if configured. Allow inbound TCP 80 and 443 and protect SSH. Do not expose port 3000. From a normal Git checkout run the following to send only tracked files.

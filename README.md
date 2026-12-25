@@ -125,7 +125,8 @@ Additional checks for Node 24 are available.
 | Command | What it checks |
 | --- | --- |
 | `npm run test:load -- http://localhost:3000` | Runs against an already running origin. Verifies 50 clients for five minutes against HTTP history, latency percentiles, cadence and ten reconnects. Accepts ws and wss URLs too. Use a synchronized clock when testing another machine. |
-| `npm run test:docker` | Builds a disposable two-hub project with no Gemini credentials, random loopback ports and separate volumes. Checks fan-out and persistence after recreation. Removes only the disposable project and its volumes. Requires Docker Engine and Compose on macOS or Linux. |
+| `npm run test:docker` | Builds a disposable two-hub project with no Gemini credentials, random loopback ports and separate volumes. Runs the Redis integration checks, five-minute fan-out and persistence after recreation. Removes only the disposable project and its volumes. Requires Docker Engine and Compose on macOS or Linux. |
+| `npm run test:docker -- --cached` | Uses the host npm cache after a successful npm ci for an AI-off Docker check. Avoids the in-container dependency download. Requires the Node and Redis images or access to pull them. See [Docker recovery](docs/deployment.md#docker-build-recovery). |
 | `npm run test:memory` | Optional restricted-runner suite using paired streams for HTTP and WebSocket framing. Leave TEST_REDIS unset. This cannot measure network latency or test Redis. The ordinary test command still uses TCP. |
 | `npm run backup` | Creates a new private SQLite snapshot in the backups directory next to the live database. Checks integrity and prints its final sequence. Secure these files like the live database. |
 
