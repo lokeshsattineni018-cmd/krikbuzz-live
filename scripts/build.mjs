@@ -1,7 +1,29 @@
-import fs from 'node:fs'
-const read=n=>fs.readFileSync('src/'+n,'utf8')
-const match=JSON.stringify(JSON.parse(read('match.json'))).replaceAll('<','\\u003c')
-const js=["'use strict'",'const match='+match,read('score.mjs').replaceAll('export function','function').replaceAll('export const','const'),read('icons.js'),read('ui.js')].join(';\n')
-new Function(js)
-const html=read('index.html').replace('/*STYLE*/',()=>read('style.css')).replace('<!--SKY-->',()=>read('sky.svg')).replace('/*CODE*/',()=>js)
-fs.writeFileSync('dist/index.html',html)
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { join } from 'node:path'
+import assert from 'node:assert/strict'
+const roots = ['public', 'src', 'scripts', 'server', 'tests']
+for (const dir of roots) {
+  for (const file of readdirSync(dir, { recursive: true })) {
+    if (/\.m?js$/.test(file)) execFileSync(process.execPath, ['--check', join(dir, file)])
+  }
+}
+const manifest = JSON.parse(readFileSync('public/manifest.webmanifest', 'utf8'))
+for (const icon of manifest.icons) assert.ok(existsSync('public' + icon.src), icon.src)
+rmSync('dist', { recursive: true, force: true })
+for (const f of [
+  ...roots,
+  'package.json',
+  'package-lock.json',
+  'README.md',
+  '.env.example',
+  '.nvmrc',
+  'Dockerfile',
+  '.dockerignore',
+  'compose.yaml',
+  '.gitignore',
+  '.npmrc',
+]) {
+  if (existsSync(f)) cpSync(f, join('dist', f), { recursive: true })
+}
+console.log('Node release is in dist/. Install dependencies with npm ci, then run npm start.')

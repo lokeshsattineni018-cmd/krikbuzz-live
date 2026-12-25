@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#eaf4ff" />
+    <title>Krikbuzz Live · India v Australia</title>
+    <link rel="icon" href="/k.svg" />
+    <link rel="apple-touch-icon" href="/assets/k192.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="preload" as="image" href="/assets/helmets.webp" />
+    <link rel="preload" as="font" href="/fonts/Inter_400Regular.ttf" type="font/ttf" crossorigin />
+    <link rel="stylesheet" href="/styles.css" />
+    <script type="module" src="/app.js"></script>
+  </head>
+  <body>
+    <a class="skip" href="#content">Skip to match details</a>
+    <header>
+      <div class="wrap top">
+        <a href="/" class="brand" aria-label="Krikbuzz Live"><img src="/k.svg" alt="" />krikbuzz</a>
+        <nav id="desktop" aria-label="Match pages"></nav>
+        <div class="actions">
+          <a href="/ask" class="ask-link"><span class="wave" aria-hidden="true"></span>Ask the match</a>
+          <button data-action="search" aria-label="Search match" class="icon-only">
+            <i data-icon="search"></i>
+          </button>
+          <button data-action="alerts" aria-label="Wicket alerts" class="icon-only">
+            <i data-icon="bell"></i>
+          </button>
+          <button data-action="account" id="account" aria-label="Sign in">Sign in</button>
+        </div>
+      </div>
+    </header>
+    <main>
+      <section class="sky" aria-label="Live match scoreboard">
+        <div class="stadium wrap">
+          <div class="helmet india" aria-hidden="true"><div></div></div>
+          <div class="helmet australia" aria-hidden="true"><div></div></div>
+          <div class="live-status"><span id="status">Connecting</span><span id="innings"></span></div>
+          <h1 id="teams">India &nbsp; v &nbsp; Australia</h1>
+          <div class="scoreline" role="status" aria-atomic="true">
+            <span id="score">–/–</span><span id="overs"></span>
+          </div>
+          <p id="chase">Loading the score…</p>
+          <div id="meta"></div>
+          <svg class="arc" viewBox="0 0 640 200" aria-hidden="true">
+            <path d="M20 184Q305 -123 623 140" pathLength="1" />
+            <circle cx="623" cy="140" r="7" />
+          </svg>
+        </div>
+      </section>
+      <div class="wrap" id="strip"></div>
+      <div role="status" id="connect"></div>
+      <div class="wrap" id="content" tabindex="-1"></div>
+    </main>
+    <nav id="bottom" aria-label="Match pages"></nav>
+    <div id="toast" role="status" aria-live="polite"></div>
+    <dialog id="dialog" aria-labelledby="modal-title"></dialog>
+  </body>
+</html>
