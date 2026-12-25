@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs'
 import { createGemini } from '../server/gemini.mjs'
 import { store } from '../server/store.mjs'
 if (existsSync('.env')) process.loadEnvFile('.env')
-const mode = process.env.AI_MODE ?? 'auto'
+const mode = process.env.AI_MODE ?? (process.env.NODE_ENV === 'production' ? 'off' : 'auto')
 const file = process.env.DB_PATH || 'data/krikbuzz.sqlite'
 const db = store(existsSync(file) ? file : ':memory:')
 try {

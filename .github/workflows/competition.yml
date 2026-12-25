@@ -8,7 +8,7 @@ permissions:
 jobs:
   node:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     services:
       redis:
         image: redis:7-alpine
@@ -31,3 +31,14 @@ jobs:
       - run: npm run test:ai
       - run: npm run build
       - run: npm run test:docker
+
+  dependency-review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm audit --audit-level=high

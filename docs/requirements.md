@@ -165,3 +165,5 @@ This Node 24 project uses the checklist and statement supplied with the sibling 
 5. [x] Local [AI results](ai-results.md). Real CPU Qwen, 30 validated lines, 30 Ask cases, tie and simulated provider failures passed. M6.8 remains partial for automatic retry of every failed generation. Hosted inference is unverified.
 6. [x] M5.3–M5.6. [Moderation results](moderation-results.md) cover 49 labels, 422, no rejected storage or broadcast, and rate-limit recovery.
 7. [x] M4. Partial innings, winning extras, unplayed overs, exact sixth-ball finish, stale cycles and 12 simultaneous submissions across two hubs passed. See [settlement rules](decisions.md).
+8. [~] E1–E4. CI includes a separate contract run and registry audit. Reviewed the original 11 commits and new commits without rewriting history. [High tar finding documented](dependency-audit.md), registry rerun and hosted workflow pending.
+A clean npm ci from cached packages in a separate release folder passed the build verification and 68 tests on paired streams. Redis was skipped.

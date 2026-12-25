@@ -2,7 +2,20 @@
 
 A live T20 match centre with a looping India v Australia demo, recorded delivery history, fan accounts, predictions, moderated chat, Gemini and a local Qwen backup. The six screens use the approved blue and yellow helmet artwork. The match and player names are simulated.
 
-See the [technical audit and release checklist](docs/competition-audit.md) for the latest local measurements, estimated marks, deployment steps and remaining checks. The walkthrough below covers replay, scoring, AI grounding and scaling.
+**Live URL** — pending deployment. The public match ID is `demo`.
+
+Start with [requirements](docs/requirements.md), [walkthrough](docs/walkthrough.md), [load results](docs/load-test-results.md), [AI verification](docs/ai-results.md), [moderation](docs/moderation-results.md) and [open dependency warning](docs/dependency-audit.md). The earlier [competition audit](docs/competition-audit.md) is historical. Its estimates and commands predate this release.
+
+## Judge quick start and test accounts
+
+Use a fresh checkout with no private .env. The following commands create a separate local database. With Node 24 installed, run one command per line.
+
+```sh
+npm ci
+AI_MODE=off DB_PATH=data/judge.sqlite npm start
+```
+
+Open http://localhost:3000. Sign up with a new test email and a password of at least eight characters. No shared login or administrator credentials are shipped. Try Predict, submit one chat line and open Leaderboard after the chosen over ends. Sign up creates a fan and simulation returns 403. [Seed a private administrator](#seed-a-private-administrator) against the same DB_PATH to demonstrate simulation. For real model coverage, restart the same command with AI_MODE=local. On a memory-constrained host, off keeps the scorebook and moderation rules.
 
 ## Run on a Mac or Linux
 
@@ -14,7 +27,7 @@ npm ci
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). The same process serves the client, API and WebSocket. Stop it with Control-C. Run `npm run dev` again to resume. SQLite is built into Node. Without a Gemini key, Qwen runs locally.
+Open [http://localhost:3000](http://localhost:3000). The same process serves the client, API and WebSocket. Stop it with Control-C. Run `npm run dev` again to resume. SQLite is built into Node. In development auto mode without a Gemini key, Qwen runs locally.
 
 - The first install needs an internet connection. Allow a few GB of free space for native packages, npm's cache and the 397 MB local model. Install scripts are disabled by the checked-in npm configuration. Keep optional dependencies enabled for the native runtime.
 - The first launch assembles the model in `models/` and checks the pinned SHA-256 digest. Apple Silicon first tries Metal. If context creation fails, the worker retries once with CPU inference. Set `GGML_METAL_DEVICES=0` to request CPU execution directly on this Mac. Linux uses the prebuilt CPU runtime. Model loading and inference happen in a child process.
@@ -49,7 +62,7 @@ Restart with `npm run dev`. The server loads .env on startup. A pre-existing env
 3. Open Ask the match. You can inspect the answer's provider field in the network response. A successful Gemini reply or cache hit says `gemini`. A local reply says `qwen`. The scorebook supplies a last-resort answer. Unrecognized questions may go to Gemini to choose a supported calculation.
 4. On a fresh database, a positive cache count means a Gemini response passed validation. On a reused database, a cache hit can come from earlier runs, even if the key has since changed. A 403 can indicate a key or access problem. After correcting configuration, restart and allow any recorded cooldown to expire.
 
-With no key, the project automatically uses local Qwen. To force local processing set `AI_MODE=local`. For deterministic tests without an LLM use `AI_MODE=off`. Qwen stays available for chat moderation in both auto and local modes. Fan chat and account details stay local. Unfamiliar Ask questions may be sent to Google for classification. Avoid personal details.
+With no key, auto mode uses local Qwen. To force local processing set `AI_MODE=local`. For deterministic tests without an LLM use `AI_MODE=off`. Qwen stays available for chat moderation in both auto and local modes. Fan chat and account details stay local. Unfamiliar Ask questions may be sent to Google for classification. Avoid personal details.
 
 ### Cloud budget and caching
 
@@ -92,6 +105,7 @@ The mobile bottom bar links to all six pages. The desktop header includes the As
 
 ```sh
 npm test
+npm run test:contract
 npm run test:ai
 npm run build
 ```
@@ -102,13 +116,13 @@ The default suite uses temporary databases. Redis integration is skipped unless 
 TEST_REDIS=redis://127.0.0.1:6379 TEST_AI=local npm test
 ```
 
-The original archive records a Node 24 Linux run that passed the then-current 34 tests. The cadence test opened 50 independent sockets and observed three consecutive deliveries on each, with 150/150 updates and a maximum local delay of 23 ms on the clean install (5 ms on the first run). The test compares the server's delivery timestamp to the receiving process on the same host. Internet latency, TLS proxies and a 100,000-connection workload require separate deployment tests.
+The CI workflow runs the Node suite with Redis and Qwen, a separate contract command, the model check, build and disposable container checks. Local paired-stream tests exclude TCP, TLS and Redis. See the linked results for their scope.
 
 Additional checks for Node 24 are available.
 
 | Command | What it checks |
 | --- | --- |
-| `npm run test:load -- http://localhost:3000` | Runs against an already running origin. Verifies 50 clients, five deliveries per client against HTTP history, cadence, reconnect and a replay of more than 128 stored rows. Use a synchronized clock when testing another machine. |
+| `npm run test:load -- http://localhost:3000` | Runs against an already running origin. Verifies 50 clients for five minutes against HTTP history, latency percentiles, cadence and ten reconnects. Accepts ws and wss URLs too. Use a synchronized clock when testing another machine. |
 | `npm run test:docker` | Builds a disposable two-hub project with no Gemini credentials, random loopback ports and separate volumes. Checks fan-out and persistence after recreation. Removes only the disposable project and its volumes. Requires Docker Engine and Compose on macOS or Linux. |
 | `npm run test:memory` | Optional restricted-runner suite using paired streams for HTTP and WebSocket framing. Leave TEST_REDIS unset. This cannot measure network latency or test Redis. The ordinary test command still uses TCP. |
 | `npm run backup` | Creates a new private SQLite snapshot in the backups directory next to the live database. Checks integrity and prints its final sequence. Secure these files like the live database. |
@@ -131,8 +145,8 @@ All POST bodies use JSON. Supply the token from signup or login as `Authorizatio
 | GET /api/matches/demo | Public | Current cycle snapshot, including scorebook, chat, picks, votes, summaries, model state and public push key. |
 | GET /api/matches/demo/balls?since=230 | Public | `{balls:[...]}` with every stored seq greater than 230 in ascending order, across restarts and cycles. |
 | POST /api/matches/demo/predictions | Fan or admin | `{"innings":2,"over":19,"bucket":"6-10"}`. Ranges are `0-5`, `6-10`, `11+`. |
-| GET /api/matches/demo/predictions | Fan or admin | Personal pending and scored picks. |
-| GET /api/matches/demo/leaderboard | Public | `{leaderboard:[...],cycle}` ranked by points, exact hits, then user ID. |
+| GET /api/matches/demo/predictions | Fan or admin | Personal pending, scored and void picks. |
+| GET /api/matches/demo/leaderboard | Public | `{leaderboard:[...],cycle,myRank}` ranked by points, exact hits, then user ID. |
 | GET or POST /api/matches/demo/chat | Public read, authenticated write | Read the latest 80 messages or post `{text}` up to 240 characters. |
 | POST /api/matches/demo/like | Fan or admin | `{id}` toggles a like. |
 | POST /api/matches/demo/poll | Fan or admin | `{team}` with 0 for Australia or 1 for India. |
@@ -143,7 +157,7 @@ All POST bodies use JSON. Supply the token from signup or login as `Authorizatio
 
 An optional `cycle` on writes prevents stale submissions after rollover. The client includes it. A question can include a current-cycle `seq` to pin the answer to what was visible. When provided, the Ask sequence must be a positive safe integer within this cycle. Invalid types return 400 and stale or future sequences return 409. Invalid requests use 400, absent authentication 401, wrong roles 403, locked or duplicate picks 409, blocked chat 422, and rate limiting 429. The chat quota is five attempts per user in a sliding ten-second window.
 
-Open `ws://localhost:3000/ws?matchId=demo&since=230` after reading the current sequence. Use `wss` over HTTPS. A missing cursor joins at the latest event. A zero cursor requests the complete log. The stream is read-only. Advance the cursor **only** for messages with `type` equal to `ball`. Other messages include `commentary`, `summary`, `leaderboard`, `chat`, `like` and `poll`.
+Open `ws://localhost:3000/ws?matchId=demo&since=230` after reading the current sequence. Use `wss` over HTTPS. A missing WS cursor joins at the latest event. On HTTP /balls it starts at zero. Invalid or repeated cursors return 400. A future cursor yields an empty HTTP list or a rejected WS upgrade. Plain clients may omit Origin. APP_ORIGIN accepts a comma-separated list of exact browser origins. A zero cursor requests the complete log. The stream is read-only. Advance the cursor **only** for messages with `type` equal to `ball`. Other messages include `commentary`, `summary`, `leaderboard`, `chat`, `like` and `poll`.
 
 ## Walkthrough
 
@@ -158,7 +172,7 @@ Open `ws://localhost:3000/ws?matchId=demo&since=230` after reading the current s
 
 The delivery log is the source for the score, batter and bowler tables, extras, CRR, RRR and falls of wickets. Wides and no-balls add runs without using a legal ball. An over with 17.3 displayed means 105 legal deliveries, so India need 26 from 15 at 156/4 against 181. The required rate is 26 × 6 ÷ 15 = 10.40.
 
-Innings and over inputs are one-based. A prediction is accepted only for the next over. The first delivery locks that over, even a wide. A write transaction and a unique key on cycle, innings, over and user prevent duplicates. The sixth legal ball settles open picks in the same transaction. Exact, adjacent and other buckets earn 10, 3 and 0 points. During the final over of the chase the UI displays results. A new cycle starts with the first delivery of Australia's innings.
+Innings and over inputs are one-based. A prediction is accepted only for the next over. The first delivery locks that over, even a wide. A write transaction and a unique key on cycle, innings, over and user prevent duplicates. The sixth legal ball settles open picks in the same transaction. Incomplete or unplayed overs become void at innings end and never affect the leaderboard. Exact, adjacent and other buckets earn 10, 3 and 0 points. During the final over of the chase the UI displays results. A new cycle starts with the first delivery of Australia's innings.
 
 ### How the model stays grounded
 
@@ -200,9 +214,17 @@ For a national-scale deployment, shard WebSocket gateways by match, cache replay
 
 The artwork is bundled with the client. Inter and DM Sans include their OFL notices in the fonts directory. The Qwen3 0.6B Q4_K_M weights by Qwen and Unsloth are installed through the locked tripilot-model-qwen npm data packages. The package includes Apache-2.0 licensing, a notice and provenance. No model weights or native binaries are embedded in the source archive.
 
-## Source archive
+## Runtime configuration
 
-The original ZIP contains the earlier Git bundle and Linux logs. The reviewed handoff has its own bundle at `history/krikbuzz-reviewed.bundle` beside the original. Clone the reviewed bundle to retain the original commits, the local Ask changes and the review changes. A regular Git clone and the generated release directory exclude local bundles, private settings, databases, verification logs and model weights. Use the instructions in the [release checklist](docs/competition-audit.md) to reproduce the checks.
+| Variables | Purpose |
+|---|---|
+| HOST, PORT, DB_PATH, BALL_MS | Bind address, port 3000, SQLite file and default 2500 ms interval |
+| NODE_ENV, APP_ORIGIN, TRUSTED_PROXY_IP | Production cookies, exact browser origins and optional immediate trusted peer |
+| DEMO_FANS, REDIS_URL, REDIS_CHANNEL | Optional samples outside production, shared pub/sub and match channel |
+| AI_MODE, LLM_THREADS, MODEL_DIR, GGUF_FILE | Production defaults to off if unset. Development defaults to auto. Local uses Qwen. Compose defaults to off. |
+| GEMINI_API_KEY, GEMINI_MODEL, GEMINI_RPM, GEMINI_RPD, GEMINI_INPUT_TPM, GEMINI_TIMEOUT_MS | Optional cloud settings and limits described above |
+| VAPID_SUBJECT | Monitored mailto contact for push. Generated keys persist with SQLite. |
+| ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_NAME | One-time seed process only |
 
 ### Seed a private administrator
 
