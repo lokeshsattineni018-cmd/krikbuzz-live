@@ -1,4 +1,7 @@
 import { createServer } from 'node:http'
+import { isIP } from 'node:net'
+import { pipeline } from 'node:stream/promises'
+import { setImmediate as yieldTurn } from 'node:timers/promises'
 import { readFileSync, existsSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { resolve, extname } from 'node:path'
@@ -53,6 +56,14 @@ const field = (v, max) => {
   if (typeof v !== 'string' || !v.trim() || v.length > max) fail(400, 'Enter up to ' + max + ' characters.')
   return v.trim().replace(/\s+/g, ' ')
 }
+// Only an explicitly trusted immediate peer may supply a single client address.
+// That proxy must replace the inbound X-Real-IP header on every request.
+export function clientAddress(req, trusted = process.env.TRUSTED_PROXY_IP) {
+  const peer = req.socket.remoteAddress
+  const address = req.headers['x-real-ip']
+  if (trusted && trusted === peer && typeof address === 'string' && isIP(address)) return address
+  return peer
+}
 export async function start(options = {}) {
   const db = store(options.path ?? process.env.DB_PATH ?? 'data/krikbuzz.sqlite')
   const ai = createAI(options.ai ?? process.env.AI_MODE ?? 'auto', { db, gemini: options.gemini })
@@ -91,6 +102,22 @@ export async function start(options = {}) {
       pushKey: db.keys.publicKey,
     }
   }
+  // Capture a finite high-water mark. Yield between pages so a long history
+  // request cannot hold the simulator or require the full log in memory.
+  async function* historyChunks(since, through) {
+    yield '{"balls":['
+    let first = true
+    while (since < through) {
+      const page = engine.history(since, Math.min(128, through - since))
+      if (!page.length || page[0].seq !== since + 1 || page.at(-1).seq !== since + page.length)
+        throw Error('Delivery history is incomplete.')
+      yield (first ? '' : ',') + JSON.stringify(page).slice(1, -1)
+      first = false
+      since = page.at(-1).seq
+      if (since < through) await yieldTurn()
+    }
+    yield ']}'
+  }
   async function api(req, res, url) {
     const { pathname: p, searchParams: q } = url,
       verb = req.method,
@@ -99,10 +126,11 @@ export async function start(options = {}) {
     if (p === '/api/health' && !post) return { status: 'ok' }
     if (post && !validOrigin(req)) fail(403, 'Request origin is not allowed.')
     const token =
-      req.headers.authorization?.match(/^Bearer (\S+)$/i)?.[1] ??
-      req.headers.cookie?.match(/(?:^|;\s*)kb=([\w-]+)/)?.[1]
+      req.headers.authorization !== undefined
+        ? req.headers.authorization.match(/^Bearer (\S+)$/i)?.[1]
+        : req.headers.cookie?.match(/(?:^|;\s*)kb=([\w-]+)/)?.[1]
     const user = db.session(token),
-      ip = req.socket.remoteAddress
+      ip = clientAddress(req)
     const mustSignIn = () => {
       if (!user) fail(401, 'Sign in to continue.')
     }
@@ -177,7 +205,9 @@ export async function start(options = {}) {
         case 'balls': {
           const since = cursor(q.get('since') ?? '0')
           if (since < 0) fail(400, 'Invalid sequence.')
-          return { balls: engine.history(since) }
+          if (last.seq - since <= 128) return { balls: engine.history(since, Math.max(0, last.seq - since)) }
+          res.setHeader('content-type', 'application/json')
+          return pipeline(historyChunks(since, last.seq), res)
         }
         case 'leaderboard':
           return { leaderboard: engine.board(cycle), cycle }
@@ -248,12 +278,17 @@ export async function start(options = {}) {
         db.limit('ask', user ? 'id' + uid : ip, 18, 60000)
         const match = engine.match(cycle),
           question = field(b.question, 200)
-        if (Number.isInteger(b.seq) && b.seq <= last.seq && b.seq >= match.deliveries[0].seq)
+        if (b.seq !== undefined) {
+          if (!Number.isSafeInteger(b.seq) || b.seq < 1) fail(400, 'Invalid question sequence.')
+          if (b.seq > last.seq || b.seq < match.deliveries[0].seq)
+            fail(409, 'That delivery is outside the current match. Refresh the score and try again.')
           match.deliveries = match.deliveries.filter((d) => d.seq <= b.seq)
+        }
         const reply = await ai.ask(question, match)
         return { ...reply, seq: match.deliveries.at(-1).seq, overs: getMatch(match).active.overs }
       }
       case 'push': {
+        db.limit('push', String(uid), 10, 60000)
         const sub = b.subscription
         let url
         try {
@@ -305,25 +340,41 @@ export async function start(options = {}) {
       const url = new URL(req.url, 'http://localhost')
       if (!url.pathname.startsWith('/api/')) return serve(url.pathname, res)
       const payload = await api(req, res, url)
+      if (res.writableEnded || res.destroyed) return
       res.setHeader('content-type', 'application/json')
       res.end(JSON.stringify(payload))
     } catch (e) {
+      if (res.headersSent || res.destroyed) {
+        if (!res.destroyed) res.destroy()
+        return
+      }
       if (!e.status) console.error(e)
       res.writeHead(e.status || 500, { 'content-type': 'application/json' })
       res.end(JSON.stringify({ error: e.status ? e.message : 'Request failed. Try again.' }))
     }
   })
-  hub = await createHub(
-    server,
-    engine,
-    options.redis ?? process.env.REDIS_URL,
-    options.channel || process.env.REDIS_CHANNEL || 'krikbuzz:demo',
-  )
-  const port = options.port ?? Number(process.env.PORT || 3000)
-  await new Promise((r, j) => {
-    server.once('error', j)
-    server.listen(port, options.host ?? process.env.HOST ?? '0.0.0.0', r)
-  })
+  try {
+    hub = await createHub(
+      server,
+      engine,
+      options.redis ?? process.env.REDIS_URL,
+      options.channel || process.env.REDIS_CHANNEL || 'krikbuzz:demo',
+    )
+    const port = options.port ?? Number(process.env.PORT || 3000)
+    await new Promise((resolve, reject) => {
+      server.once('error', reject)
+      server.listen(port, options.host ?? process.env.HOST ?? '0.0.0.0', () => {
+        server.off('error', reject)
+        resolve()
+      })
+    })
+  } catch (error) {
+    engine.close()
+    ai.close()
+    await hub?.close()
+    db.close()
+    throw error
+  }
   return {
     port: server.address().port,
     db,

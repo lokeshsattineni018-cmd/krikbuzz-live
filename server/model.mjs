@@ -33,10 +33,20 @@ function weights() {
 const gpu = process.platform === 'darwin' && process.arch === 'arm64' ? 'metal' : false
 const llama = await getLlama({ gpu, build: 'never', logLevel: 'error' })
 const model = await llama.loadModel({ modelPath: weights() })
-const ctx = await model.createContext({
-  contextSize: 1024,
-  threads: Math.min(4, Number(process.env.LLM_THREADS) || 3),
-})
+const ctx = await model
+  .createContext({
+    contextSize: 1024,
+    threads: Math.min(4, Number(process.env.LLM_THREADS) || 3),
+  })
+  .catch((error) => {
+    // The macOS prebuild contains both Metal and CPU backends. Device selection
+    // happens at native library initialization, so a retry needs a fresh worker.
+    if (gpu === 'metal' && process.env.GGML_METAL_DEVICES === undefined && process.send) {
+      console.warn('Metal context unavailable. Retrying Qwen once on CPU.')
+      process.exit(75)
+    }
+    throw error
+  })
 const completion = new LlamaCompletion({ contextSequence: ctx.getSequence() })
 async function run({ system, input, choices }) {
   const prompt =

@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { WebSocket } from 'ws'
 import { setTimeout as wait } from 'node:timers/promises'
-import { start } from '../server/index.mjs'
+import { clientAddress, start } from '../server/index.mjs'
 
 const prefix = '/api/matches/demo'
 const fixture = { path: ':memory:', interval: 60000, ai: 'off', port: 0, host: '127.0.0.1', redis: '' }
@@ -151,28 +151,36 @@ test('Chunked replay precedes new deliveries across a round reset', async (t) =>
   )
   await api('/balls?since=-1', null, null, 400)
 })
-test('Actual simulator cadence and fan-out to 50 independent clients', async (t) => {
-  const a = await start({ ...fixture, ai: process.env.TEST_AI || 'off', interval: 2500 })
-  t.after(() => a.close())
-  const connections = await Promise.all(Array.from({ length: 50 }, () => connect(a, 230)))
-  await Promise.all(
-    connections.map((c) => c.until((m) => m.filter((d) => d.type === 'ball').length >= 3, 9600)),
-  )
-  let max = 0
-  for (const c of connections) {
-    const events = c.messages.filter((m) => m.type === 'ball').slice(0, 3)
-    assert.deepEqual(
-      events.map((d) => d.seq),
-      [231, 232, 233],
+const streams = process.env.KB_TEST_TRANSPORT === 'streams'
+test(
+  'Simulator cadence and fan-out to 50 clients over ' + (streams ? 'in-memory streams' : 'TCP'),
+  async (t) => {
+    const a = await start({ ...fixture, ai: process.env.TEST_AI || 'off', interval: 2500 })
+    t.after(() => a.close())
+    const connections = await Promise.all(Array.from({ length: 50 }, () => connect(a, 230)))
+    await Promise.all(
+      connections.map((c) => c.until((m) => m.filter((d) => d.type === 'ball').length >= 3, 9600)),
     )
-    events.forEach((d, i) => {
-      max = Math.max(d.received - d.ts, max)
-      if (i) assert.ok(d.ts - events[i - 1].ts <= 3000)
-    })
-  }
-  t.diagnostic('150/150 deliveries. Maximum local delay ' + max + ' ms')
-  assert.ok(max < 1000)
-})
+    let max = 0
+    for (const c of connections) {
+      const events = c.messages.filter((m) => m.type === 'ball').slice(0, 3)
+      assert.deepEqual(
+        events.map((d) => d.seq),
+        [231, 232, 233],
+      )
+      events.forEach((d, i) => {
+        max = Math.max(d.received - d.ts, max)
+        if (i) assert.ok(d.ts - events[i - 1].ts <= 3000)
+      })
+    }
+    t.diagnostic(
+      streams
+        ? '150/150 in memory. No network timing.'
+        : '150/150 deliveries. Maximum local delay ' + max + ' ms',
+    )
+    assert.ok(max < 1000)
+  },
+)
 test(
   'Two Redis-connected hubs share one tick, chat and prediction stream',
   { skip: !process.env.TEST_REDIS },
@@ -263,4 +271,75 @@ test('An innings summary has three highlights, and voting and push requests are 
     body: '{"text":"hello"}',
   })
   assert.equal(headers.status, 403)
+})
+
+test('Ask pins the exact cursor and rejects invalid, future and previous-cycle sequences', async (t) => {
+  const app = await start(fixture)
+  t.after(() => app.close())
+  const api = client(app)
+  const ask = (seq, status) => api('/ask', { question: 'score', seq }, null, status)
+  const previous = await ask(229, 200)
+  assert.equal(previous.seq, 229)
+  assert.match(previous.answer, /150\/4/)
+  await ask('229', 400)
+  await ask(0, 400)
+  await ask(231, 409)
+  for (let i = 0; i < 16; i++) app.engine.tick(true)
+  await ask(230, 409)
+  assert.equal((await ask(246)).seq, 246)
+})
+
+test('HTTP history returns the complete ordered log in bounded pages across cycles', async (t) => {
+  const app = await start(fixture)
+  t.after(() => app.close())
+  for (let i = 0; i < 300; i++) app.engine.tick(true)
+  const api = client(app)
+  for (const since of [0, 128, 230, 401, 402, 529, 530, 550]) {
+    const { balls } = await api('/balls?since=' + since)
+    assert.deepEqual(
+      balls.map((d) => d.seq),
+      Array.from({ length: Math.max(0, 530 - since) }, (_, i) => i + since + 1),
+    )
+  }
+})
+
+test('A malformed explicit Authorization header does not inherit a signed-in cookie', async (t) => {
+  const app = await start(fixture)
+  t.after(() => app.close())
+  const { token } = await client(app)('/api/auth/signup', account)
+  const headers = { cookie: 'kb=' + token }
+  const url = 'http://127.0.0.1:' + app.port + prefix + '/predictions'
+  assert.equal((await fetch(url, { headers })).status, 200)
+  assert.equal((await fetch(url, { headers: { ...headers, authorization: 'Bearer' } })).status, 401)
+})
+
+test('Guest budgets trust a single overwritten address only from the configured proxy', () => {
+  const peer = '192.0.2.8'
+  const request = { socket: { remoteAddress: peer }, headers: { 'x-real-ip': '203.0.113.15' } }
+  assert.equal(clientAddress(request, ''), peer)
+  assert.equal(clientAddress(request, '192.0.2.9'), peer)
+  assert.equal(clientAddress(request, peer), '203.0.113.15')
+  for (const value of ['unknown', 'client, proxy', '192.0.2.2, 192.0.2.3', '']) {
+    request.headers['x-real-ip'] = value
+    assert.equal(clientAddress(request, peer), peer)
+  }
+})
+
+test('A second hub recovers committed balls in order when Redis signals are absent', async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'krik-hubs-'))
+  const opts = { ...fixture, path: join(dir, 'shared.sqlite') }
+  const a = await start(opts)
+  const b = await start(opts)
+  t.after(async () => {
+    await Promise.all([a.close(), b.close()])
+    rmSync(dir, { recursive: true })
+  })
+  const fan = await connect(b, a.engine.head().seq)
+  for (let n = 0; n < 4; n++) a.engine.tick(true)
+  await fan.until((rows) => rows.filter((d) => d.type === 'ball').length >= 4)
+  b.engine.tick(true)
+  await fan.until((rows) => rows.some((d) => d.type === 'ball' && d.seq === 235))
+  const seqs = fan.messages.filter((d) => d.type === 'ball').map((d) => d.seq)
+  assert.deepEqual(seqs, [231, 232, 233, 234, 235])
+  assert.equal(a.engine.head().seq, b.engine.head().seq)
 })

@@ -1,11 +1,11 @@
 import { WebSocketServer, WebSocket } from 'ws'
 import { randomUUID } from 'node:crypto'
-export function validOrigin(req) {
+export function validOrigin(req, expected = process.env.APP_ORIGIN) {
   if (!req.headers.origin) return true
   try {
-    return (
-      new URL(req.headers.origin).host === req.headers.host || req.headers.origin === process.env.APP_ORIGIN
-    )
+    const origin = new URL(req.headers.origin)
+    if (!['http:', 'https:'].includes(origin.protocol) || origin.origin !== req.headers.origin) return false
+    return expected ? origin.origin === new URL(expected).origin : origin.host === req.headers.host
   } catch {
     return false
   }
