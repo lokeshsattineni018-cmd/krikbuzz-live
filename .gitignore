@@ -10,3 +10,6 @@ models/
 coverage/
 dist/
 *.log
+
+/history/
+/verification/

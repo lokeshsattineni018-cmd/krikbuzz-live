@@ -1,0 +1,13 @@
+.git
+.openai
+.env*
+models
+data
+node_modules
+dist
+*.log
+*.sqlite*
+coverage
+
+history
+verification

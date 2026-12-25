@@ -1,0 +1,31 @@
+x-krikbuzz: &krikbuzz
+  build: .
+  restart: unless-stopped
+  volumes:
+    - match-data:/app/data
+    - match-models:/app/models
+  environment:
+    REDIS_URL: redis://redis:6379
+    DEMO_FANS: "1"
+    LLM_THREADS: "2"
+  depends_on:
+    redis:
+      condition: service_healthy
+
+services:
+  redis:
+    image: redis:7-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 10
+  hub1:
+    <<: *krikbuzz
+    ports: ["127.0.0.1:3000:3000"]
+  hub2:
+    <<: *krikbuzz
+    ports: ["127.0.0.1:3001:3000"]
+volumes:
+  match-data:
+  match-models:
