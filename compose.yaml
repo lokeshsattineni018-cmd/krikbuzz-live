@@ -6,7 +6,13 @@ x-krikbuzz: &krikbuzz
     - match-models:/app/models
   environment:
     REDIS_URL: redis://redis:6379
-    DEMO_FANS: "1"
+    DEMO_FANS: "${DEMO_FANS:-1}"
+    NODE_ENV: "${NODE_ENV:-development}"
+    TRUSTED_PROXY_IP: "${TRUSTED_PROXY_IP:-}"
+    APP_ORIGIN: "${APP_ORIGIN:-}"
+    VAPID_SUBJECT: "${VAPID_SUBJECT:-mailto:admin@example.com}"
+    BALL_MS: "${BALL_MS:-2500}"
+    REDIS_CHANNEL: "${REDIS_CHANNEL:-krikbuzz:demo}"
     LLM_THREADS: "2"
     AI_MODE: "${AI_MODE:-auto}"
     GEMINI_API_KEY: "${GEMINI_API_KEY:-}"
@@ -22,6 +28,7 @@ x-krikbuzz: &krikbuzz
 services:
   redis:
     image: redis:7-alpine
+    restart: unless-stopped
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
       interval: 3s
@@ -29,10 +36,15 @@ services:
       retries: 10
   hub1:
     <<: *krikbuzz
-    ports: ["127.0.0.1:3000:3000"]
+    ports: ["127.0.0.1:${HUB1_PORT:-3000}:3000"]
   hub2:
     <<: *krikbuzz
-    ports: ["127.0.0.1:3001:3000"]
+    depends_on:
+      redis:
+        condition: service_healthy
+      hub1:
+        condition: service_healthy
+    ports: ["127.0.0.1:${HUB2_PORT:-3001}:3000"]
 volumes:
   match-data:
   match-models:

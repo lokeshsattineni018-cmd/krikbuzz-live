@@ -13,6 +13,7 @@ for (const icon of manifest.icons) assert.ok(existsSync('public' + icon.src), ic
 rmSync('dist', { recursive: true, force: true })
 for (const f of [
   ...roots,
+  'docs',
   'package.json',
   'package-lock.json',
   'README.md',

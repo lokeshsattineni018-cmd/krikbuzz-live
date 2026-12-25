@@ -2,6 +2,8 @@
 
 A live T20 match centre with a looping India v Australia demo, recorded delivery history, fan accounts, predictions, moderated chat, Gemini and a local Qwen backup. The six screens use the approved blue and yellow helmet artwork. The match and player names are simulated.
 
+See the [technical audit and release checklist](docs/competition-audit.md) for the latest local measurements, estimated marks, deployment steps and remaining checks. The walkthrough below covers replay, scoring, AI grounding and scaling.
+
 ## Run on a Mac or Linux
 
 Use **Node.js 24** and npm. If you already use nvm, run `nvm install 24` and `nvm use 24` first. Open Terminal in the extracted **krikbuzz** directory.
@@ -15,7 +17,7 @@ npm run dev
 Open [http://localhost:3000](http://localhost:3000). The same process serves the client, API and WebSocket. Stop it with Control-C. Run `npm run dev` again to resume. SQLite is built into Node. Without a Gemini key, Qwen runs locally.
 
 - The first install needs an internet connection. Allow a few GB of free space for native packages, npm's cache and the 397 MB local model. Install scripts are disabled by the checked-in npm configuration. Keep optional dependencies enabled for the native runtime.
-- The first launch assembles the model in `models/` and checks the pinned SHA-256 digest. Apple Silicon uses the prebuilt Metal runtime. Linux uses the prebuilt CPU runtime. Model loading and inference happen in a child process.
+- The first launch assembles the model in `models/` and checks the pinned SHA-256 digest. Apple Silicon first tries Metal. If context creation fails, the worker retries once with CPU inference. Set `GGML_METAL_DEVICES=0` to request CPU execution directly on this Mac. Linux uses the prebuilt CPU runtime. Model loading and inference happen in a child process.
 - A new database opens at 156/4 after 17.3 overs and advances every 2.5 seconds. The score in the screenshots is a moment in the chase. The simulator runs only while the server process runs.
 - `npm run dev` adds eight demo accounts, simulated predictions and clearly marked chat reactions. `npm start` runs without new demo activity. For a clean room, start with a separate database, e.g. `DB_PATH=data/clean.sqlite npm start`.
 - The optional settings are documented in `.env.example`. Copy it to `.env` if needed. No passwords, keys or user database are included.
@@ -100,7 +102,16 @@ The default suite uses temporary databases. Redis integration is skipped unless 
 TEST_REDIS=redis://127.0.0.1:6379 TEST_AI=local npm test
 ```
 
-A clean Node 24 Linux run with these options passed all 34 tests. The cadence test opened 50 independent sockets and observed three consecutive deliveries on each, with 150/150 updates and a maximum local delay of 23 ms on the clean install (5 ms on the first run). The test compares the server's delivery timestamp to the receiving process on the same host. Internet latency, TLS proxies and a 100,000-connection workload require separate deployment tests.
+The original archive records a Node 24 Linux run that passed the then-current 34 tests. The cadence test opened 50 independent sockets and observed three consecutive deliveries on each, with 150/150 updates and a maximum local delay of 23 ms on the clean install (5 ms on the first run). The test compares the server's delivery timestamp to the receiving process on the same host. Internet latency, TLS proxies and a 100,000-connection workload require separate deployment tests.
+
+Additional checks for Node 24 are available.
+
+| Command | What it checks |
+| --- | --- |
+| `npm run test:load -- http://localhost:3000` | Runs against an already running origin. Verifies 50 clients, five deliveries per client against HTTP history, cadence, reconnect and a replay of more than 128 stored rows. Use a synchronized clock when testing another machine. |
+| `npm run test:docker` | Builds a disposable two-hub project with no Gemini credentials, random loopback ports and separate volumes. Checks fan-out and persistence after recreation. Removes only the disposable project and its volumes. Requires Docker Engine and Compose on macOS or Linux. |
+| `npm run test:memory` | Optional restricted-runner suite using paired streams for HTTP and WebSocket framing. Leave TEST_REDIS unset. This cannot measure network latency or test Redis. The ordinary test command still uses TCP. |
+| `npm run backup` | Creates a new private SQLite snapshot in the backups directory next to the live database. Checks integrity and prints its final sequence. Secure these files like the live database. |
 
 The build checks JavaScript syntax and manifest icons, then copies a complete Node release into `dist/`. Run `npm ci` and `npm start` in a fresh copy of that directory. The source root is also directly runnable. Keep the server files and database out of any static web root. Only `public/` is served.
 
@@ -130,7 +141,7 @@ All POST bodies use JSON. Supply the token from signup or login as `Authorizatio
 | POST /api/matches/demo/push | Fan or admin | Browser subscription with an optional remove flag. |
 | POST /api/matches/demo/simulate | Admin | Advances one delivery and returns the committed ball. |
 
-An optional `cycle` on writes prevents stale submissions after rollover. The client includes it. A question can include a current-cycle `seq` to pin the answer to what was visible. Invalid requests use 400, absent authentication 401, wrong roles 403, locked or duplicate picks 409, blocked chat 422, and rate limiting 429. The chat quota is five attempts per user in a sliding ten-second window.
+An optional `cycle` on writes prevents stale submissions after rollover. The client includes it. A question can include a current-cycle `seq` to pin the answer to what was visible. When provided, the Ask sequence must be a positive safe integer within this cycle. Invalid types return 400 and stale or future sequences return 409. Invalid requests use 400, absent authentication 401, wrong roles 403, locked or duplicate picks 409, blocked chat 422, and rate limiting 429. The chat quota is five attempts per user in a sliding ten-second window.
 
 Open `ws://localhost:3000/ws?matchId=demo&since=230` after reading the current sequence. Use `wss` over HTTPS. A missing cursor joins at the latest event. A zero cursor requests the complete log. The stream is read-only. Advance the cursor **only** for messages with `type` equal to `ball`. Other messages include `commentary`, `summary`, `leaderboard`, `chat`, `like` and `poll`.
 
@@ -167,11 +178,11 @@ For a national-scale deployment, shard WebSocket gateways by match, cache replay
 
 - With Docker Compose installed, `docker compose up --build` starts local hubs on ports 3000 and 3001 with a Redis instance and persistent shared volumes. Open both ports to compare updates. Stop with `docker compose down` to retain data.
 - Alternatively, run two terminals from the same project with `PORT=3000 REDIS_URL=redis://127.0.0.1:6379 npm run dev` and `PORT=3001 REDIS_URL=redis://127.0.0.1:6379 npm run dev`. Both processes need the same SQLite file and Redis channel. An atomic check of the shared clock prevents duplicate ticks.
-- For one public instance use a long-running Node 24 or Docker service with a persistent writable volume at `/app/data`, an HTTPS reverse proxy supporting WebSocket upgrades, and a stable APP_ORIGIN. Preserve the Host header. Configure NODE_ENV=production and VAPID_SUBJECT. Use a trusted proxy rate limiter for external traffic. The demo uses the immediate peer address for guest limits.
+- For one public instance use a long-running Node 24 or Docker service with a persistent writable volume at `/app/data`, an HTTPS reverse proxy supporting WebSocket upgrades, and a stable APP_ORIGIN. Preserve the Host header. Configure NODE_ENV=production and VAPID_SUBJECT. Use a trusted proxy rate limiter for external traffic. Guest limits use the immediate peer address by default. For a single trusted proxy that replaces X-Real-IP on every request, set TRUSTED_PROXY_IP to its exact socket address. Keep direct access to Node private. APP_ORIGIN, when supplied, restricts browser writes and WebSockets to that scheme and host.
 - SQLite WAL requires a local filesystem. Multi-host deployments need shared transactional storage. Avoid putting this SQLite file on a network share. The simulation retains historical balls, so plan disk monitoring and backups.
 - Wicket notifications use Web Push. The bell asks signed-in fans to opt in. A supported browser, a secure origin, permission and access to its push service are required. Voice input and spoken answers use browser APIs. Speech recognition may use a browser vendor's voice service.
 - After a successful online load, the service worker caches the application shell and the last scorecard is kept in local storage. Offline mode labels the saved score. Authentication, messaging and predictions require connectivity. Live updates resume on reconnect.
-- The responsive layouts and API were checked locally. A live Google API call with your own key, cloud hosting, the Docker image, delivery to a physical push endpoint and microphone recognition need verification on their target devices.
+- The responsive layouts and API were checked locally. A fresh Gemini answer was verified through the Mac’s running instance during the review. Check the new deployment separately. Docker runtime, live public traffic, physical notification delivery and microphone recognition remain release checks.
 
 ## Project map
 
@@ -191,4 +202,4 @@ The artwork is bundled with the client. Inter and DM Sans include their OFL noti
 
 ## Source archive
 
-The downloadable ZIP includes a portable Git bundle in the history directory. To work with the original commits, run `git clone history/krikbuzz.bundle ../krikbuzz-git` from the extracted root and then install dependencies in the clone. The unzipped root works on its own. The verification directory contains the clean Linux test output.
+The original ZIP contains the earlier Git bundle and Linux logs. The reviewed handoff has its own bundle at `history/krikbuzz-reviewed.bundle` beside the original. Clone the reviewed bundle to retain the original commits, the local Ask changes and the review changes. A regular Git clone and the generated release directory exclude local bundles, private settings, databases, verification logs and model weights. Use the instructions in the [release checklist](docs/competition-audit.md) to reproduce the checks.

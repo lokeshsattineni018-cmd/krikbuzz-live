@@ -15,7 +15,11 @@
     "ai:status": "node scripts/ai-status.mjs",
     "test:ai": "node scripts/check-ai.mjs",
     "test:hub": "node --test tests/http.test.mjs",
-    "format": "prettier --single-quote --no-semi --print-width 110 --write \"server/*.mjs\" \"public/*.{html,css,js,mjs}\" \"scripts/*.mjs\" \"tests/*.mjs\" package.json"
+    "format": "prettier --single-quote --no-semi --print-width 110 --write \"server/*.mjs\" \"public/*.{html,css,js,mjs}\" \"scripts/*.mjs\" \"tests/*.mjs\" package.json",
+    "test:load": "node scripts/load-test.mjs",
+    "test:docker": "node scripts/check-docker.mjs",
+    "test:memory": "node --import ./tests/support/streams.mjs --test tests/*.test.mjs",
+    "backup": "node scripts/backup.mjs"
   },
   "dependencies": {
     "node-llama-cpp": "^3.22.5",
