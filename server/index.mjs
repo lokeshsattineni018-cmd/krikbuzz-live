@@ -67,7 +67,9 @@ export async function start(options = {}) {
   const db = store(options.path ?? process.env.DB_PATH ?? 'data/krikbuzz.sqlite')
   const ai = createAI(options.ai ?? process.env.AI_MODE ?? 'auto', { db, gemini: options.gemini })
   const interval = options.interval ?? Math.max(1000, Math.min(2750, Number(process.env.BALL_MS) || 2500))
-  const seedFans = options.seedFans ?? (process.argv.includes('--fans') || process.env.DEMO_FANS === '1')
+  const seedFans =
+    process.env.NODE_ENV !== 'production' &&
+    (options.seedFans ?? (process.argv.includes('--fans') || process.env.DEMO_FANS === '1'))
   let hub
   const publish = (msg) => hub?.publish(msg)
   const engine = createEngine(db, ai, publish, { interval, seedFans, start: options.start })
@@ -76,9 +78,10 @@ export async function start(options = {}) {
     return all(
       `SELECT c.id,c.ts,c.seq,c.text,c.user userId,u.name,u.bot,
    (SELECT COUNT(*) FROM likes l WHERE l.message=c.id) likes,EXISTS(SELECT 1 FROM likes l WHERE l.message=c.id AND l.user=?) liked
-   FROM chat c JOIN users u ON c.user=u.id WHERE c.cycle=? ORDER BY c.id DESC LIMIT 80`,
+   FROM chat c JOIN users u ON c.user=u.id WHERE c.cycle=? AND (u.bot=0 OR ?=1) ORDER BY c.id DESC LIMIT 80`,
       uid || 0,
       cycle,
+      Number(seedFans),
     ).reverse()
   }
   function votes(cycle, uid) {
@@ -208,8 +211,10 @@ export async function start(options = {}) {
           res.setHeader('content-type', 'application/json')
           return pipeline(historyChunks(since, last.seq), res)
         }
-        case 'leaderboard':
-          return { leaderboard: engine.board(cycle), cycle }
+        case 'leaderboard': {
+          const leaderboard = engine.board(cycle)
+          return { leaderboard, cycle, myRank: leaderboard.find((row) => row.userId === uid)?.rank ?? null }
+        }
         case 'chat':
           return { messages: chat(cycle, uid) }
         case 'predictions':

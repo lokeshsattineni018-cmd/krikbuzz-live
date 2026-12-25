@@ -203,3 +203,18 @@ The artwork is bundled with the client. Inter and DM Sans include their OFL noti
 ## Source archive
 
 The original ZIP contains the earlier Git bundle and Linux logs. The reviewed handoff has its own bundle at `history/krikbuzz-reviewed.bundle` beside the original. Clone the reviewed bundle to retain the original commits, the local Ask changes and the review changes. A regular Git clone and the generated release directory exclude local bundles, private settings, databases, verification logs and model weights. Use the instructions in the [release checklist](docs/competition-audit.md) to reproduce the checks.
+
+### Seed a private administrator
+
+Run once on the host, in the same working directory as the app, with its mounted DB_PATH. Use a new email. In zsh or bash, enter these commands one line at a time.
+
+```sh
+export DB_PATH=data/krikbuzz.sqlite
+printf 'Admin email ' && read -r ADMIN_EMAIL
+printf 'Admin password ' && read -rs ADMIN_PASSWORD && printf '\n'
+export ADMIN_EMAIL ADMIN_PASSWORD
+npm run seed:admin
+unset ADMIN_EMAIL ADMIN_PASSWORD
+```
+
+Use at least 12 characters. ADMIN_NAME is optional. The script reads process variables only, refuses existing fans and leaves an existing admin unchanged. Sign in normally. A fan receives 403 on simulation. Production disables sample activity and hides past samples. In development, labelled samples follow real fans. Your rank appears after the first complete predicted over.

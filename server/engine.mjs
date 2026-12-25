@@ -64,9 +64,10 @@ export function createEngine(db, ai, publish, { interval, seedFans = false, star
     return all(
       `SELECT u.id userId,u.name,u.bot,sum(p.points) points,count(p.points) completed,
     sum(p.points=10) exact,sum(p.points=3) close FROM picks p JOIN users u ON p.user=u.id
-    WHERE p.cycle=? AND p.points IS NOT NULL GROUP BY u.id ORDER BY points DESC,exact DESC,u.id`,
+    WHERE p.cycle=? AND p.points IS NOT NULL AND (u.bot=0 OR ?=1) GROUP BY u.id ORDER BY u.bot,points DESC,exact DESC,u.id`,
       cycle,
-    ).map((p, i) => ({ ...p, rank: i + 1 }))
+      Number(seedFans),
+    ).map((p, i) => ({ ...p, name: p.bot ? 'Demo · ' + p.name : p.name, rank: i + 1 }))
   }
   const picks = (uid, cycle = head().cycle) =>
     all(
@@ -181,6 +182,7 @@ export function createEngine(db, ai, publish, { interval, seedFans = false, star
     }
     run('INSERT INTO clock VALUES(1,?)', now + interval)
     if (seedFans && start === book.start) {
+      const bots = all('SELECT id FROM users WHERE bot=1 ORDER BY id')
       const demo = [
         'That was a good over.',
         'Can Rao get us home?',
@@ -192,7 +194,7 @@ export function createEngine(db, ai, publish, { interval, seedFans = false, star
         run(
           'INSERT INTO chat(cycle,user,text,ts,seq) VALUES(?,?,?,?,?)',
           1,
-          [3, 8, 4, 1, 2][i],
+          bots[[2, 7, 3, 0, 1][i]].id,
           demo[i],
           now - (4 - i) * 3000,
           last.seq - Math.max(0, 3 - i),

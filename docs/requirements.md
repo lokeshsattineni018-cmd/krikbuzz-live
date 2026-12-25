@@ -44,7 +44,7 @@ Status key: [ ] not done, [~] partly done, [x] done and tested. Update this file
 | [x] M1.1 | Passwords hashed, never returned | no plaintext in DB or responses |
 | [x] M1.2 | Opaque tokens hashed at rest and expiring | expired and tampered tokens rejected |
 | [x] M1.3 | Roles `fan` and `admin` enforced on the server | cannot self-assign admin at signup |
-| [~] M1.4 | Admin created through server configuration | admin can call simulate |
+| [x] M1.4 | Admin created through server configuration | admin can call simulate |
 
 ## M2 Live feed and data model (12)
 | ID | Requirement | Test |
@@ -160,3 +160,4 @@ This Node 24 project uses the checklist and statement supplied with the sibling 
 
 1. [x] C7–C8. Originless clients and configured origins, bad cursors and matches, complete score fields on historical and live deliveries. See tests/ws.contract.test.mjs.
 2. [x] C1–C14 and E1. The CI contract command checks each required path, JSON errors, role boundaries, bad types and body limits. Missing since starts at zero. Repeated or malformed cursors return 400 and future HTTP cursors return an empty array.
+3. [x] A5, A7, A8, M1.4 and C11. A disposable database exercises seeding, signup, chat, settlement, personal rank, production filtering and automatic ticks across restart.
