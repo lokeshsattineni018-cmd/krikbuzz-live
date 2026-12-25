@@ -100,7 +100,7 @@ The default suite uses temporary databases. Redis integration is skipped unless 
 TEST_REDIS=redis://127.0.0.1:6379 TEST_AI=local npm test
 ```
 
-A clean Node 24 Linux run with these options passed all 34 tests. The cadence test opened 50 independent sockets and observed three consecutive deliveries on each, with 150/150 updates and a maximum local delay of 5 ms. The test compares the server's delivery timestamp to the receiving process on the same host. Internet latency, TLS proxies and a 100,000-connection workload require separate deployment tests.
+A clean Node 24 Linux run with these options passed all 34 tests. The cadence test opened 50 independent sockets and observed three consecutive deliveries on each, with 150/150 updates and a maximum local delay of 23 ms on the clean install (5 ms on the first run). The test compares the server's delivery timestamp to the receiving process on the same host. Internet latency, TLS proxies and a 100,000-connection workload require separate deployment tests.
 
 The build checks JavaScript syntax and manifest icons, then copies a complete Node release into `dist/`. Run `npm ci` and `npm start` in a fresh copy of that directory. The source root is also directly runnable. Keep the server files and database out of any static web root. Only `public/` is served.
 
