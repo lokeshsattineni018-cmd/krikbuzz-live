@@ -1,21 +1,31 @@
 # Dependency review on 25 December 2026
 
-**Open high-severity finding.** The installed dependency tree from `npm ls tar` is node-llama-cpp 3.22.5 → cmake-js 8.0.1 → tar 7.5.24. Local npm advisory metadata and the [GitHub advisory for CVE-2026-140240](https://github.com/advisories/GHSA-7c32-79xj-j3jp) identify a high-severity archive extraction resource-exhaustion issue in versions below 8.0.2. This is one applicable advisory. A fresh complete count is unknown. The separate deprecation of @tinyhttp/content-disposition is not evidence of this issue.
+## Registry result for revision 2ae4114
 
-The unauthenticated registry audit failed with ENOTFOUND for registry.npmjs.org in this runner. The cache contained no 8.x tarball. The locked cmake-js requires ^7.5.6. A major override would bypass that compatibility constraint and has not been tested here. The lockfile is unchanged.
+The operator's npm audit and `npm audit fix --dry-run` both reported one high-severity dependency. npm listed multiple advisories for tar ≤8.0.1. The dry run reported no package changes. The chain was node-llama-cpp 3.22.5 → cmake-js 8.0.1 → tar 7.5.24. See the [GitHub advisory](https://github.com/advisories/GHSA-7c32-79xj-j3jp) and its 8.0.2 fix. The deprecation of @tinyhttp/content-disposition is a separate issue.
 
-On this app the dependency is in the native build tool chain. Keep install scripts disabled, use the locked prebuilt binary with build set to never, and do not accept or extract untrusted archives. The server assembles model bytes from five pinned parts. Neither disabling inference nor these precautions remove the package.
+## Targeted update
 
-## Release check
+cmake-js 8.0.1 specifies ^7.5.6, which excludes the fixed major version. The root [npm override](https://docs.npmjs.com/cli/v11/configuring-npm/package-json#overrides) selects tar 8.2.1 only under cmake-js. The lockfile pins the registry integrity digest and drops the five unused dependencies of tar 7. The project uses Node 24. No model, native binary or cmake-js version changed.
 
-Run in a clean branch with registry access. CI also reports the audit independently of tests.
+This override crosses a major version. The model uses a prebuilt binary with native builds disabled. The additional test exercises the actual cmake-js downloader with a local archive, simulated HTTP response, checksum, directory stripping and header filtering. Keep install scripts disabled. Remove the override when a tested upstream dependency supports patched tar directly.
+
+## Verification
+
+The candidate lockfile was generated twice from the same public npm metadata. Both copies matched. The lockfile tree and npm ci dry run passed. A fresh online audit is required before claiming that the updated dependency tree has no remaining advisories.
+
+Run in a clean checkout with registry access. Confirm that npm ls shows tar 8.2.1 under cmake-js, that the audit clears the high finding, and that the extraction and local inference checks pass.
 
 ```sh
 npm ci
-npm audit --audit-level=high
 npm ls tar
-npm explain tar
-npm outdated node-llama-cpp
+npm audit --audit-level=high
+node --test tests/build-dependency.test.mjs
+npm test
+npm run test:contract
+npm run test:ai
+npm run build
+npm run test:docker
 ```
 
-Prefer an upstream release that permits a patched tar. Review the package and lockfile diff, then rerun npm ci, npm audit, npm test, npm run test:contract, npm run test:ai, npm run build and npm run test:docker. Confirm that the resolved archive library is patched and the production image can initialize CPU inference. Record any remaining advisories before release. Avoid a forced major update without those checks.
+If any check fails, keep the earlier release separate and record the error. The registry audit also runs as an independent CI job.

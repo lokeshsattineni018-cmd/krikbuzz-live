@@ -12,7 +12,7 @@ You need a Vercel account, an always-on Linux machine with Docker Engine and the
 
 ## 2. Verify the source locally
 
-Use Node 24 and the project root. Run the checks on a machine with network and Docker access. Review [the open tar finding](dependency-audit.md) before release. Use a fresh source checkout without .env. Do not upload your development database, keys, history folder, models or private settings.
+Use Node 24 and the project root. Run the checks on a machine with network and Docker access. Review [the tar dependency review](dependency-audit.md) before release. Use a fresh source checkout without .env. Do not upload your development database, keys, history folder, models or private settings.
 
 ```sh
 npm ci

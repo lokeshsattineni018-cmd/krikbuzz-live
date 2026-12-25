@@ -36,5 +36,10 @@
   },
   "devDependencies": {
     "prettier": "^3.10.3"
+  },
+  "overrides": {
+    "cmake-js": {
+      "tar": "8.2.1"
+    }
   }
 }

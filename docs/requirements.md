@@ -171,3 +171,7 @@ A clean npm ci from cached packages in a separate release folder passed the buil
 10. [x] [Updated project report](Krikbuzz-Live-Project-Report.pdf) with measured local results and live placeholders. A separate [recorded final](../tests/fixtures/README.md) verifies all 251 deliveries, 240 legal balls, 176/7 and 169/8 through the scorer, HTTP and WebSocket replay. The public demo is unchanged.
 
 Final release check on 25 December 2026. The Node 24 build passed. A fresh copy of dist installed 149 packages from the offline cache. Both that copy and the source with TEST_AI=local passed 72 of 73 tests with zero failures. The Redis integration was skipped in each run. The separate paired-stream contract suite passed 5/5 and the real Qwen check passed. These suites overlap. Network tests, the registry audit, Docker, hosted CI, live browser checks and device results remain open.
+
+### Follow-up to item 8
+
+[~] The operator's registry audit on 2ae4114 reported one high-severity dependency. The automatic repair preview proposed no changes. This branch pins tar 8.2.1 under cmake-js and adds a header extraction regression. Lockfile validation, the install preview and the Node build passed. The application suite also passed 72 tests with one Redis skip in a separate copy with the previous tar and its unused dependencies removed. Registry access is still needed for a full install, the new extraction test and a fresh audit. See [the release checks](dependency-audit.md).

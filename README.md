@@ -4,7 +4,7 @@ A live T20 match centre with a looping India v Australia demo, recorded delivery
 
 **Live URL** — pending [Vercel deployment](docs/deployment.md). The public match ID is `demo`.
 
-Start with [requirements](docs/requirements.md), [walkthrough](docs/walkthrough.md), [load results](docs/load-test-results.md), [AI verification](docs/ai-results.md), [moderation](docs/moderation-results.md) and [open dependency warning](docs/dependency-audit.md). The earlier [competition audit](docs/competition-audit.md) is historical. Its estimates and commands predate this release.
+Start with [requirements](docs/requirements.md), [walkthrough](docs/walkthrough.md), [load results](docs/load-test-results.md), [AI verification](docs/ai-results.md), [moderation](docs/moderation-results.md) and [the tar dependency review](docs/dependency-audit.md). The earlier [competition audit](docs/competition-audit.md) is historical. Its estimates and commands predate this release.
 
 The [project report](docs/Krikbuzz-Live-Project-Report.pdf) includes local verification and space for live results. Run `npm run test:replay` to verify all 251 deliveries of the recorded 2024 India–South Africa T20 World Cup final against HTTP history and WebSocket replay. The [Cricsheet fixture and attribution](tests/fixtures/README.md) are for this regression only. The public demo remains the simulated India–Australia match.
 
