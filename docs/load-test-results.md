@@ -13,7 +13,30 @@ Fifty independent clients start from the current sequence. The 300-second window
 
 Live latency is the client receipt timestamp minus the server delivery timestamp. This includes the server write and fan-out. It excludes painting the screen. Percentiles use nearest rank. Messages missed during the intentional interruption count toward integrity and replay recovery, separately from live latency. Recovery is measured from reconnect initiation through the last missed delivery. A recovered client must also receive subsequent live traffic in order. An integrity error, unexpected disconnect, negative latency, maximum live delay of 1,000 ms or more, observed gap above 3,000 ms or insufficient volume fails the command.
 
-## Local TCP check on 25 December 2026
+## Docker and Redis on 25 December 2026
+
+The first full-image attempt on 86a91e8 stopped during npm ci with ECONNRESET before the test began. On revision becc6ff, the operator ran the following on macOS with Node 24.24.0 and Docker Engine 29.10.2.
+
+```sh
+npm run test:docker -- --cached
+```
+
+The cached build used 24 locked JavaScript packages with AI_MODE=off. Both application containers and Redis 7.4.12 reported healthy. This build excludes the local model and native inference dependencies.
+
+### Two-hub Redis integration
+
+Two tests ran on the Mac against the disposable Redis container. Both passed with zero skips. Their combined test duration was 556.6975 ms. The hub instances in these checks use temporary SQLite files, separate from the timed Docker match.
+
+| Check | Result |
+|---|---|
+| Chat, prediction and score propagation | The second hub received the chat event, leaderboard update and consecutive balls 231–239 after writes on the first hub. |
+| Cross-hub reconnects | 25 clients per hub changed hubs twice. Each client received the exact stored sequence of 135 missed and three subsequent deliveries on each switch. |
+
+### Timed local WebSocket test
+
+The separate timed check connected 50 clients to the second application container after sequence 234. The two application containers shared one SQLite volume. This is local TCP via Docker Desktop with no public TLS or reverse proxy.
+
+## Short local TCP check on 25 December 2026
 
 On revision b617b8e the operator ran `npm test` on macOS with Node 24.24.0. The TCP fan-out check in `tests/http.test.mjs` connected 50 clients and checked three consecutive deliveries per client at a 2.5-second interval. It received **150/150** deliveries with **5 ms** maximum local delay. The test took about 7.66 seconds. The separate accelerated ten-client reconnect regression also passed. Redis was skipped.
 

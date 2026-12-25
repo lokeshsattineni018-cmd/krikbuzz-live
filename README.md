@@ -201,7 +201,7 @@ For Vercel follow [the release guide](docs/deployment.md). Prepare a local site 
 - SQLite WAL requires a local filesystem. Multi-host deployments need shared transactional storage. Avoid putting this SQLite file on a network share. The simulation retains historical balls, so plan disk monitoring and backups.
 - Wicket notifications use Web Push. The bell asks signed-in fans to opt in. A supported browser, a secure origin, permission and access to its push service are required. Voice input and spoken answers use browser APIs. Speech recognition may use a browser vendor's voice service.
 - After a successful online load, the service worker caches the application shell and the last scorecard is kept in local storage. Offline mode labels the saved score. Authentication, messaging and predictions require connectivity. Live updates resume on reconnect.
-- This verification used local Qwen and simulated Gemini responses. Check cloud inference separately if enabled. Docker runtime, live traffic, responsive layouts, physical notification delivery and microphone recognition remain release checks.
+- This verification used local Qwen and simulated Gemini responses. Check cloud inference separately if enabled. Both AI-off Docker hubs and Redis started successfully. The full model image, public traffic, responsive layouts, physical notification delivery and microphone recognition remain release checks.
 
 ## Project map
 

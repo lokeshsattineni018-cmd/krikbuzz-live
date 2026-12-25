@@ -125,7 +125,7 @@ Extras count toward over runs. An over cut short by innings end voids its predic
 ## Good to have
 | ID | Requirement | Test |
 |---|---|---|
-| [~] G1 | Hub across 2 instances with Redis pub/sub, one active simulator | 25 clients per instance, all get the same ordered balls |
+| [x] G1 | Hub across 2 instances with Redis pub/sub, one active simulator | 25 clients per instance, all get the same ordered balls |
 | [x] G2 | AI innings summary with exactly 3 highlights at innings end | facts match stored data |
 
 ## Bonus (+30)
@@ -161,12 +161,12 @@ This Node 24 project uses the checklist and statement supplied with the sibling 
 1. [x] C7–C8. Originless clients and configured origins, bad cursors and matches, complete score fields on historical and live deliveries. See tests/ws.contract.test.mjs.
 2. [x] C1–C14 and E1. The CI contract command checks each required path, JSON errors, role boundaries, bad types and body limits. Missing since starts at zero. Repeated or malformed cursors return 400 and future HTTP cursors return an empty array.
 3. [x] A5, A7, A8, M1.4 and C11. A disposable database exercises seeding, signup, chat, settlement, personal rank, production filtering and automatic ticks across restart.
-4. [~] M3. Local [five-minute results](load-test-results.md) show 5,950/5,950 receipts, 10/10 recoveries and an 8 ms maximum live delay on paired streams. A6 passed locally. A short local TCP check delivered 150/150 messages to 50 clients with a maximum delay of 5 ms. Sustained network delivery, Redis and live WSS remain open.
+4. [~] M3. Local [five-minute results](load-test-results.md) show 5,950/5,950 receipts, 10/10 recoveries and an 8 ms maximum live delay on paired streams. A6 passed locally. A short local TCP check delivered 150/150 messages to 50 clients with a maximum delay of 5 ms. Both Redis integration checks passed separately. Public WSS remains open.
 5. [x] Local [AI results](ai-results.md). Real CPU Qwen, 30 validated lines, 30 Ask cases, tie and simulated provider failures passed. M6.8 remains partial for automatic retry of every failed generation. Hosted inference is unverified.
 6. [x] M5.3–M5.6. [Moderation results](moderation-results.md) cover 49 labels, 422, no rejected storage or broadcast, and rate-limit recovery.
 7. [x] M4. Partial innings, winning extras, unplayed overs, exact sixth-ball finish, stale cycles and 12 simultaneous submissions across two hubs passed. See [settlement rules](decisions.md).
 8. [x] E1–E4. CI includes a separate contract run and registry audit. Reviewed the original 11 commits and new commits without rewriting history. [High tar finding resolved](dependency-audit.md). The operator reran the registry audit and saw zero vulnerabilities. Hosted CI execution remains unverified.
-9. [~] [Vercel deployment guide](deployment.md), compose configuration, site generator, relay and post-deploy script prepared. Local smoke, worker simulations and relay tests passed. Docker runtime, public WSS, offline relaunch, voice and real push are unverified.
+9. [~] [Vercel deployment guide](deployment.md), compose configuration, site generator, relay and post-deploy script prepared. Local smoke, worker simulations and relay tests passed. Full model image, public WSS, offline relaunch, voice and real push remain unverified.
 10. [x] [Updated project report](Krikbuzz-Live-Project-Report.pdf) with measured local results and live placeholders. A separate [recorded final](../tests/fixtures/README.md) verifies all 251 deliveries, 240 legal balls, 176/7 and 169/8 through the scorer, HTTP and WebSocket replay. The public demo is unchanged.
 
 ### Verification after the dependency update on 25 December 2026
@@ -179,8 +179,10 @@ This Node 24 project uses the checklist and statement supplied with the sibling 
 | Clean offline install, TEST_AI=local, paired streams | 73 | 0 | 1 Redis |
 | Separate contract suite, paired streams | 5 | 0 | 0 |
 
-These suites overlap. The default Mac Ask and moderation regression sets used deterministic rules. The dedicated local Qwen check and the model-enabled suite verified inference. Gemini error responses were simulated. Docker, Redis, hosted CI, live WSS, browser and device checks remain open.
+These suites overlap. The default Mac Ask and moderation regression sets used deterministic rules. The dedicated local Qwen check and the model-enabled suite verified inference. Gemini error responses were simulated. The skipped Redis scenario passed in the later two-test Redis run. Hosted CI, live WSS, browser and device checks remain open.
 
-### Docker follow-up to items 4 and 9
+### Docker follow-up to items 4 and 9 on revision becc6ff
 
-[~] Docker Engine 29.10.2 started on the Mac. The original build stopped at npm ci with ECONNRESET after approximately 349 seconds. No container load measurements were produced. The full build now keeps completed npm downloads and retries a failed install. A [cached AI-off mode](deployment.md#docker-build-recovery) staged the 24 locked JavaScript packages offline. The Compose configuration and both staging checks passed locally, including HTTP history and WebSocket replay. Running the disposable Redis tests, 300-second TCP measurement and container recreation still requires access to Docker Engine. Live WSS remains pending.
+[x] G1. Docker Engine 29.10.2 ran the two cached application containers and Redis 7.4.12. Both Redis tests passed with zero skips. One covered cross-hub chat, predictions and sequenced balls. The other compared storage with replay for 25 clients per hub across two switches per client.
+
+[~] The full image build on 86a91e8 lost its npm connection before startup. The [cached build](deployment.md#docker-build-recovery) succeeded with 24 JavaScript packages and AI off. The full production image and public WSS still need verification.
