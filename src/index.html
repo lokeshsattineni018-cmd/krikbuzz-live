@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#27172d"><title>Krikbuzz Live · Match centre</title>
+<link rel="icon" href="data:,">
+<style>/*STYLE*/</style>
+</head>
+<body>
+<header class="top">
+ <div class="logo">krikbuzz<svg aria-hidden="true" viewBox="0 0 47 36"><path fill="currentColor" d="M0 1 24 6l6 4 5-8 12 1-7 3-21 29 5-18Z"/></svg></div>
+ <div class="actions"><button id="demo"></button><button class="askButton" data-view="Ask"><i data-i="ask"></i>Ask the match</button></div>
+</header>
+<main>
+ <section class="scene" aria-label="Match summary">
+  <div class="art">
+   <div class="landscape">
+    <span class="sun"></span>
+    <!--SKY-->
+    <svg class="flight" aria-hidden="true" viewBox="0 0 960 395" preserveAspectRatio="none">
+     <path id="sixPath" d="M388 322Q518 5 793 113" pathLength="1"/>
+     <circle id="sixBall" r="8" fill="#fff5d9" cx="793" cy="113"/>
+    </svg>
+   </div>
+   <div class="total" role="status" aria-atomic="true"></div>
+   <button id="replay"><i data-i="play"></i>Replay six</button>
+  </div>
+  <div class="summary">
+    <div class="info"></div>
+    <button class="recent" aria-label="Open ball by ball commentary" data-view="Live"></button>
+  </div>
+ </section>
+ <aside aria-labelledby="panelTitle" id="sheet">
+  <button type="button" id="handle" aria-label="Expand panel" aria-expanded="false"><span></span></button>
+  <div class="panel-head"><h2 id="panelTitle" tabindex="-1">Scorecard</h2><div class="tools"></div><button class="close" aria-label="Close panel"><i data-i="x"></i></button></div>
+  <div id="content" tabindex="0" role="region" aria-labelledby="panelTitle"></div>
+  <div id="composer"></div>
+ </aside>
+</main>
+<nav aria-label="Match sections"></nav><div id="status" role="status"></div>
+<script>/*CODE*/</script>
+</body></html>

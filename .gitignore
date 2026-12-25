@@ -1,0 +1,12 @@
+node_modules/
+.env
+.env.*
+!.env.example
+data/
+models/
+*.sqlite*
+.openai/
+.DS_Store
+coverage/
+dist/
+*.log
