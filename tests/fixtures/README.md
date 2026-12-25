@@ -1,0 +1,3 @@
+# Recorded final
+
+1415755.json is the supplied, unmodified Cricsheet record of the India v South Africa ICC Men's T20 World Cup final on 29 June 2024. Format 1.3.0, revision 2. This project contains information from [Cricsheet](https://cricsheet.org/) made available under the [Open Data Commons Attribution License 1.0](https://opendatacommons.org/licenses/by/1-0/). See [licensing](https://cricsheet.org/licensing/) and [India men's archive](https://cricsheet.org/downloads/india_male_json.zip). The mapping, playback order, calculated scores and synthetic times are derived here. This verification fixture is separate from the fictional public demo.

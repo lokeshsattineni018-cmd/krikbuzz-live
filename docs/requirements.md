@@ -138,7 +138,7 @@ Extras count toward over runs. An over cut short by innings end voids its predic
 Must work on the live HTTPS link.
 
 ## Assumptions to document
-- T20-style structure scaled down to 20 overs per innings.
+- T20 structure with 20 overs per innings.
 - Over numbers are one-based in the prediction API.
 - `GET /api/matches` returns `{matches:[...]}`; the leaderboard returns `{leaderboard:[...]}`.
 - Public: match view, balls, WebSocket, leaderboard, Ask. Authenticated: predictions and chat writes.
@@ -147,7 +147,7 @@ Must work on the live HTTPS link.
 - LLM down: live feed continues with scorebook lines, Ask uses verified facts or refuses, local filters moderate chat. See [decisions](decisions.md).
 
 ## Walkthrough answers to prepare
-1. Reconnect: stored seq, `since`, buffer live events, replay from DB, then drain and de-duplicate.
+1. Reconnect: stored seq, `since`, replay from the committed log until caught up, then switch to live delivery and de-duplicate.
 2. No invented stats: backend computes every number, the LLM only interprets and phrases, outputs are validated, unsupported questions are refused.
 3. At 100,000 fans: connection count per node, fan-out bandwidth, slow clients, Redis throughput, and database reads on reconnect storms. Back it with measurements.
 
@@ -168,3 +168,6 @@ This Node 24 project uses the checklist and statement supplied with the sibling 
 8. [~] E1–E4. CI includes a separate contract run and registry audit. Reviewed the original 11 commits and new commits without rewriting history. [High tar finding documented](dependency-audit.md), registry rerun and hosted workflow pending.
 A clean npm ci from cached packages in a separate release folder passed the build verification and 68 tests on paired streams. Redis was skipped.
 9. [~] [Vercel deployment guide](deployment.md), compose configuration, site generator, relay and post-deploy script prepared. Local smoke, worker simulations and relay tests passed. Docker runtime, public WSS, offline relaunch, voice and real push are unverified.
+10. [x] [Updated project report](Krikbuzz-Live-Project-Report.pdf) with measured local results and live placeholders. A separate [recorded final](../tests/fixtures/README.md) verifies all 251 deliveries, 240 legal balls, 176/7 and 169/8 through the scorer, HTTP and WebSocket replay. The public demo is unchanged.
+
+Final release check on 25 December 2026. The Node 24 build passed. A fresh copy of dist installed 149 packages from the offline cache. Both that copy and the source with TEST_AI=local passed 72 of 73 tests with zero failures. The Redis integration was skipped in each run. The separate paired-stream contract suite passed 5/5 and the real Qwen check passed. These suites overlap. Network tests, the registry audit, Docker, hosted CI, live browser checks and device results remain open.

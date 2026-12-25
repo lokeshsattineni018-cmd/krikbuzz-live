@@ -73,7 +73,12 @@ export async function start(options = {}) {
     (options.seedFans ?? (process.argv.includes('--fans') || process.env.DEMO_FANS === '1'))
   let hub
   const publish = (msg) => hub?.publish(msg)
-  const engine = createEngine(db, ai, publish, { interval, seedFans, start: options.start })
+  const engine = createEngine(db, ai, publish, {
+    interval,
+    seedFans,
+    start: options.start,
+    book: options.book,
+  })
   const { all, get, run, transaction } = db
   function chat(cycle, uid) {
     return all(
@@ -175,9 +180,9 @@ export async function start(options = {}) {
           {
             id: 'demo',
             teams: m.teams,
-            name: 'India v Australia',
+            name: m.teams[1].name + ' v ' + m.teams[0].name,
             status: 'live',
-            overs: 20,
+            overs: m.overs,
             cycle: m.cycle,
             seq: d.seq,
             innings: s.inChase ? 2 : 1,

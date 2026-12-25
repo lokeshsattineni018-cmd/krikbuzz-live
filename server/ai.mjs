@@ -352,6 +352,8 @@ export function phrases(d) {
     bowl = d.bowler.split(' ').at(-1)
   if (d.wicket) {
     const dismissal = d.wicket.kind.toLowerCase()
+    if (dismissal === 'run out')
+      return [d.wicket.player + ' is run out.', 'Run out! ' + d.wicket.player + ' departs.']
     return [
       'Wicket! ' + bat + ' is ' + dismissal + '.',
       bat + ' is out, ' + dismissal + ' off ' + bowl + '.',

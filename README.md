@@ -6,6 +6,8 @@ A live T20 match centre with a looping India v Australia demo, recorded delivery
 
 Start with [requirements](docs/requirements.md), [walkthrough](docs/walkthrough.md), [load results](docs/load-test-results.md), [AI verification](docs/ai-results.md), [moderation](docs/moderation-results.md) and [open dependency warning](docs/dependency-audit.md). The earlier [competition audit](docs/competition-audit.md) is historical. Its estimates and commands predate this release.
 
+The [project report](docs/Krikbuzz-Live-Project-Report.pdf) includes local verification and space for live results. Run `npm run test:replay` to verify all 251 deliveries of the recorded 2024 India–South Africa T20 World Cup final against HTTP history and WebSocket replay. The [Cricsheet fixture and attribution](tests/fixtures/README.md) are for this regression only. The public demo remains the simulated India–Australia match.
+
 ## Judge quick start and test accounts
 
 Use a fresh checkout with no private .env. The following commands create a separate local database. With Node 24 installed, run one command per line.
@@ -198,7 +200,7 @@ For Vercel follow [the release guide](docs/deployment.md). Prepare a local site 
 - SQLite WAL requires a local filesystem. Multi-host deployments need shared transactional storage. Avoid putting this SQLite file on a network share. The simulation retains historical balls, so plan disk monitoring and backups.
 - Wicket notifications use Web Push. The bell asks signed-in fans to opt in. A supported browser, a secure origin, permission and access to its push service are required. Voice input and spoken answers use browser APIs. Speech recognition may use a browser vendor's voice service.
 - After a successful online load, the service worker caches the application shell and the last scorecard is kept in local storage. Offline mode labels the saved score. Authentication, messaging and predictions require connectivity. Live updates resume on reconnect.
-- The responsive layouts and API were checked locally. A fresh Gemini answer was verified through the Mac’s running instance during the review. Check the new deployment separately. Docker runtime, live public traffic, physical notification delivery and microphone recognition remain release checks.
+- This verification used local Qwen and simulated Gemini responses. Check cloud inference separately if enabled. Docker runtime, live traffic, responsive layouts, physical notification delivery and microphone recognition remain release checks.
 
 ## Project map
 
@@ -230,10 +232,10 @@ The artwork is bundled with the client. Inter and DM Sans include their OFL noti
 
 ### Seed a private administrator
 
-Run once on the host, in the same working directory as the app, with its mounted DB_PATH. Use a new email. In zsh or bash, enter these commands one line at a time.
+Run once in the same working directory as the app. The example uses the quick-start database. Substitute your actual DB_PATH for other installations. Use a new email. In zsh or bash, enter these commands one line at a time.
 
 ```sh
-export DB_PATH=data/krikbuzz.sqlite
+export DB_PATH=data/judge.sqlite
 printf 'Admin email ' && read -r ADMIN_EMAIL
 printf 'Admin password ' && read -rs ADMIN_PASSWORD && printf '\n'
 export ADMIN_EMAIL ADMIN_PASSWORD
