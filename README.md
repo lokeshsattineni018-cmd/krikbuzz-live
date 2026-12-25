@@ -44,10 +44,10 @@ Restart with `npm run dev`. The server loads .env on startup. A pre-existing env
 
 1. On a new database, look for the Gemini primary startup message and wait a few seconds. This banner confirms configuration only.
 2. In another terminal at the project root, run `npm run ai:status`. The command reads local request counts, validated cached replies and any active cooldown without spending quota. For Docker Compose, run `docker compose exec hub1 npm run ai:status` instead.
-3. Open Ask the match. You can inspect the answer's provider field in the network response. A successful Gemini reply or cache hit says `gemini`. A local reply says `qwen`. The scorebook supplies a last-resort answer. Unsupported questions return a refusal before any inference.
+3. Open Ask the match. You can inspect the answer's provider field in the network response. A successful Gemini reply or cache hit says `gemini`. A local reply says `qwen`. The scorebook supplies a last-resort answer. Unrecognized questions may go to Gemini to choose a supported calculation.
 4. On a fresh database, a positive cache count means a Gemini response passed validation. On a reused database, a cache hit can come from earlier runs, even if the key has since changed. A 403 can indicate a key or access problem. After correcting configuration, restart and allow any recorded cooldown to expire.
 
-With no key, the project automatically uses local Qwen. To force local processing set `AI_MODE=local`. For deterministic tests without an LLM use `AI_MODE=off`. Qwen stays available for chat moderation in both auto and local modes. No fan messages, account details or raw questions go to Google.
+With no key, the project automatically uses local Qwen. To force local processing set `AI_MODE=local`. For deterministic tests without an LLM use `AI_MODE=off`. Qwen stays available for chat moderation in both auto and local modes. Fan chat and account details stay local. Unfamiliar Ask questions may be sent to Google for classification. Avoid personal details.
 
 ### Cloud budget and caching
 
@@ -151,7 +151,7 @@ Innings and over inputs are one-based. A prediction is accepted only for the nex
 
 ### How the model stays grounded
 
-The scorer computes facts from stored balls at the requested cursor. Supported questions cover scores, run rates, targets, top scorers, batter runs, counts, partnership, strike, last delivery, wickets and the effect of a six. A question outside the supported patterns receives an explicit refusal. No arbitrary model-generated number is accepted.
+The scorer computes facts from stored balls at the requested cursor. Supported questions cover scores, run rates, targets, top scorers, batter runs, counts, partnership, strike, last delivery, wickets and the effect of a six. For new wording the model chooses an allowed calculation or unsupported. The cached choice is re-evaluated at the requested cursor. Incorrect classification is possible. Explicit team and player names are matched in English. Use AI_MODE=local to keep questions local. No arbitrary model-generated number is accepted.
 
 Gemini uses structured replies constrained to approved factual wordings, and the server checks each response against its allowed values. Qwen3 0.6B uses grammar-constrained inference through node-llama-cpp. Both models select wording for facts computed by the scorer. An innings summary includes three computed highlights. Moderation combines normalized abuse checks with a local two-label classifier. A small classifier can miss abuse or reject benign text.
 

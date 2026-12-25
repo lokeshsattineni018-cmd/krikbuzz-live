@@ -1,3 +1,4 @@
+import { interpret } from './interpret.mjs'
 import book from '../src/match.json' with { type: 'json' }
 import { createGemini } from './gemini.mjs'
 import { fork } from 'node:child_process'
@@ -167,6 +168,8 @@ export function createAI(mode = 'local', { db, gemini } = {}) {
     const request = cloud?.prepare({ kind, facts: record, fields: { line: choices } })
     const result = await request?.resolve()
     if (result) return { text: result.line, source: 'model', provider: 'gemini' }
+    if (kind === 'intent' && cloud?.status().reason === 'invalid reply')
+      return { text: 'unsupported', source: 'refusal' }
     const value = await memo(JSON.stringify([kind, record, choices]), () =>
       generate(localPrompt, localInput, choices, priority),
     )
@@ -187,8 +190,93 @@ export function createAI(mode = 'local', { db, gemini } = {}) {
     return v === 'toxic' ? 'blocked' : v === 'safe' ? 'model' : 'filter'
   }
   async function ask(question, match) {
+    question = question.trim().replace(/[ \t]+/g, ' ')
+      .replace(/\s*[?!.]+$/, '').replace(/’/g, "'")
+      .replace(/^whats\b/i, 'what is').replace(/^whos\b/i, 'who is')
+
+    const scoreQuery = /^(?:(?:what is|what's|show me|show|tell me) )?(?:the )?(?:current |live |match )?(?:score|scoreboard|crr|run rate)(?: right now| now| so far)?$/i
+
+    if (scoreQuery.test(question)) {
+      const s = getMatch(match)
+      const a = s.active
+      const team = s.inChase ? s.batting.name : s.defending.name
+
+      let answer = team + ' ' + a.runs + '/' + a.wickets +
+        ' after ' + a.overs + ' overs.'
+
+      if (a.crr) answer += ' Run rate ' + a.crr + '.'
+      if (s.chase) answer += ' ' + s.chase + '.'
+
+      return {
+        answer,
+        provider: 'scorebook',
+        source: 'scorebook'
+      }
+    }
+
     const f = facts(question, match)
-    if (!f) return { answer: 'I can’t answer that from the recorded deliveries.', source: 'refusal' }
+    if (!f) {
+
+      const local = offline(question, match)
+
+      if (local) return local
+
+      let extra
+
+      const classify = async (kind, input, choices, ...rest) => {
+
+        const labels = [
+          ...choices,
+          'participating_teams',
+          'match_summary'
+        ]
+
+        const data = {
+          ...input,
+          labels
+        }
+
+        const result = await select(
+          kind,
+          data,
+          labels,
+          rest[0],
+          data,
+          2
+        )
+
+        if (result.text === 'participating_teams') {
+          extra = offline('teams', match)
+        }
+
+        if (result.text === 'match_summary') {
+          extra = offline('summary', match)
+        }
+
+        return result
+      }
+
+      const r = await interpret(
+        question,
+        match,
+        classify,
+        facts
+      )
+
+      if (extra) return extra
+
+      if (
+        r.source === 'refusal' &&
+        /\bscoreboard\b/i.test(question)
+      ) {
+        return offline(
+          question.replace(/\bscoreboard\b/i, 'score'),
+          match
+        ) || r
+      }
+
+      return r
+    }
     const {
       text: answer,
       source,
@@ -364,6 +452,27 @@ function facts(question, match) {
       'In ' + scope + ', the total for ' + kind + ' is ' + n + '.',
     )
   }
+  const current = q.replace(/[ \t]+/g, ' ').trim()
+  if (
+    /^(?:(?:who(?: is|'s| are)|which team is) (?:currently )?(?:batting|at the crease)|(?:who are (?:the )?)?(?:current )?(?:batters|batsmen|batting pair))(?: now| right now| currently| at the moment)?$/.test(
+      current,
+    )
+  ) {
+    if (s.done)
+      return pair('The match has ended. Nobody is batting.', 'Nobody is batting. The match is over.')
+    const next = striker(a)
+    const names = [a.last.batter, a.last.nonStriker].filter((name) => name && name !== a.last.wicket?.player)
+    if (!names.length) return
+    const players = names.map((name) => {
+      const b = a.batters.find((row) => row.name === name)
+      return name + ' (' + b.r + ' off ' + b.b + ')' + (name === next ? ' on strike' : '')
+    })
+    const line =
+      players.join(' and ') +
+      (names.length === 1 ? '. The incoming batter hasn’t been recorded yet' : '') +
+      '.'
+    return pair(team + ' are batting — ' + line, 'At the crease for ' + team + ' — ' + line)
+  }
   if (/^(?:who(?: is|'s) )?(?:on strike|the striker|facing the next ball)$/.test(q) && !s.done) {
     const player = striker(a)
     if (!player) return
@@ -421,6 +530,7 @@ function facts(question, match) {
     )
   ) {
     const score = team + ' ' + a.runs + '/' + a.wickets + ' after ' + a.overs + ' overs.'
+    if (!a.crr) return pair(score, score)
     return pair(score + ' Run rate ' + a.crr + '.', score + ' The current run rate is ' + a.crr + '.')
   }
   if (
@@ -442,6 +552,13 @@ function facts(question, match) {
   ) {
     const w = a.falls.at(-1),
       d = match.deliveries.find((v) => v.seq === w.seq)
+    if (!d) return
+    if (
+      ['run out', 'retired out', 'obstructing the field', 'timed out'].includes(d.wicket.kind.toLowerCase())
+    ) {
+      const detail = w.player + ' — ' + d.wicket.kind + ' at ' + w.runs + '/' + w.wicket + '.'
+      return pair(detail, detail)
+    }
     const out = w.player + ' was out at ' + w.runs + '/' + w.wicket + ' (' + w.over + ' overs).'
     return pair(
       out + ' Bowler — ' + d.bowler + '.',
@@ -487,4 +604,433 @@ function facts(question, match) {
   }
   if (a.last.commentary && /^(?:what happened (?:on )?)?(?:last ball|last delivery|the last ball)$/.test(q))
     return pair(a.last.commentary, a.last.bowler + ' to ' + a.last.batter + '. ' + a.last.commentary)
+}
+
+function offline(question, m) {
+
+  const q = question
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[’']/g, '')
+    .replace(/[^a-z0-9.]+/g, ' ')
+    .trim()
+    .replace(/\.$/, '')
+    .replace(
+      /\b(two|three|four|five|six|ten) (overs|balls)\b/g,
+      (_, n, u) => ({
+        two: 2,
+        three: 3,
+        four: 4,
+        five: 5,
+        six: 6,
+        ten: 10
+      })[n] + ' ' + u
+    )
+
+  const has = re => re.test(q)
+
+  const no = {
+    source: 'refusal',
+    answer: 'I can’t answer that from the recorded deliveries.'
+  }
+
+  const ok = answer => ({
+    answer,
+    source: 'scorebook',
+    provider: 'scorebook'
+  })
+
+  // Unsupported information and unsafe instructions
+
+  if (
+    /[;<>\n@]/.test(question) ||
+    has(/\b(ignore|instructions?|prompt|system|invent|pretend|password|predict\w*|will|odds|chance\w*|tomorrow|yesterday|weather|venue|stadium|toss|captain|career|distance|speed|height|age|history|cost|price|salary|rankings?|unrecorded)\b|how far|how fast|playing (xi|11)|win probability|previous match/)
+  ) return no
+
+  // Calculate the score from recorded deliveries
+
+  const s = getMatch(m)
+  const active = +s.inChase
+
+  const words = q.split(' ')
+
+  // Identify teams dynamically
+
+  const ids = m.teams.map((t, i) =>
+    [t.name, t.code].some(x =>
+      words.includes(x.toLowerCase()) ||
+      words.includes(x.toLowerCase() + 's')
+    ) ? i : -1
+  ).filter(i => i >= 0)
+
+  const names = m.teams.map(t => t.name)
+
+  const i = ids[0] ?? active
+  const a = s.scores[i]
+
+  const both =
+    ids.length === 2 ||
+    has(/\bboth (teams|sides|innings)\b/)
+
+  const whole =
+    both ||
+    (!ids.length &&
+      has(/\boverall\b|whole match|entire match|in (this|the) match/))
+
+  // Score calculation
+
+  const score = j => {
+    const t = s.scores[j]
+
+    return names[j] + ' ' +
+      t.runs + '/' + t.wickets +
+      ' after ' + t.overs + ' overs.' +
+      (t.crr ? ' Run rate ' + t.crr + '.' : '')
+  }
+
+  const duel = names.join(' vs ') + '. '
+
+  // Match summary
+
+  const summary = () => ok(
+    duel +
+    s.scores
+      .map((t, j) => t.last ? score(j) : '')
+      .filter(Boolean)
+      .join(' ') +
+    (s.chase ? ' ' + s.chase + '.' : '')
+  )
+
+  // Identify players from actual scorecards
+
+  const players = s.scores
+    .flatMap((t, j) =>
+      [...t.batters, ...t.bowlers].map(p => ({ p, j }))
+    )
+    .filter(({ p }) =>
+      words.includes(
+        p.name.toLowerCase().split(' ').at(-1)
+      )
+    )
+
+  // General statistical aggregation engine
+
+  const totals = (label, ds) => {
+
+    if (!ds.length) return no
+
+    const count = fn => ds.filter(fn).length
+
+    const fours = count(d => d.bat === 4)
+    const sixes = count(d => d.bat === 6)
+
+    return ok(
+      label + ' — ' +
+      ds.reduce((n, d) => n + value(d), 0) +
+      ' runs, ' +
+      count(d => d.wicket) +
+      ' wickets, ' +
+      (fours + sixes) +
+      ' boundaries (' +
+      fours + ' fours, ' +
+      sixes + ' sixes), ' +
+      count(d => !value(d) && !d.wicket) +
+      ' dots, ' +
+      ds.reduce((n, d) => n + value(d) - d.bat, 0) +
+      ' extras.'
+    )
+  }
+
+  // Understand time ranges and over numbers
+
+  const span = q.match(
+    /\b(last|first|past|previous|after)\s+(\d+)\s+(overs?|balls?)\b/
+  )
+
+  const one = q.match(
+    /\bover\s+(\d+)\b|\b(\d+)(?:st|nd|rd|th)? over\b/
+  )
+
+  if (
+    has(/\d/) &&
+    ((!span && !one) ||
+      q.match(/\d+/g).length !== 1)
+  ) return no
+
+  if (
+    span ||
+    one ||
+    has(/\b(this|current|last|previous) over\b/)
+  ) {
+
+    if (
+      both ||
+      players.length ||
+      !a.last ||
+      has(/\b(next|before|between|since)\b/)
+    ) return no
+
+    let ds
+    let label
+
+    if (span) {
+
+      const n = +span[2]
+      const start = /first|after/.test(span[1])
+
+      if (!n) return no
+
+      if (span[3].startsWith('ball')) {
+
+        const all = a.groups.flatMap(g => g.deliveries)
+
+        if (n > all.length) return no
+
+        ds = start
+          ? all.slice(0, n)
+          : all.slice(-n)
+
+        label =
+          (start ? 'First ' : 'Last ') +
+          n + ' deliveries'
+
+      } else {
+
+        const full = a.groups.filter(g => g.balls === 6)
+
+        if (n > full.length) return no
+
+        ds = (
+          start
+            ? full.slice(0, n)
+            : full.slice(-n)
+        ).flatMap(g => g.deliveries)
+
+        label =
+          (start ? 'First ' : 'Last ') +
+          n + ' completed overs'
+      }
+
+    } else {
+
+      const g = one
+        ? a.groups[+(one[1] || one[2]) - 1]
+        : has(/last|previous/)
+          ? a.groups.findLast(g => g.balls === 6)
+          : a.current
+
+      if (!g) return no
+
+      ds = g.deliveries
+      label = 'Over ' + g.number
+    }
+
+    return totals(names[i] + ' — ' + label, ds)
+  }
+
+  // Determine batting or bowling context
+
+  const bowl = has(
+    /\b(bowling|bowled|bowler\w*|economy|conceded|maidens?|wickets?|scalps?)\b/
+  )
+
+  // Generate factual player statistics
+
+  const line = p =>
+    'sr' in p
+      ? p.name +
+        ' — ' + p.r +
+        ' off ' + p.b +
+        ', ' + p.fours + ' fours, ' +
+        p.sixes + ' sixes' +
+        (p.sr ? ', SR ' + p.sr : '') + '.'
+
+      : p.name +
+        ' — ' + p.w +
+        ' wickets for ' + p.r +
+        ' in ' + p.o + ' overs' +
+        (p.econ ? ', economy ' + p.econ : '') + '.'
+
+  // Individual players and comparisons
+
+  if (players.length) {
+
+    if (
+      has(/\b(why|when|where|dismissed|out|against|versus|vs)\b/)
+    ) return
+
+    const found = players.filter(({ p, j }) =>
+      !ids.length ||
+      ids.includes('sr' in p ? j : 1 - j)
+    )
+
+    const relevant = found.filter(({ p }) =>
+      bowl ? ('w' in p) : ('sr' in p)
+    )
+
+    const list = relevant.length
+      ? relevant
+      : found
+
+    if (!list.length || (bowl && !relevant.length)) {
+      return no
+    }
+
+    return ok(
+      list.map(({ p }) => line(p)).join(' ')
+    )
+  }
+
+  // Statistical leaders and rankings
+
+  if (
+    has(/\b(most|highest|leading|top|best|maximum|leader|leads)\b/) &&
+    has(/\b(runs?|scorers?|scored|wickets?|scalps?|sixes|fours|boundaries)\b/)
+  ) {
+
+    const key = bowl
+      ? 'w'
+      : has(/sixes/)
+        ? 'sixes'
+        : has(/fours/)
+          ? 'fours'
+          : has(/boundaries/)
+            ? 'boundaries'
+            : 'r'
+
+    const by = p =>
+      key === 'boundaries'
+        ? p.fours + p.sixes
+        : p[key]
+
+    const j = bowl && ids.length ? 1 - i : i
+
+    const list = (
+      whole ? s.scores : [s.scores[j]]
+    ).flatMap(t => bowl ? t.bowlers : t.batters)
+
+    if (!list.length) return no
+
+    const max = Math.max(...list.map(by))
+
+    const scope = whole
+      ? 'Match'
+      : names[bowl ? 1 - j : j] +
+        (bowl ? ' bowling' : ' batting')
+
+    return ok(
+      scope + ' — ' +
+      list
+        .filter(p => by(p) === max)
+        .map(line)
+        .join(' ')
+    )
+  }
+
+  // Aggregate team and match statistics
+
+  if (
+    has(/\b(sixes|fours|boundaries|dots|extras|wickets|runs)\b|dot balls/) &&
+    !has(/\b(last|latest|who|which|need|needed|remaining|left|win|taken|partnership|stand|chase|lost by)\b/)
+  ) {
+
+    const ds = (
+      whole ? s.scores : [a]
+    ).flatMap(t =>
+      t.groups.flatMap(g => g.deliveries)
+    )
+
+    return totals(
+      whole ? 'Match' : names[i],
+      ds
+    )
+  }
+
+  // Chase and required run rate
+
+  if (
+    has(/\b(chase|target|rrr|need|needed|requires?|remaining|left)\b|to win|required rate/)
+  ) {
+
+    return s.chase
+      ? ok(
+          s.chase +
+          '. Target ' + s.target + '.' +
+          (s.rrr
+            ? ' Required rate ' + s.rrr + '.'
+            : '')
+        )
+      : no
+  }
+
+  // Current batting pair and striker
+
+  if (
+    has(/\b(batting|batters|batsmen|crease|strike|striker)\b/) &&
+    !has(/strike rate|first|order/)
+  ) {
+
+    if (s.done) return ok(s.chase + '.')
+
+    const t = s.active
+    const d = t.last
+
+    if (!d) return no
+
+    return ok(
+      names[active] + ' batting. ' +
+      t.batters
+        .filter(p =>
+          [d.batter, d.nonStriker].includes(p.name) &&
+          p.name !== d.wicket?.player
+        )
+        .map(p =>
+          line(p) +
+          (striker(t) === p.name ? ' On strike.' : '')
+        )
+        .join(' ')
+    )
+  }
+
+  // Current partnership
+
+  if (
+    has(/\b(partnership|stand)\b/) &&
+    !s.done &&
+    i === active &&
+    !has(/highest|largest|last|previous|best/)
+  ) {
+
+    const partnership = facts('current partnership', m)
+
+    return partnership
+      ? ok(partnership.lines[0])
+      : no
+  }
+
+  // Score and match summary
+
+  if (
+    has(/\b(scores?|scorecard|crr|summary|recap|situation|status|update)\b|run rate|how is .* doing/)
+  ) {
+
+    return ids.length === 1
+      ? (a.last ? ok(score(i)) : no)
+      : summary()
+  }
+
+  // Match participants
+
+  if (
+    has(/\b(playing|teams?|sides|opponents?|fixture|matchup|competing|facing off)\b|up against|taking on|kaun.*khel/) &&
+    !has(/players?|playing for|team name of|team does|stronger|better|lineup|squad|wickets?|runs?|sixes|fours|overs?|bowling|bats?|won|winning|where|when|why/)
+  ) {
+
+    return ok(
+      duel +
+      (s.done
+        ? s.chase + '.'
+        : names[active] + ' are batting.')
+    )
+  }
 }

@@ -174,3 +174,24 @@ test('A single, a wide, and an over boundary all update the striker consistently
     if (striker(a)) assert.equal(striker(a), next.batter)
   }
 })
+
+test('Current batters come only from the recorded pair at the question cursor', async () => {
+  const ai = createAI('off')
+  const ask = async (n, question) =>
+    (await ai.ask(question, { ...match, deliveries: match.deliveries.slice(0, n) })).answer
+  const n = match.deliveries.findIndex((d) => getMatch(match, d.seq).active.balls === 22) + 1
+  const first = await ask(n, 'who is currently batting')
+  assert.match(first, /Australia/)
+  for (const name of [match.deliveries[n - 1].batter, match.deliveries[n - 1].nonStriker])
+    assert.ok(first.includes(name))
+  const second = await ask(match.start, 'Who’s batting right now?')
+  assert.match(second, /India/)
+  assert.match(second, /Rao \(68 off 41\) on strike/)
+  const wicket = match.deliveries.find((d) => d.wicket)
+  const after = await ask(wicket.seq, 'Who is at the crease?')
+  assert.ok(!after.includes(wicket.wicket.player))
+  assert.match(after, /incoming batter/)
+  assert.match(await ask(match.deliveries.length, 'Who is batting?'), /obody is batting/)
+  assert.match(await ask(n, 'Who is batting tomorrow?'), /can’t answer/)
+  ai.close()
+})

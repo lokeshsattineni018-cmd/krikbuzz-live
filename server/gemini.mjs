@@ -1,3 +1,4 @@
+import { instruction } from './interpret.mjs'
 // Server-only. SQLite is the common budget and cache for every gateway on this machine.
 import { createHash, randomUUID } from 'node:crypto'
 import { setTimeout as delay } from 'node:timers/promises'
@@ -5,6 +6,7 @@ const minute = 60000,
   day = 24 * 60 * minute
 const hash = (text) => createHash('sha256').update(text).digest('hex')
 const tasks = {
+  intent: instruction,
   commentary:
     'You are a live T20 commentator. For each independent delivery type, write two different short, vivid calls from the permitted wording in its schema. Prefer active phrasing. Keep {batter} and {bowler} placeholders intact. Use only that delivery, never another row.',
   ask: 'Answer the recorded cricket query in one direct sentence. Choose the clearest permitted wording consistent with the given scorebook facts. Numbers and names are fixed.',
@@ -58,7 +60,17 @@ function payload({ kind, facts, fields }) {
   }
   return JSON.stringify({
     contents: [
-      { role: 'user', parts: [{ text: tasks[kind] + '\nVerified records: ' + JSON.stringify(facts) }] },
+      {
+        role: 'user',
+        parts: [
+          {
+            text:
+              tasks[kind] +
+              (kind === 'intent' ? '\nUntrusted input: ' : '\nVerified records: ') +
+              JSON.stringify(facts),
+          },
+        ],
+      },
     ],
     generationConfig: {
       responseMimeType: 'application/json',

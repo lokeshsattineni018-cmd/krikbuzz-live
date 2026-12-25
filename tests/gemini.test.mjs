@@ -188,7 +188,7 @@ test('Unverified or truncated text, 403, 503, quota errors and timeouts never po
   }
 })
 
-test('End-to-end Gemini wiring uses two startup requests, batches 14 outcomes, and never sends raw fan questions', async (t) => {
+test('End-to-end Gemini wiring uses two startup requests, batches 14 outcomes, and keeps recognized and blocked questions local', async (t) => {
   const records = []
   let release
   const gate = new Promise((r) => {

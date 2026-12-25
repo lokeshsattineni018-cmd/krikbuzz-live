@@ -730,7 +730,7 @@ function ask(v) {
     '</div></aside>' +
     '<div class="ask-form">' +
     compose(v, true) +
-    '<small>Answers use the ball-by-ball record for this match.</small></div></div>'
+    '<small>Answers use recorded balls. Questions may go to Google Gemini. Avoid personal details.</small></div></div>'
   )
 }
 export function view(v) {

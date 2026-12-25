@@ -1,4 +1,4 @@
-const version = 'krikbuzz-helmets-v3'
+const version = 'krikbuzz-helmets-v4'
 const files = [
   '/',
   '/app.js',
