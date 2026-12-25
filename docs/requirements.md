@@ -78,7 +78,7 @@ Acceptance targets: 50 clients, max latency under 1000 ms, 0 missing, 0 duplicat
 | [x] M4.2 | Totals map to buckets correctly | 0, 5, 6, 10, 11 |
 | [x] M4.3 | Locks when the over starts (first delivery, including wides and no-balls) | before, during, after |
 | [x] M4.4 | One prediction per fan per over (unique constraint) | simultaneous duplicate requests |
-| [~] M4.5 | Scored after the over completes, never twice | settlement runs once |
+| [x] M4.5 | Scored after the over completes, never twice | settlement runs once |
 | [x] M4.6 | 10 points for the right bucket | all three buckets |
 | [x] M4.7 | 3 points for the adjacent bucket, 0 otherwise | scoring matrix |
 | [x] M4.8 | Live leaderboard updates for connected clients | no refresh needed |
@@ -164,3 +164,4 @@ This Node 24 project uses the checklist and statement supplied with the sibling 
 4. [~] M3. Local [five-minute results](load-test-results.md) show 5,950/5,950 receipts, 10/10 recoveries and an 8 ms maximum live delay on paired streams. A6 passed locally. TCP, Redis and live WSS remain open.
 5. [x] Local [AI results](ai-results.md). Real CPU Qwen, 30 validated lines, 30 Ask cases, tie and simulated provider failures passed. M6.8 remains partial for automatic retry of every failed generation. Hosted inference is unverified.
 6. [x] M5.3–M5.6. [Moderation results](moderation-results.md) cover 49 labels, 422, no rejected storage or broadcast, and rate-limit recovery.
+7. [x] M4. Partial innings, winning extras, unplayed overs, exact sixth-ball finish, stale cycles and 12 simultaneous submissions across two hubs passed. See [settlement rules](decisions.md).

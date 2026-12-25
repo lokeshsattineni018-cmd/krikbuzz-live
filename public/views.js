@@ -415,7 +415,11 @@ function predict(v) {
     label(p.bucket),
     p.runs ??
       (p.innings === Number(v.s.inChase) + 1 && v.s.active.current?.number === p.over ? 'In play' : '—'),
-    p.points === null ? 'Pending' : '<b class="p' + p.points + '">+' + p.points + '</b>',
+    p.status === 'void'
+      ? 'Void'
+      : p.points === null
+        ? 'Pending'
+        : '<b class="p' + p.points + '">+' + p.points + '</b>',
   ])
   return (
     '<div class="layout predict-grid"><div>' +

@@ -1,37 +1,38 @@
-import book from '../src/match.json' with { type: 'json' }
+import demo from '../src/match.json' with { type: 'json' }
 import { getMatch, rate, legal, value, overs, bucket, tally } from '../public/score.mjs'
 import { fail } from './store.mjs'
 import { phrases } from './ai.mjs'
 import { sendNotification } from 'web-push'
 const buckets = ['0-5', '6-10', '11+']
-const balls = [0, 0],
-  runs = [0, 0],
-  wickets = [0, 0]
-const schedule = book.deliveries.map((ball, position) => {
-  const n = ball.innings - 1,
-    ok = legal(ball),
-    over = Math.floor(balls[n] / 6) + 1,
-    number = (balls[n] % 6) + 1
-  if (ok) balls[n]++
-  if (ball.wicket) wickets[n]++
-  runs[n] += value(ball)
-  const inningsEnd = balls[n] === book.overs * 6 || wickets[n] === 10 || (n === 1 && runs[1] > runs[0])
-  return {
-    ...ball,
-    position,
-    legal: ok,
-    over,
-    number,
-    label: over - 1 + '.' + number,
-    runs: value(ball),
-    overs: overs(balls[n]),
-    total: runs[n],
-    wickets: wickets[n],
-    crr: rate(runs[n], balls[n]),
-    inningsEnd,
-  }
-})
-const base = { id: 'demo', teams: book.teams, overs: book.overs }
+function compile(book) {
+  const balls = [0, 0],
+    runs = [0, 0],
+    wickets = [0, 0]
+  return book.deliveries.map((ball, position) => {
+    const n = ball.innings - 1,
+      ok = legal(ball),
+      over = Math.floor(balls[n] / 6) + 1,
+      number = (balls[n] % 6) + 1
+    if (ok) balls[n]++
+    if (ball.wicket) wickets[n]++
+    runs[n] += value(ball)
+    const inningsEnd = balls[n] === book.overs * 6 || wickets[n] === 10 || (n === 1 && runs[1] > runs[0])
+    return {
+      ...ball,
+      position,
+      legal: ok,
+      over,
+      number,
+      label: over - 1 + '.' + number,
+      runs: value(ball),
+      overs: overs(balls[n]),
+      total: runs[n],
+      wickets: wickets[n],
+      crr: rate(runs[n], balls[n]),
+      inningsEnd,
+    }
+  })
+}
 // Normalize legacy rows too, so replay and live messages share the same shape.
 function delivery(d) {
   return {
@@ -42,7 +43,14 @@ function delivery(d) {
   }
 }
 const parse = (row) => row && delivery(JSON.parse(row.record))
-export function createEngine(db, ai, publish, { interval, seedFans = false, start = book.start }) {
+export function createEngine(
+  db,
+  ai,
+  publish,
+  { interval, seedFans = false, book = demo, start = book.start },
+) {
+  const schedule = compile(book)
+  const base = { id: 'demo', teams: book.teams, overs: book.overs }
   const { get, all, run, transaction } = db
   let closed = false
   const head = () => parse(get('SELECT record FROM balls ORDER BY seq DESC LIMIT 1'))
@@ -69,12 +77,20 @@ export function createEngine(db, ai, publish, { interval, seedFans = false, star
       Number(seedFans),
     ).map((p, i) => ({ ...p, name: p.bot ? 'Demo · ' + p.name : p.name, rank: i + 1 }))
   }
-  const picks = (uid, cycle = head().cycle) =>
-    all(
+  // A void is permanent because the closing ball and cycle are durable.
+  // Keep points NULL so it never contributes to completed picks or rank.
+  function picks(uid, cycle = head().cycle) {
+    const last = head()
+    return all(
       'SELECT innings,over_no AS "over",bucket,runs,points FROM picks WHERE user=? AND cycle=? ORDER BY innings DESC,over_no DESC',
       uid,
       cycle,
-    )
+    ).map((p) => {
+      const ended =
+        cycle < last.cycle || p.innings < last.innings || (p.innings === last.innings && last.inningsEnd)
+      return { ...p, status: p.points !== null ? 'scored' : ended ? 'void' : 'pending' }
+    })
+  }
   function addBall(last, now) {
     const pos = last ? (last.position + 1) % schedule.length : 0
     const cycle = (last?.cycle || 0) + (pos === 0 ? 1 : 0),
@@ -132,7 +148,9 @@ export function createEngine(db, ai, publish, { interval, seedFans = false, star
       if (innings < d.innings || (innings === d.innings && over <= d.over))
         fail(409, 'This over has started.')
       const next =
-        d.over === book.overs ? { innings: d.innings + 1, over: 1 } : { innings: d.innings, over: d.over + 1 }
+        d.inningsEnd || d.over === book.overs
+          ? { innings: d.innings + 1, over: 1 }
+          : { innings: d.innings, over: d.over + 1 }
       if (innings !== next.innings || over !== next.over) fail(409, 'Pick only the next over.')
       if (
         !run(
@@ -145,7 +163,7 @@ export function createEngine(db, ai, publish, { interval, seedFans = false, star
         ).changes
       )
         fail(409, 'You already picked for this over.')
-      return { cycle: d.cycle, innings, over, bucket, points: null }
+      return { cycle: d.cycle, innings, over, bucket, points: null, status: 'pending' }
     })
   }
   function samplePicks(cycle, innings, over) {
@@ -312,8 +330,9 @@ export function createEngine(db, ai, publish, { interval, seedFans = false, star
       if (!force && get('SELECT due FROM clock WHERE id=1').due > now) return
       const last = head(),
         d = addBall(last, now)
-      if (seedFans && d.number === 1 && d.over < 20) samplePicks(d.cycle, d.innings, d.over + 1)
-      if (seedFans && d.over === 20 && d.innings === 1 && d.number === 1) samplePicks(d.cycle, 2, 1)
+      if (seedFans && !d.inningsEnd && d.number === 1 && d.over < book.overs)
+        samplePicks(d.cycle, d.innings, d.over + 1)
+      if (seedFans && d.over === book.overs && d.innings === 1 && d.number === 1) samplePicks(d.cycle, 2, 1)
       run('UPDATE clock SET due=? WHERE id=1', now + interval)
       return d
     })
@@ -322,7 +341,7 @@ export function createEngine(db, ai, publish, { interval, seedFans = false, star
     if (seedFans) react(d)
     void comment(d)
     if (d.wicket) void push(d)
-    if ((d.number === 6 && d.legal) || d.position === 0)
+    if ((d.number === 6 && d.legal) || d.position === 0 || d.inningsEnd)
       publish({ type: 'leaderboard', cycle: d.cycle, leaderboard: board(d.cycle) })
     if (d.inningsEnd) void finish(d)
     return d
