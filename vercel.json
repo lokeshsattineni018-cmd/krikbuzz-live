@@ -13,6 +13,7 @@
   "rewrites": [
     { "source": "/ws", "destination": "/api/server?kbroute=ws" },
     { "source": "/api/:path*", "destination": "/api/server?kbroute=api/:path*" },
+    { "source": "/lab/avatars", "destination": "/index.html" },
     { "source": "/:page(live|scorecard|predict|leaderboard|chat|ask)", "destination": "/index.html" }
   ],
   "headers": [

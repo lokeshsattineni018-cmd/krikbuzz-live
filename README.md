@@ -110,6 +110,11 @@ Refresh and open the profile menu to simulate a delivery. The server rechecks th
 
 The mobile bottom bar links to all six pages. The desktop header includes the Ask button. The helmets use animated pre-rendered assets with subtle pointer motion. A six triggers a 1.06 second SVG trail. The scoreboard changes independently of animations. Reduced motion follows the system setting.
 
+## Credits and attribution
+
+- **Bobblehead avatars**: Local static SVGs generated with [`@dicebear/core`](https://www.dicebear.com/) (`MIT`) using **Big Smile** (*"Custom Avatar"*) by **Ashley Seo** ([ashleyseo.com](http://www.ashleyseo.com/)) under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ([Figma source](https://www.figma.com/community/file/881358461963645496)), with **Big Ears** (*"Face Generator"*) by **The Visual Team** ([thevisual.team](https://thevisual.team/), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) evaluated side-by-side in `/lab/avatars`. All team jerseys, squad numbers, soft chin shadows, and aligned caps/helmets are composed locally.
+- **2024 T20 World Cup replay data**: [Cricsheet](https://cricsheet.org/) ([ODC-By 1.0](https://opendatacommons.org/licenses/by/1-0/)). See [docs/credits.md](docs/credits.md).
+
 ## Test and package
 
 ```sh

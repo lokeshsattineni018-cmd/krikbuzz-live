@@ -2,6 +2,12 @@ import { cpSync, existsSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
+
+if (existsSync('node_modules/@dicebear/core')) {
+  const { generateAll } = await import('./generate-avatars.mjs')
+  generateAll()
+}
+
 const roots = ['public', 'src', 'scripts', 'server', 'tests', 'deploy', 'api', 'cloud']
 for (const dir of roots) {
   for (const file of readdirSync(dir, { recursive: true })) {

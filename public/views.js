@@ -236,7 +236,7 @@ export function strip(s) {
             name: b.name,
             team: batCode,
             role: onStrike ? 'batter on strike' : 'batter',
-            size: 64,
+            size: 56,
           }) +
           '<span class="player-meta"><b>' +
           esc(b.name) +
@@ -271,7 +271,7 @@ export function strip(s) {
               name: bowler.name,
               team: bowlCode,
               role: 'bowler',
-              size: 64,
+              size: 56,
             }) +
             '<span class="player-meta"><b>' +
             esc(bowler.name) +
@@ -338,7 +338,7 @@ export function renderPlayerSheet(m, s, { id, name, teamCode, teamIdx, role = ''
       name,
       team: team.code,
       role,
-      size: 128,
+      size: 160,
       className: 'player-sheet-avatar',
     }) +
     '<div><div class="player-sheet-team">' +
@@ -709,18 +709,50 @@ function scorecard(v) {
         'b ' +
         prettyName(w.bowler)
       : 'Not out'
+    const pid = canonicalPlayerId(b.name, team.code)
     const batName =
       '<div class="player ' +
       (!w ? 'in' : '') +
-      '"><span>' +
+      '"><button type="button" class="sc-player-btn" data-action="player" data-player-id="' +
+      esc(pid) +
+      '" data-player-name="' +
+      esc(b.name) +
+      '" data-team-code="' +
+      esc(team.code) +
+      '" data-team-idx="' +
+      idx +
+      '" data-role="' +
+      (!w && strike === b.name ? 'batter (on strike)' : 'batter') +
+      '">' +
+      PlayerAvatar({ id: pid, name: b.name, team: team.code, size: 36, className: 'sc-avatar' }) +
+      '<span><b>' +
       esc(b.name) +
       (!w && strike === b.name ? '*' : '') +
-      '</span><small>' +
+      '</b><small>' +
       out +
-      '</small></div>'
+      '</small></span></button></div>'
     return [batName, b.r, b.b, b.fours, b.sixes, b.sr]
   })
-  const bowl = a.bowlers.map((p) => [esc(p.name), p.o, p.m, p.r, p.w, p.econ])
+  const bowlTeamIdx = idx === 1 ? 0 : 1
+  const bowlTeam = v.m.teams[bowlTeamIdx]
+  const bowl = a.bowlers.map((p) => {
+    const bid = canonicalPlayerId(p.name, bowlTeam.code)
+    const bowlName =
+      '<button type="button" class="sc-player-btn" data-action="player" data-player-id="' +
+      esc(bid) +
+      '" data-player-name="' +
+      esc(p.name) +
+      '" data-team-code="' +
+      esc(bowlTeam.code) +
+      '" data-team-idx="' +
+      bowlTeamIdx +
+      '" data-role="bowler">' +
+      PlayerAvatar({ id: bid, name: p.name, team: bowlTeam.code, size: 36, className: 'sc-avatar' }) +
+      '<span><b>' +
+      esc(p.name) +
+      '</b></span></button>'
+    return [bowlName, p.o, p.m, p.r, p.w, p.econ]
+  })
   const extras = { bye: 'b', legBye: 'lb', wide: 'wd', noBall: 'nb' }
   const detail = Object.entries(extras)
     .filter(([k]) => a.extras[k])
@@ -1457,6 +1489,163 @@ export function renderReplayPanel(v, reducedMotion = false) {
     '</p></div>'
   )
 }
+const DEFAULT_LAB_SQUAD = [
+  ['IND', 1, 'D. Rao'],
+  ['IND', 1, 'K. Shah'],
+  ['IND', 1, 'R. Nair'],
+  ['IND', 1, 'A. Verma'],
+  ['IND', 1, 'S. Patel'],
+  ['IND', 1, 'M. Dev'],
+  ['IND', 1, 'A. Bose'],
+  ['IND', 1, 'A. Kumar'],
+  ['IND', 1, 'D. Roy'],
+  ['IND', 1, 'K. Iyer'],
+  ['IND', 1, 'J. Lal'],
+  ['IND', 1, 'S. Shah'],
+  ['AUS', 0, 'T. Hayes'],
+  ['AUS', 0, 'P. Hill'],
+  ['AUS', 0, 'N. Wade'],
+  ['AUS', 0, 'J. Hart'],
+  ['AUS', 0, 'B. Reed'],
+  ['AUS', 0, 'J. Ward'],
+  ['AUS', 0, 'C. Kent'],
+  ['AUS', 0, 'S. Cole'],
+  ['AUS', 0, 'E. Lane'],
+  ['AUS', 0, 'A. Cole'],
+  ['AUS', 0, 'M. Lee'],
+  ['AUS', 0, 'B. Jones'],
+]
+function squadRoster(m) {
+  const seen = new Map()
+  const add = (teamCode, teamIdx, name) => {
+    if (!name) return
+    const key = canonicalPlayerId(name, teamCode)
+    if (!seen.has(key)) seen.set(key, [teamCode, teamIdx, name])
+  }
+  for (const d of m?.deliveries || []) {
+    const batIdx = d.innings - 1,
+      bowlIdx = d.innings === 1 ? 1 : 0
+    const batCode = m.teams[batIdx]?.code || (batIdx === 1 ? 'IND' : 'AUS')
+    const bowlCode = m.teams[bowlIdx]?.code || (bowlIdx === 1 ? 'IND' : 'AUS')
+    add(batCode, batIdx, d.batter)
+    add(batCode, batIdx, d.nonStriker)
+    add(bowlCode, bowlIdx, d.bowler)
+  }
+  for (const row of DEFAULT_LAB_SQUAD) {
+    if (seen.size >= 24) break
+    add(row[0], row[1], row[2])
+  }
+  return [...seen.values()].slice(0, 24)
+}
+export function labAvatars(v) {
+  const roster = squadRoster(v.m)
+  const styles = [
+    ['big-smile', 'Big Smile (CC BY 4.0 · Ashley Seo)'],
+    ['big-ears', 'Big Ears (CC BY 4.0 · The Visual Team)'],
+  ]
+  const compareTheme = (theme) =>
+    '<div class="lab-theme lab-' +
+    theme +
+    '" data-theme="compare-' +
+    theme +
+    '"><h3>' +
+    (theme === 'light' ? 'Light theme' : 'Dark theme') +
+    ' · Big Smile vs Big Ears (24 players at 56 / 96 / 160 px)</h3>' +
+    '<div class="lab-compare-grid lab-compare-2">' +
+    roster
+      .map(([code, tidx, name]) => {
+        const pid = canonicalPlayerId(name, code)
+        return (
+          '<article class="lab-card" data-compare-player="' +
+          esc(pid) +
+          '"><div class="lab-card-head"><b>' +
+          esc(name) +
+          '</b><span>' +
+          esc(code) +
+          '</span></div><div class="lab-compare-cols lab-cols-2">' +
+          styles
+            .map(
+              ([st]) =>
+                '<div class="lab-style-col" data-compare-style="' +
+                st +
+                '"><span class="lab-style-name">' +
+                esc(st) +
+                '</span><div class="lab-sizes-mini">' +
+                [56, 96, 160]
+                  .map((sz) =>
+                    PlayerAvatar({
+                      id: pid,
+                      player: name,
+                      team: code,
+                      size: sz,
+                      style: st,
+                      className: 'lab-av-' + sz,
+                    }),
+                  )
+                  .join('') +
+                '</div></div>',
+            )
+            .join('') +
+          '</div></article>'
+        )
+      })
+      .join('') +
+    '</div></div>'
+  const cards = (theme) =>
+    '<div class="lab-theme lab-' +
+    theme +
+    '" data-theme="' +
+    theme +
+    '"><h3>' +
+    (theme === 'light' ? 'Light theme' : 'Dark theme') +
+    ' · 24 squad portraits at 56 / 96 / 160 px</h3>' +
+    '<div class="lab-grid">' +
+    roster
+      .map(([code, tidx, name]) => {
+        const pid = canonicalPlayerId(name, code)
+        return (
+          '<article class="lab-card" data-player-card="' +
+          esc(pid) +
+          '"><div class="lab-card-head"><b>' +
+          esc(name) +
+          '</b><span>' +
+          esc(code) +
+          '</span></div>' +
+          '<div class="lab-sizes">' +
+          [56, 96, 160]
+            .map(
+              (sz) =>
+                '<button type="button" class="lab-swatch" data-action="player" data-player-id="' +
+                esc(pid) +
+                '" data-player-name="' +
+                esc(name) +
+                '" data-team-code="' +
+                esc(code) +
+                '" data-team-idx="' +
+                tidx +
+                '" data-role="squad player">' +
+                PlayerAvatar({ id: pid, player: name, team: code, size: sz, className: 'lab-av-' + sz }) +
+                '<small>' +
+                sz +
+                'px</small></button>',
+            )
+            .join('') +
+          '</div></article>'
+        )
+      })
+      .join('') +
+    '</div></div>'
+  return (
+    '<section class="lab-avatars"><div class="row head"><div><h2>Bobblehead workbench · DiceBear CC BY 4.0</h2>' +
+    '<p class="lab-sub">24 squad bobbleheads (12 IND, 12 AUS) seeded from player IDs across 56, 96, and 160 px in light and dark surfaces, comparing Big Smile and Big Ears.</p></div></div>' +
+    compareTheme('light') +
+    compareTheme('dark') +
+    cards('light') +
+    cards('dark') +
+    '</section>'
+  )
+}
 export function view(v) {
+  if (v.path === '/lab/avatars') return labAvatars(v)
   return [live, scorecard, predict, leaderboard, chat, ask][pages.indexOf(v.path)](v)
 }

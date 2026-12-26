@@ -25,7 +25,7 @@ const types = {
 }
 const assets = new Map()
 function serve(path, res) {
-  if (['/', '/live', '/scorecard', '/predict', '/leaderboard', '/chat', '/ask'].includes(path))
+  if (['/', '/live', '/scorecard', '/predict', '/leaderboard', '/chat', '/ask', '/lab/avatars'].includes(path))
     path = '/index.html'
   const file = resolve('public', '.' + path)
   if (!file.startsWith(resolve('public') + '/') || !types[extname(file)] || !existsSync(file))

@@ -18,8 +18,13 @@ import {
 import { icon } from './icons.js'
 const $ = (q, root = document) => root.querySelector(q),
   $$ = (q, root = document) => root.querySelectorAll(q)
+const extraPages = ['/lab/avatars']
 const path = () =>
-  location.pathname === '/live' ? '/' : pages.includes(location.pathname) ? location.pathname : '/'
+  location.pathname === '/live'
+    ? '/'
+    : pages.includes(location.pathname) || extraPages.includes(location.pathname)
+      ? location.pathname
+      : '/'
 const v = {
   path: path(),
   m: null,
@@ -93,18 +98,18 @@ function account() {
   b.innerHTML = v.user ? initials(v.user.name) : 'Sign in'
 }
 function shell() {
-  document.body.dataset.page = String(pages.indexOf(v.path))
+  const idx = pages.indexOf(v.path)
+  document.body.dataset.page = idx >= 0 ? String(idx) : 'lab'
   for (const a of $$('nav a, .ask-link')) {
     if (a.pathname === v.path) a.setAttribute('aria-current', 'page')
     else a.removeAttribute('aria-current')
   }
-  document.title =
-    ['Live', 'Scorecard', 'Predict', 'Leaderboard', 'Fan chat', 'Ask the match'][pages.indexOf(v.path)] +
-    ' · Krikbuzz'
+  const names = ['Live', 'Scorecard', 'Predict', 'Leaderboard', 'Fan chat', 'Ask the match']
+  document.title = (idx >= 0 ? names[idx] : 'Avatar workbench') + ' · Krikbuzz'
   account()
 }
 function route(p, replace = false) {
-  if (!pages.includes(p)) return
+  if (!pages.includes(p) && !extraPages.includes(p)) return
   if (!replace && p !== v.path) history.pushState({}, '', p)
   if (modal.open) modal.close()
   if (v.path === '/ask' && p !== '/ask') recognition?.abort()
@@ -1008,9 +1013,21 @@ if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').cat
 
 for (const img of $$('.helmet picture img')) {
   const pic = img.parentElement
-  const done = () => pic?.classList.add('loaded')
-  if (img.complete && img.naturalWidth > 0) done()
-  else img.addEventListener('load', done, { once: true })
+  const done = () => {
+    if (img.naturalWidth > 0) pic?.classList.add('loaded')
+  }
+  const fallback = () => {
+    if (img.dataset.fallback) return
+    img.dataset.fallback = '1'
+    for (const s of $$('source[type="image/avif"]', pic)) s.remove()
+  }
+  if (img.complete) {
+    if (img.naturalWidth > 0) done()
+    else fallback()
+  } else {
+    img.addEventListener('load', done, { once: true })
+    img.addEventListener('error', fallback, { once: true })
+  }
 }
 // Keep the score still while the illustrated helmets follow a fine pointer at integer pixels.
 const field = $('.stadium')
