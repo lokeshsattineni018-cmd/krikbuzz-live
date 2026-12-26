@@ -1,7 +1,7 @@
 import { stripJersey } from './jersey.js'
 import { icon, flag, PlayerJersey, canonicalPlayerId, playerInitials, jerseyMark } from './icons.js'
 export { PlayerJersey, canonicalPlayerId, playerInitials, jerseyMark }
-import { ballLabel, deriveSlots, getMatch, legal, partnership, striker, value } from './score.mjs'
+import { ballLabel, deriveSlots, getMatch, legal, partnership, value } from './score.mjs'
 export const pages = ['/', '/scorecard', '/predict', '/leaderboard', '/chat', '/ask']
 const range = ['0-5', '6-10', '11+']
 export const esc = (t) =>
@@ -88,17 +88,11 @@ function chip(d, current = false, extraClass = '') {
 }
 function overChipHtml(d, current = false) {
   if (!d) return '<span class="over-chip is-empty" aria-hidden="true"></span>'
-  const kind = overChipKind(d)
-  return (
-    '<span class="over-chip' +
-    (kind ? ' ' + kind : '') +
-    (current ? ' is-current' : '') +
-    '"' +
-    (current ? ' aria-current="true"' : '') +
-    '>' +
-    esc(overChipLabel(d)) +
-    '</span>'
-  )
+  const kind = d.wicket ? 'out' : !legal(d) ? 'extra' : overChipKind(d) || (value(d) ? 'runs' : 'dot')
+  const label = overChipLabel(d)
+  return `<button type="button" class="over-chip ${kind}${current ? ' is-current' : ''}"${current ? ' aria-current="true"' : ''}
+    data-delivery="${d.seq}" tabindex="${current ? 0 : -1}" aria-haspopup="dialog"
+    aria-label="${esc(d.bowler)} to ${esc(d.batter)}, ${esc(label)}">${esc(label)}</button>`
 }
 const prettyName = (x) => esc(x?.split(' ').at(-1))
 const who = (d) => prettyName(d.bowler) + ' to ' + prettyName(d.batter)
@@ -459,9 +453,9 @@ export function renderOverSegment(ov, latestSeq = 0) {
     ov.deliveries.map((d) => overChipHtml(d, d.seq === latestSeq)).join('') +
     Array(dotsNeeded).fill(overChipHtml(null)).join('') +
     '</div>' +
-    '<span class="over-eq">= <b>' +
+    '<span class="over-eq"><b>' +
     ov.runs +
-    '</b></span></div>'
+    '</b> ' + (ov.runs === 1 ? 'run' : 'runs') + '</span></div>'
   )
 }
 export function latestBallAnnouncement(s) {
@@ -491,13 +485,15 @@ export function strip(s, m = null) {
     renderStripRow(data) +
     '</div>' +
     '<div class="strip-overs">' +
+    '<button class="over-arrow" data-step="-1" aria-label="Previous over">' + icon('left') + '</button>' +
     '<div class="over-track" role="list" aria-label="Overs in this innings" tabindex="0">' +
     data.overs.map((ov) => renderOverSegment(ov, data.latestSeq)).join('') +
     '</div>' +
+    '<button class="over-arrow" data-step="1" aria-label="Next over">' + icon('right') + '</button>' +
     '<div class="over-actions">' +
-    '<button type="button" class="over-latest" data-action="over-latest" hidden>Latest</button>' +
+    '<button type="button" class="over-latest" data-action="over-latest" hidden>Back to live</button>' +
     replayButton(data.last) +
-    '</div></div>' +
+    '</div><div class="delivery-detail" popover="auto" role="dialog" aria-label="Delivery details"></div></div>' +
     '<p class="sr-only" id="over-live" aria-live="polite" aria-atomic="true">' +
     esc(latestBallAnnouncement(s)) +
     '</p>'
@@ -706,7 +702,8 @@ function prediction(v, full = false) {
     '</section>'
   )
 }
-export function feedMeta(m) {
+export function feedMeta(m, detailed = false) {
+  let sequence = []
   const bySeq = new Map()
   const legalSeen = { 1: 0, 2: 0 }
   const totalRuns = { 1: 0, 2: 0 }
@@ -714,6 +711,8 @@ export function feedMeta(m) {
   const overRuns = { 1: 0, 2: 0 }
   for (const d of m?.deliveries || []) {
     const inn = d.innings
+    if (sequence[0]?.innings !== inn) sequence = []
+    sequence.push(d)
     overRuns[inn] += value(d)
     totalRuns[inn] += value(d)
     if (d.wicket) totalWickets[inn]++
@@ -737,6 +736,15 @@ export function feedMeta(m) {
             '/' +
             totalWickets[inn],
         )
+        if (detailed) {
+          const wickets = sequence.filter(ball => ball.wicket).length
+          const balls = sequence.map(ball => `<span class="${overChipKind(ball)}">${esc(overChipLabel(ball))}</span>`).join('')
+          bySeq.set(d.seq, `<div class="over-summary">
+            <div><b>End of over ${overNo}:</b> ${overRuns[inn]} run${overRuns[inn] === 1 ? '' : 's'} · ${wickets} wicket${wickets === 1 ? '' : 's'}</div>
+            <strong>${esc(teamName)} ${totalRuns[inn]}/${totalWickets[inn]}</strong>
+            <div class="feed-sequence" aria-label="Deliveries in order">${balls}</div></div>`)
+        }
+        sequence = []
         overRuns[inn] = 0
       }
     }
@@ -765,6 +773,24 @@ export function resultCard(v) {
     '</p></section>'
   )
 }
+function feedArt(d, team) {
+  let shapes = ''
+  if (d.wicket) {
+    shapes = `<path d="M29 44V16M38 44V16M47 44V16"/>
+      <path class="left-bail" d="M21 7l9 4"/><path class="right-bail" d="M47 8l8-5"/>
+      <circle cx="56" cy="31" r="4" fill="currentColor"/>`
+  } else if (d.bat === 6) {
+    shapes = `<path opacity=".24" d="M3 43Q32 -6 68 13"/>
+      <path class="six-trail" pathLength="1" d="M3 43Q32 -6 68 13"/>
+      <circle class="six-ball" cx="68" cy="13" r="4" fill="currentColor"/>`
+  } else if (d.bat === 4) {
+    shapes = `<path d="M49 6q-6 18 0 36M55 6q-6 18 0 36M9 22h25M19 28h19"/>
+      <circle cx="63" cy="24" r="5" fill="currentColor"/>`
+  } else return ''
+  const jersey = d.wicket && team ? stripJersey(d.wicket.player, team) : ''
+  return `<span class="feed-art" aria-hidden="true">${jersey}<svg viewBox="0 0 76 48" fill="none"
+    stroke="currentColor" stroke-width="2.5" stroke-linecap="round">${shapes}</svg></span>`
+}
 function ballRow(d, m, overNote = '', active = false, reversed = false) {
   const target = m.deliveries.findLast((b) => b.innings === 1)?.total + 1
   const chaseTeam = m.teams?.[1]?.name
@@ -772,57 +798,61 @@ function ballRow(d, m, overNote = '', active = false, reversed = false) {
     d.innings === 2 && d.bat >= 4 && d.total < target && chaseTeam
       ? ' ' + chaseTeam + ' need ' + (target - d.total) + ' more.'
       : ''
-  const out = dismissalDetail(d)
-  const wBadge = d.wicket
-    ? '<em class="wicket-tag">Out · ' + esc(d.wicket.player + ' (' + out + ')') + '</em>'
-    : ''
-  const isReal = Boolean(m?.id && m.id !== 'demo')
-  const batTeam = m.teams?.[d.innings - 1]?.code || m.teams?.[d.innings - 1]?.name || (d.innings === 2 ? 'IND' : 'AUS')
-  const wJersey = d.wicket
-    ? '<span class="feed-jersey-wrap">' +
-      PlayerJersey({
-        id: canonicalPlayerId(d.wicket.player, batTeam),
-        player: d.wicket.player,
-        team: batTeam,
-        real: isReal,
-        size: 56,
-        slot: 'feed-wkt-' + d.seq,
-        className: 'feed-jersey',
-      }) +
-      '</span>'
-    : ''
-  const summaryRow = overNote ? '<div class="over-summary">' + esc(overNote) + '</div>' : ''
-  const rBadge = active ? '<em class="replay-tag">Replaying</em>' : ''
-  const rowHtml =
-    '<button data-replay="' +
-    d.seq +
-    '" class="feed-item' +
-    (d.wicket ? ' wicket-card' : '') +
-    '" data-seq="' +
-    d.seq +
-    '" aria-pressed="' +
-    active +
-    '"><span>' +
-    d.label +
-    '</span>' +
-    chip(d) +
-    '<span class="feed-body"><span class="feed-copy"><b>' +
-    who(d) +
-    '</b>' +
-    rBadge +
-    wBadge +
-    '<small>' +
-    esc(d.commentary) +
-    tail +
-    '</small></span>' +
-    wJersey +
-    '</span></button>'
-  return reversed ? rowHtml + summaryRow : summaryRow + rowHtml
+  const moment = d.wicket ? 'WICKET' : d.bat === 6 ? 'SIX' : d.bat === 4 ? 'FOUR' : ''
+  const style = d.wicket ? ' wicket-card' : moment ? ' feed-' + moment.toLowerCase() : ''
+  const dismissal = d.wicket
+    ? `<em class="wicket-tag">${esc(d.wicket.player)} · ${esc(dismissalDetail(d))}</em>` : ''
+  const rowHtml = `<button data-replay="${d.seq}" class="feed-item${style}" data-seq="${d.seq}" aria-pressed="${active}">
+    <span class="feed-time">${esc(d.label)}</span>${chip(d)}
+    <span class="feed-body"><span class="feed-copy">
+      ${moment ? '<span class="feed-moment">' + moment + '</span>' : ''}
+      <b>${who(d)}</b>${active ? '<em class="replay-tag">Replaying</em>' : ''}
+      ${dismissal}<small>${esc(d.commentary)}${esc(tail)}</small>
+    </span>${feedArt(d, m.teams?.[d.innings - 1])}</span></button>`
+  return reversed ? rowHtml + overNote : overNote + rowHtml
+}
+function livePrediction(v) {
+  const { target, key, saved, choice } = pickState(v)
+  const me = v.user && v.m.leaderboard.find(row => row.userId === v.user.id)
+  const settled = v.user && v.m.predictions
+    .filter(p => p.status !== 'void' && p.runs != null && [0, 3, 10].includes(p.points))
+    .sort((a, b) => b.innings - a.innings || b.over - a.over)[0]
+  const result = settled ? `<div class="pick-result" role="status" data-points="${settled.points}"
+      data-settlement="${v.m.cycle}-${settled.innings}-${settled.over}">
+      <span><b>${settled.points === 10 ? 'Correct' : settled.points === 3 ? 'Adjacent range' : 'Outside range'}</b>
+      · Innings ${settled.innings}, over ${settled.over} · ${settled.runs} ${settled.runs === 1 ? 'run' : 'runs'}</span>
+      <strong>${settled.points ? '+' : ''}${settled.points} pts</strong></div>` : ''
+  const heading = target ? 'Predict over ' + target.over : 'Predictions closed'
+  const balls = v.s.active.current?.balls ?? 0
+  const progress = v.s.active.current && balls < 6
+    ? `<div class="pick-progress"><span>Current over · ${balls} of 6 legal balls</span>
+        <progress max="6" value="${balls}" aria-label="Legal balls in current over"></progress></div>`
+    : '<p class="pick-deadline">Closes on the next delivery</p>'
+  const tiles = target && range.map(bucket => {
+    const selected = bucket === choice
+    return `<button class="pick-tile" data-range="${bucket}" data-target="${key}" aria-pressed="${selected}"
+      ${saved || v.saving ? 'disabled' : ''}>${selected ? icon('check') : ''}
+      <b>${label(bucket)}</b><span>runs</span></button>`
+  }).join('')
+  const action = saved
+    ? `<div class="pick-locked" role="status">${icon('lock')}Prediction locked · ${label(saved.bucket)} runs</div>`
+    : `${progress}<button class="pick-submit" data-action="${v.user ? 'save' : 'account'}" data-target="${key}"
+        ${v.saving || (v.user && !choice) ? 'disabled' : ''}>${icon('lock')}
+        ${!v.user ? 'Sign in to predict' : v.saving ? 'Locking…' : 'Lock prediction'}</button>`
+  return `<section class="predict live-pick" aria-labelledby="pick-title">
+    <h2 id="pick-title">${icon('bars')}${heading}</h2>
+    ${target ? `<p>How many runs will ${esc(v.m.teams[target.innings - 1].name)} score?</p>
+      <div class="pick-tiles" role="group" aria-label="Runs in over ${target.over}">${tiles}</div>
+      ${action}` : `<p>${v.s.done ? 'Match complete. Picks reopen next match.' : 'No overs left to predict.'}</p>`}
+    ${result}
+    <footer>${me ? `<span>${me.points} pts · Rank #${me.rank}</span>` : ''}
+      <a href="/leaderboard">${icon('cup')}View leaderboard</a></footer>
+  </section>`
 }
 function live(v) {
   const { m, reversed, shown } = v
   const filter = v.filter || 'all'
-  const overNotes = filter === 'all' ? feedMeta(m) : new Map()
+  const overNotes = filter === 'all' ? feedMeta(m, true) : new Map()
   const base = reversed ? m.deliveries : [...m.deliveries].reverse()
   const list =
     filter === 'boundaries'
@@ -830,7 +860,9 @@ function live(v) {
       : filter === 'wickets'
         ? base.filter((d) => d.wicket)
         : base
-  const rows = list.slice(0, shown)
+  const available = v.feedUntil == null ? list : list.filter(d => d.seq <= v.feedUntil)
+  const rows = available.slice(0, shown)
+  const pending = list.length - available.length
   const feed = rows.length
     ? rows
         .map(
@@ -845,7 +877,7 @@ function live(v) {
         ' recorded yet.</p>'
   return (
     resultCard(v) +
-    '<div class="layout live-grid"><section class="ball-feed"><div class="row head">' +
+    '<div class="layout live-grid"><section class="ball-feed"><div class="feed-head">' +
     title('Ball by ball') +
     '<div class="feed-controls"><div class="filters" role="group" aria-label="Filter deliveries">' +
     [
@@ -860,23 +892,22 @@ function live(v) {
           '" aria-pressed="' +
           (filter === k) +
           '">' +
-          (filter === k ? '<span class="tab-check">' + icon('check') + '</span>' : '') +
           name +
           '</button>',
       )
       .join('') +
-    '</div><button data-action="order">' +
-    (reversed ? 'Oldest' : 'Latest') +
-    ' first ' +
-    icon('down') +
-    '</button></div></div>' +
+    `</div><label class="feed-sort"><select aria-label="Sort deliveries">
+      <option value="latest"${reversed ? '' : ' selected'}>Latest first</option>
+      <option value="oldest"${reversed ? ' selected' : ''}>Oldest first</option>
+    </select>${icon('down')}</label></div></div>
+    <div class="feed-catchup"><button data-action="new-balls"${pending ? '' : ' hidden'}>${icon('up')}New balls (${pending})</button></div>` +
     feed +
-    (shown < list.length
+    (shown < available.length
       ? '<button class="more" data-action="more">Show more deliveries ' + icon('down') + '</button>'
       : '') +
     '</section>' +
     '<aside class="live-side">' +
-    prediction(v) +
+    livePrediction(v) +
     '<a class="ask-row" href="/ask">' +
     icon('ask') +
     '<span>' +
@@ -921,184 +952,116 @@ function table(labels, rows, id) {
     '</tbody></table>'
   )
 }
+function bookDismissal(ball) {
+  const { kind, fielder } = ball.wicket
+  if (['caught', 'bowled', 'lbw', 'stumped', 'run out'].includes(kind?.toLowerCase())) return dismissalDetail(ball)
+  return (kind || 'Out') + (fielder ? ' (' + fielder + ')' : '')
+}
+
+function scorecardStands(deliveries) {
+  const stands = []
+  let stand
+  for (const d of deliveries) {
+    if (!stand) {
+      stand = { names: new Set(), runs: 0, balls: 0 }
+      stands.push(stand)
+    }
+    if (d.batter) stand.names.add(d.batter)
+    if (d.nonStriker) stand.names.add(d.nonStriker)
+    stand.runs += value(d)
+    if (legal(d)) stand.balls++
+    if (d.wicket) stand = null
+  }
+  const max = Math.max(1, ...stands.map(pair => pair.runs))
+  return stands.map(pair => `<li>
+    <span>${esc([...pair.names].join(' & '))}</span>
+    <b>${pair.runs} <small>(${pair.balls}b)</small></b>
+    <progress aria-label="Partnership runs" max="${max}" value="${pair.runs}"></progress>
+  </li>`).join('')
+}
+
 function scorecard(v) {
-  const s = v.s,
-    idx = v.innings ?? Number(s.inChase),
-    a = s.scores[idx],
-    team = v.m.teams[idx]
-  const strike = idx === Number(s.inChase) && !s.done ? striker(a) : null
-  const tabs = (s.inChase ? [1, 0] : [0])
-    .map((i) => {
-      const sc = s.scores[i],
-        t = v.m.teams[i]
-      return (
-        '<button data-innings="' +
-        i +
-        '" aria-pressed="' +
-        (idx === i) +
-        '">' +
-        (idx === i ? '<span class="tab-check">' + icon('check') + '</span>' : '') +
-        flag(i) +
-        '<span class="wide">' +
-        t.name +
-        '</span><span class="narrow">' +
-        t.code +
-        '</span> ' +
-        sc.runs +
-        '/' +
-        sc.wickets +
-        ' &nbsp;(' +
-        sc.overs +
-        ')</button>'
-      )
-    })
-    .join('')
-  const isReal = Boolean(v.m?.id && v.m.id !== 'demo')
-  const bat = a.batters.map((b, bi) => {
-    const w = b.out && a.groups.flatMap((g) => g.deliveries).find((r) => r.wicket?.player === b.name)
-    const out = w
-      ? (b.out === 'Caught' ? 'c ' + prettyName(w.wicket.fielder) + ' ' : b.out === 'LBW' ? 'lbw ' : '') +
-        'b ' +
-        prettyName(w.bowler)
-      : 'Not out'
-    const pid = canonicalPlayerId(b.name, team.code)
-    const batName =
-      '<div class="player ' +
-      (!w ? 'in' : '') +
-      '"><button type="button" class="sc-player-btn" data-action="player" data-player-id="' +
-      esc(pid) +
-      '" data-player-name="' +
-      esc(b.name) +
-      '" data-team-code="' +
-      esc(team.code) +
-      '" data-team-idx="' +
-      idx +
-      '" data-role="' +
-      (!w && strike === b.name ? 'batter (on strike)' : 'batter') +
-      '">' +
-      PlayerJersey({
-        id: pid,
-        player: b.name,
-        team: team.code,
-        real: isReal,
-        size: 56,
-        slot: 'sc-bat-' + bi,
-        className: 'sc-jersey',
-      }) +
-      '<span><b>' +
-      esc(b.name) +
-      (!w && strike === b.name ? '*' : '') +
-      '</b><small>' +
-      out +
-      '</small></span></button></div>'
-    return [batName, b.r, b.b, b.fours, b.sixes, b.sr]
+  const { s, m } = v
+  const idx = s.inChase ? (v.innings ?? 1) : 0
+  const a = s.scores[idx]
+  const team = m.teams[idx]
+  const deliveries = a.groups.flatMap(group => group.deliveries)
+  const live = idx === Number(s.inChase) && !s.done
+  const crease = deriveSlots(deliveries)
+  const currentBowler = live && a.current?.balls < 6 ? a.last?.bowler : null
+  const tabs = (s.inChase ? [1, 0] : [0]).map(i => {
+    const t = m.teams[i]
+    const sc = s.scores[i]
+    const code = (t.code || t.name).toUpperCase()
+    const asset = ['IND', 'INDIA'].includes(code) ? 'india' : ['AUS', 'AUSTRALIA'].includes(code) ? 'aus' : null
+    const helmet = asset ? `<img src="/assets/helmet-${asset}-160.webp" alt="" width="52" height="42">` : ''
+    return `<button data-innings="${i}" aria-pressed="${idx === i}" aria-controls="innings-book">
+      ${helmet}<span><b>${esc(t.name)}</b><strong>${sc.runs}/${sc.wickets}</strong> <small>(${sc.overs})</small></span>
+    </button>`
+  }).join('')
+
+  function player(name, teamIdx, role, note, marker = '') {
+    const side = m.teams[teamIdx]
+    const code = side.code || side.name
+    const active = live && role === 'batter' && crease.slots.includes(name)
+    const onStrike = active && crease.striker === name
+    const badge = onStrike ? 'bat' : marker
+    const hint = onStrike ? 'On strike' : 'Current bowler'
+    return `<button type="button" class="sc-player-btn${active ? ' at-crease' : ''}" data-action="player"
+      data-player-id="${esc(canonicalPlayerId(name, code))}" data-player-name="${esc(name)}"
+      data-team-code="${esc(code)}" data-team-idx="${teamIdx}" data-role="${onStrike ? 'batter (on strike)' : role}">
+      ${stripJersey(name, side)}
+      <span><b>${esc(name)}${badge ? `<i role="img" aria-label="${hint}" title="${hint}">${icon(badge)}</i>` : ''}</b>
+      ${note ? `<small>${esc(note)}</small>` : ''}</span></button>`
+  }
+  const dismissed = new Map(deliveries.filter(d => d.wicket).map(d => [d.wicket.player, d]))
+  const bat = a.batters.map(b => {
+    const ball = dismissed.get(b.name)
+    const detail = ball ? bookDismissal(ball) : 'Not out'
+    return [player(b.name, idx, 'batter', detail), b.r, b.b, b.fours, b.sixes, b.sr]
   })
-  const bowlTeamIdx = idx === 1 ? 0 : 1
-  const bowlTeam = v.m.teams[bowlTeamIdx]
-  const bowl = a.bowlers.map((p, pi) => {
-    const bid = canonicalPlayerId(p.name, bowlTeam.code)
-    const bowlName =
-      '<button type="button" class="sc-player-btn" data-action="player" data-player-id="' +
-      esc(bid) +
-      '" data-player-name="' +
-      esc(p.name) +
-      '" data-team-code="' +
-      esc(bowlTeam.code) +
-      '" data-team-idx="' +
-      bowlTeamIdx +
-      '" data-role="bowler">' +
-      PlayerJersey({
-        id: bid,
-        player: p.name,
-        team: bowlTeam.code,
-        real: isReal,
-        size: 56,
-        slot: 'sc-bowl-' + pi,
-        className: 'sc-jersey',
-      }) +
-      '<span><b>' +
-      esc(p.name) +
-      '</b></span></button>'
-    return [bowlName, p.o, p.m, p.r, p.w, p.econ]
-  })
+  const bowl = a.bowlers.map(p => [
+    player(p.name, 1 - idx, 'bowler', '', p.name === currentBowler ? 'ball' : ''),
+    p.o, p.m, p.r, p.w ? `<b class="book-wickets">${p.w}</b>` : 0, p.econ,
+  ])
   const extras = { bye: 'b', legBye: 'lb', wide: 'wd', noBall: 'nb' }
-  const detail = Object.entries(extras)
-    .filter(([k]) => a.extras[k])
-    .map(([k, t]) => a.extras[k] + ' ' + t)
-    .join(', ')
-  const fow = a.falls
-    .map(
-      (f) =>
-        '<span><b>' +
-        f.runs +
-        '/' +
-        f.wicket +
-        '</b><span>' +
-        esc(f.player) +
-        '</span><small>(' +
-        f.over +
-        ')</small></span>',
-    )
-    .join('')
+  const detail = Object.entries(a.extras).filter(([, n]) => n)
+    .map(([key, n]) => n + ' ' + esc(extras[key] || key)).join(', ')
+  const falls = a.falls.map(f => `<li><span>${f.wicket}</span><b>${f.runs}/${f.wicket}</b>
+    <strong>${esc(f.player)}</strong><small>${f.over} overs</small></li>`).join('')
+  const last = a.falls.at(-1)
+  const out = last && a.batters.find(b => b.name === last.player)
   const stand = partnership(a)
-  const lastFall = a.falls.at(-1)
-  const lastWicketBall = lastFall
-    ? a.groups.flatMap((g) => g.deliveries).find((d) => d.seq === lastFall.seq)
-    : null
-  const lastBat = lastFall ? a.batters.find((b) => b.name === lastFall.player) : null
-  const lastWicketText = lastFall
-    ? lastFall.player +
-      (lastBat ? ' ' + lastBat.r + ' (' + lastBat.b + ')' : '') +
-      (lastWicketBall ? ' · ' + dismissalDetail(lastWicketBall) : '') +
-      ' — ' +
-      lastFall.runs +
-      '/' +
-      lastFall.wicket +
-      ' (' +
-      lastFall.over +
-      ')'
-    : 'No wickets yet'
-  return (
-    resultCard(v) +
-    '<section class="scorecard"><div class="row">' +
-    title('Scorecard') +
-    '<button data-action="share" class="link" aria-label="Share score">' +
-    icon('share') +
-    '<span class="wide">Share</span></button></div>' +
-    '<div class="teams">' +
-    tabs +
-    '</div><div class="tables"><div>' +
-    table(['Batter', 'R', 'B', '4s', '6s', 'SR'], bat, 'batting') +
-    '<div class="extras"><span>Extras</span><b>' +
-    a.extraRuns +
-    '</b><span>' +
-    (detail ? '(' + detail + ')' : '') +
-    '</span><strong>CRR &nbsp;' +
-    (a.crr ?? '—') +
-    '</strong></div>' +
-    '<div class="total"><b>' +
-    team.name +
-    '</b><b>' +
-    a.runs +
-    '/' +
-    a.wickets +
-    '</b><span>' +
-    a.overs +
-    ' overs</span><b>CRR &nbsp; ' +
-    (a.crr ?? '—') +
-    '</b></div></div><div>' +
-    table(['Bowler', 'O', 'M', 'R', 'W', 'Econ'], bowl, 'bowling') +
-    '<div class="sc-extras"><div><span>Current partnership</span><b>' +
-    (a.groups?.length ? stand.runs + ' (' + stand.balls + 'b)' : '—') +
-    '</b></div><div><span>Last wicket</span><b>' +
-    esc(lastWicketText) +
-    '</b></div></div>' +
-    '<h3>Fall of wickets</h3><div class="falls">' +
-    (fow || 'No wickets yet') +
-    '</div></div></div>' +
-    summary(v) +
-    '</section>'
-  )
+  const pair = live && a.last && !a.last.wicket
+  const grid = (name, labels, rows, kind) => `<h3>${name}</h3>
+    <div class="book-scroll" role="region" tabindex="0" aria-label="${name} figures">
+      ${table(labels, rows, kind)}</div>
+    ${rows.length ? '' : '<p>No deliveries recorded yet.</p>'}`
+  return resultCard(v) + `<section class="scorecard" data-book="${m.cycle}-${idx}">
+    <div class="row"><h2>Scorecard</h2>
+      <button data-action="share" class="book-share" aria-label="Share score">${icon('share')}Share</button></div>
+    <div class="book-tabs" role="group" aria-label="Select innings">${tabs}</div>
+    <div id="innings-book">
+      <div class="book-columns">
+        <section>${grid('Batting', ['Batter', 'R', 'B', '4s', '6s', 'SR'], bat, 'batting')}
+          <div class="book-extras"><b>Extras</b><span>${detail}</span><strong>${a.extraRuns}</strong></div>
+          <div class="book-total"><b>Total</b><strong>${a.runs}/${a.wickets}</strong>
+            <span>${a.overs} overs</span><span>CRR ${a.crr ?? '—'}</span></div>
+        </section>
+        <section>${grid('Bowling', ['Bowler', 'O', 'M', 'R', 'W', 'Econ'], bowl, 'bowling')}
+          <dl class="book-notes">
+            ${pair ? `<div><dt>Current partnership</dt><dd>${stand.runs} (${stand.balls}b)</dd></div>` : ''}
+            <div><dt>Last wicket</dt><dd>${last ? esc(last.player) + (out ? ' ' + out.r + ' (' + out.b + ')' : '') +
+              ' · ' + esc(bookDismissal(dismissed.get(last.player))) + ' · ' + last.runs + '/' + last.wicket +
+              ' (' + last.over + ')' : 'No wickets yet'}</dd></div>
+          </dl>
+        </section>
+      </div>
+      <h3>Fall of wickets</h3>
+      ${falls ? `<ol class="book-falls" tabindex="0" aria-label="Fall of wickets">${falls}</ol>` : '<p>No wickets yet</p>'}
+      <h3>Partnerships</h3>
+      ${deliveries.length ? `<ol class="book-stands">${scorecardStands(deliveries)}</ol>` : '<p>No partnerships yet.</p>'}
+    </div>${summary(v)}</section>`
 }
 function recent(s) {
   const bars = s.active.groups.slice(-5),
@@ -1163,57 +1126,54 @@ function predict(v) {
   )
 }
 function leaderboard(v) {
-  const rows = v.m.leaderboard,
-    me = rows.find((r) => r.userId === v.user?.id)
-  const body = rows
-    .map(
-      (p) =>
-        '<tr class="' +
-        (p === me ? 'mine' : '') +
-        '"><td><span class="position">' +
-        p.rank +
-        '</span></td><td><div>' +
-        avatar(p) +
-        '<span>' +
-        esc(p.name) +
-        (p === me ? ' (You)' : '') +
-        '</span></div></td><td>' +
-        p.exact +
-        '</td><td>' +
-        p.close +
-        '</td><td><b>' +
-        p.points +
-        '</b></td></tr>',
-    )
-    .join('')
-  return (
-    '<div class="layout ranks"><div class="row head">' +
-    title('Leaderboard') +
-    '<span>' +
-    icon('people') +
-    rows.length +
-    ' player' +
-    (rows.length === 1 ? '' : 's') +
-    '</span></div>' +
-    '<aside class="standing card"><div class="object trophy"></div><div>Your rank<b>' +
-    (me ? '#' + me.rank : '—') +
-    '</b></div><div class="numbers">' +
-    ['Points', 'Exact picks', 'Close picks']
-      .map((s, i) => '<div>' + s + '<b>' + ([me?.points, me?.exact, me?.close][i] || 0) + '</b></div>')
-      .join('') +
-    '</div></aside>' +
-    '<section class="list">' +
-    (rows.length
-      ? '<table><thead><tr><th>Rank</th><th>Fan</th><th>Exact</th><th>Close</th><th>Points</th></tr></thead><tbody>' +
-        body +
-        '</tbody></table>'
-      : '<div class="blank">The first scored picks will appear here when the over ends.</div>') +
-    (rows.some((r) => r.bot) ? '<small class="note">Includes demo opponents.</small>' : '') +
-    '</section>' +
-    '<aside class="rules"><h3>How points work</h3><div class="rule">Exact range <b class="p10">+10 pts</b></div><div class="rule">Adjacent range <b class="p3">+3 pts</b></div><div class="rule">Other range <b>0 pts</b></div><span>Exact +10 · Close +3</span><a href="/predict" class="primary">Predict ' +
-    (next(v.s) ? 'over ' + next(v.s).over : 'results') +
-    '</a></aside></div>'
-  )
+  const rows = v.m.leaderboard
+  const me = rows.find(p => p.userId === v.user?.id)
+  const crown = `<svg class="rank-crown" aria-hidden="true" viewBox="0 0 48 32">
+    <defs><linearGradient id="rankGold" x2="95%" y2="35%">
+      <stop stop-color="#986116"/><stop offset=".38" stop-color="#ffdf81"/>
+      <stop offset=".72" stop-color="#d69d37"/><stop offset="1" stop-color="#88510b"/>
+    </linearGradient></defs>
+    <g fill="url(#rankGold)"><path d="M4 9l11 8 9-14 9 14 11-8-5 16H9zM10 27h28v3H10z"/>
+    <circle cx="4" cy="8" r="2"/><circle cx="44" cy="8" r="2"/><circle cx="24" cy="3" r="2"/></g>
+    <path fill="#fff4c5" d="M24 13l3 5-3 4-3-4z"/></svg>`
+  const portrait = p => avatar({ ...p, name: p.bot ? p.name.replace(/^Demo · /, '') : p.name })
+  const podium = rows.slice(0, 3).map(p => `
+    <div class="prize place-${p.rank}" data-player="${esc(p.userId)}">
+      ${p.rank === 1 ? crown : ''}
+      <div class="medallist">${portrait(p)}<b>${p.rank}</b></div>
+      <strong title="${esc(p.name)}">${esc(p.name)}</strong>
+      <div class="plinth"><b data-total>${p.points}</b> pts</div>
+    </div>`).join('')
+  const personal = me ? `
+    <div>Your rank <b>#${me.rank}</b></div><div>Points <b data-total>${me.points}</b></div>
+    <div>Accuracy <b>${me.completed ? Math.round(me.exact / me.completed * 100) + '%' : '—'}</b></div>`
+    : v.user ? '<a href="/predict">Make a prediction</a> to earn a rank when it settles.'
+      : '<button class="link" data-action="account">Sign in</button> to track your rank and accuracy.'
+  const body = rows.map(p => `
+    <tr data-player="${esc(p.userId)}" data-rank="${p.rank}" data-exact="${p.exact}" class="${p === me ? 'is-you' : ''}">
+      <td>${p.rank}<small></small></td>
+      <th scope="row"><div>${portrait(p)}<span>${esc(p.name)}${p === me ? ' (You)' : ''}</span></div></th>
+      <td>${p.completed ?? '—'}</td><td>${p.exact}</td><td><b data-total>${p.points}</b></td>
+    </tr>`).join('')
+  return `<div class="competition" data-cycle="${esc(v.m.cycle)}">
+    <div class="rank-title"><span class="object trophy" aria-hidden="true"></span>${title('Leaderboard')}
+      <span>${rows.length} player${rows.length === 1 ? '' : 's'}</span></div>
+    <section class="rank-stage" aria-label="Top players" ${rows.length ? '' : 'hidden'}>${podium}</section>
+    <aside class="rank-personal" aria-live="polite">${personal}</aside>
+    <div class="rank-tools" ${rows.length ? '' : 'hidden'}>
+      <label>${icon('search')}<input type="search" aria-label="Search players" placeholder="Search players"></label>
+      <select aria-label="Filter players"><option value="all">All players</option><option value="top">Top 10</option>
+        <option value="correct">With correct picks</option></select>
+    </div>
+    <section class="rank-list" aria-label="Player standings">
+      ${rows.length ? `<table aria-label="Leaderboard"><thead><tr><th>Rank</th><th>Player</th>
+        <th><span>Predictions</span><abbr title="Predictions">Pred.</abbr></th><th>Correct</th><th>Points</th></tr></thead>
+        <tbody>${body}</tbody></table><p class="blank" role="status" hidden>No matching players.</p>`
+        : '<p class="blank">The first scored picks will appear here when the over ends.</p>'}
+      ${rows.some(p => p.bot) ? '<small class="note">Includes demo opponents.</small>' : ''}
+    </section>
+    <footer>Exact +10 · Close +3 · Other 0 <a href="/predict">Predict ${next(v.s) ? 'over ' + next(v.s).over : 'results'} →</a></footer>
+  </div>`
 }
 function compose(v, ask) {
   const hint = ask ? 'Ask about this match…' : 'Join the conversation…'

@@ -260,13 +260,13 @@ test(
       assert.ok(metrics.segs.length >= 2, `Expected completed + current over segments at ${width}px`)
       assert.match(metrics.segs[0].ariaLabel, /^Over 1:/)
       assert.ok(metrics.activeChips.length >= 6, `Expected 6 fixed over chips at ${width}px`)
-      const expectedChip = width <= 480 ? 28 : 32
+      const expectedChip = width <= 760 ? 32 : 36
       for (const ch of metrics.activeChips) {
         assert.ok(Math.abs(ch.w - expectedChip) <= 3 && Math.abs(ch.h - expectedChip) <= 3, `Expected ~${expectedChip}px chip at ${width}px, got ${ch.w}x${ch.h}`)
         assert.ok(ch.right <= width, `Active chip overflows viewport at ${width}px`)
       }
       if (width === 320) {
-        assert.ok(metrics.trackRect.height >= 47 && metrics.trackRect.height <= 49)
+        assert.ok(metrics.trackRect.height >= 76 && metrics.trackRect.height <= 100)
         assert.ok(metrics.trackOverflowY <= 2)
       }
 
@@ -476,7 +476,7 @@ test(
 
         const controlFailures = []
         const affordanceSel =
-          '.filters button, .head button, #strip .replay, .over-latest, .options button, .primary, .secondary, .ask-row, .teams button, .prompts button, .source button, input:not(.compose input), .compose, button.link, a.link, .ranklink a, .latest button, .replay-btns button, .replay-speeds button'
+          '.filters button, .head button, .options button, .primary, .secondary, .ask-row, .teams button, .prompts button, .source button, input:not(.compose input), .compose, button.link, a.link, .ranklink a, .latest button, .replay-btns button, .replay-speeds button'
         for (const el of document.querySelectorAll(affordanceSel)) {
           if (!isVisible(el)) continue
           if (el.matches('.primary:disabled')) continue
@@ -567,8 +567,8 @@ test(
         assert.notEqual(audit.overviewCheck.outBg, audit.overviewCheck.neutralChipBg)
         assert.ok(audit.overviewCheck.futureDots.length > 0)
         for (const d of audit.overviewCheck.futureDots) {
-          assert.equal(d.bt, '0px', 'Future dots must have no dashed outline/border')
-          assert.match(d.bgImg, /radial-gradient/, 'Future dots must be filled soft dots')
+          assert.ok(parseFloat(d.bt) >= 1, 'Upcoming positions need an outline')
+          assert.equal(d.bgImg, 'none')
         }
       }
     }

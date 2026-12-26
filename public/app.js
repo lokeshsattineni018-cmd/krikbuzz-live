@@ -200,6 +200,7 @@ function route(p, replace = false) {
   v.path = p
   v.innings = undefined
   v.shown = 12
+  v.feedUntil = null
   shell()
   redraw(true)
   window.scrollTo(0, 0)
@@ -215,34 +216,73 @@ function route(p, replace = false) {
   askExample()
 }
 let flightFrame
+function showDelivery(button) {
+  const r = replayModel(v.m, Number(button.dataset.delivery))
+  if (!r) return
+  const popup = $('#strip .delivery-detail')
+  const { d, side, overNumber, word } = r
+  popup.innerHTML = `<button aria-label="Close delivery details">${icon('x')}</button>
+    <strong>Over ${overNumber} · ${esc(word)} · ${side.runs}/${side.wickets}</strong>
+    <div>${esc(d.bowler)} to ${esc(d.batter)}</div>
+    ${d.commentary ? '<p>' + esc(d.commentary) + '</p>' : ''}`
+  popup.dataset.seq = d.seq
+  popup.showPopover()
+  const rect = button.getBoundingClientRect()
+  const x = rect.left + rect.width / 2 - popup.offsetWidth / 2
+  popup.style.left = Math.max(8, Math.min(innerWidth - popup.offsetWidth - 8, x)) + 'px'
+  popup.style.top = (rect.top > popup.offsetHeight + 16 ? rect.top - popup.offsetHeight - 9 : rect.bottom + 9) + 'px'
+  const close = popup.querySelector('button')
+  close.onclick = () => popup.hidePopover()
+  close.focus({ preventScroll: true })
+}
 function bindOverTrack() {
   const track = $('#strip .over-track')
   if (!track || track.dataset.bound) return
   track.dataset.bound = '1'
-  track.addEventListener(
-    'scroll',
-    () => {
-      if (programmaticOverScroll) return
-      const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth)
-      const atEnd = maxScroll <= 2 || track.scrollLeft >= maxScroll - 20
-      userScrolledOver = !atEnd
-      const btn = $('#strip .over-latest')
-      if (btn) btn.hidden = atEnd
-    },
-    { passive: true },
-  )
-  track.addEventListener('keydown', (e) => {
-    if (e.key === 'ArrowRight') {
-      e.preventDefault()
-      track.scrollBy({ left: 160, behavior: motion() ? 'smooth' : 'auto' })
-    } else if (e.key === 'ArrowLeft') {
-      e.preventDefault()
-      track.scrollBy({ left: -160, behavior: motion() ? 'smooth' : 'auto' })
-    } else if (e.key === 'End') {
-      e.preventDefault()
-      scrollOverToLatest(track)
-    }
+  const row = track.parentElement
+  const popup = $('.delivery-detail', row)
+  const prev = $('[data-step="-1"]', row)
+  const next = $('[data-step="1"]', row)
+  function update() {
+    const end = track.scrollWidth - track.clientWidth - track.scrollLeft < 3
+    prev.disabled = track.scrollLeft < 3
+    next.disabled = end
+    if (!programmaticOverScroll) userScrolledOver = !end
+    $('.over-latest', row).hidden = !userScrolledOver
+  }
+  function step(direction) {
+    programmaticOverScroll = false
+    const width = track.firstElementChild?.offsetWidth || track.clientWidth
+    track.scrollBy({ left: direction * width, behavior: motion() ? 'smooth' : 'instant' })
+  }
+  prev.onclick = () => step(-1)
+  next.onclick = () => step(1)
+  track.addEventListener('scroll', update, { passive: true })
+  track.addEventListener('pointerdown', () => { programmaticOverScroll = false })
+  track.addEventListener('wheel', e => {
+    programmaticOverScroll = false
+    if (e.deltaX || e.ctrlKey || !e.deltaY || (e.deltaY < 0 ? prev : next).disabled) return
+    e.preventDefault()
+    step(Math.sign(e.deltaY))
+  }, { passive: false })
+  popup.addEventListener('toggle', e => {
+    if (e.newState === 'closed' && document.activeElement === document.body)
+      track.querySelector('[data-delivery="' + popup.dataset.seq + '"]')?.focus({ preventScroll: true })
   })
+  track.addEventListener('keydown', e => {
+    if (!['ArrowRight', 'ArrowLeft', 'Home', 'End'].includes(e.key)) return
+    e.preventDefault()
+    const buttons = [...track.querySelectorAll('[data-delivery]')]
+    const from = buttons.indexOf(e.target)
+    const delta = e.key === 'ArrowRight' ? 1 : -1
+    if (e.key === 'End') scrollOverToLatest(track)
+    if (from === -1 && e.key.startsWith('Arrow')) return step(delta)
+    const target = e.key === 'End' ? buttons.at(-1) : e.key === 'Home' ? buttons[0] : buttons[from + delta]
+    if (!target) return
+    target.focus({ preventScroll: true })
+    target.closest('.over-seg').scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: motion() ? 'smooth' : 'instant' })
+  })
+  requestAnimationFrame(update)
 }
 function scrollOverToLatest(track, instant = false) {
   if (!track) return
@@ -255,6 +295,7 @@ function scrollOverToLatest(track, instant = false) {
   if (!instant && motion()) {
     track.scrollTo({ left: want, behavior: 'smooth' })
     setTimeout(() => {
+      if (!programmaticOverScroll) return
       track.scrollLeft = want
       programmaticOverScroll = false
     }, 260)
@@ -353,6 +394,7 @@ function syncStrip() {
         for (const c of existing.querySelectorAll('.over-chip.is-current')) {
           c.classList.remove('is-current')
           c.removeAttribute('aria-current')
+          c.tabIndex = -1
         }
         continue
       }
@@ -361,8 +403,10 @@ function syncStrip() {
     const segTmp = document.createElement('div')
     segTmp.innerHTML = renderOverSegment(ov, data.latestSeq)
     const nextSeg = segTmp.firstElementChild
+    const focused = existing?.contains(document.activeElement) && document.activeElement.dataset.delivery
     if (existing) existing.replaceWith(nextSeg)
     else track.append(nextSeg)
+    if (focused) nextSeg.querySelector('[data-delivery="' + focused + '"]')?.focus({ preventScroll: true })
   }
   const maxOverNo = data.overs.at(-1)?.number || 0
   for (const el of [...track.querySelectorAll('.over-seg')]) {
@@ -385,6 +429,7 @@ function syncStrip() {
     if (twin && document.activeElement !== twin) twin.focus({ preventScroll: true })
   }
 
+  if (userScrolledOver) $('[data-step="1"]', host).disabled = false
   if (!userScrolledOver) {
     const lastSeg = track.querySelector('.over-seg:last-of-type')
     if (lastSeg && lastSeg.offsetLeft + lastSeg.offsetWidth > track.scrollLeft + track.clientWidth - 2) {
@@ -478,14 +523,18 @@ function score(animate = false) {
         el.animate([{ color: d.wicket ? 'var(--hero-wicket, #c92a3a)' : 'var(--hero-brand, #1447e6)' }, {}],
           { duration: d.wicket ? 520 : 400, easing: 'ease-out' })
     }
-    const chips = $$('#strip .over-chip:not(.is-empty)')
-    if (fresh) chips[chips.length - 1]?.animate(
-      [
-        { transform: 'scale(0.92)', opacity: 0.55 },
-        { transform: 'none', opacity: 1 },
-      ],
-      { duration: 160, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-    )
+    if (fresh) {
+      const chip = $('#strip .over-chip.is-current')
+      const seg = chip?.closest('.over-seg')
+      const options = { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      chip?.animate([{ transform: 'scale(.78)', opacity: .35 }, { transform: 'scale(1)', opacity: 1 }], options)
+      if (chip?.matches('.boundary, .out'))
+        chip.animate([{ boxShadow: '0 0 0 6px ' + (d.wicket ? '#dc262642' : '#1447e633') }, { boxShadow: 'none' }], 290)
+      if (seg?.dataset.done === '1') {
+        $('.over-eq', seg).animate([{ opacity: 0, transform: 'translateY(4px)' }, {}], options)
+        seg.nextElementSibling?.animate([{ opacity: .3, transform: 'translateX(16px)' }, {}], options)
+      }
+    }
     if (fresh && d.bat === 6) {
       const arc = $('.arc')
       cancelAnimationFrame(flightFrame)
@@ -499,6 +548,48 @@ function score(animate = false) {
   }
   lastHeroSeq = Math.max(lastHeroSeq, d?.seq || 0)
 }
+// Preserve horizontal reading positions independently of the page's scroll position.
+function refreshBook(previous, delivery) {
+  const book = $('.scorecard')
+  if (!book || !previous) return
+  const switched = previous.node.dataset.book !== book.dataset.book
+  if (!switched) {
+    const before = previous.offsets
+    $$('.book-scroll, .book-falls', book).forEach((el, i) => {
+      el.scrollLeft = before[i] || 0
+    })
+  }
+  if (!motion()) return
+  const options = { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+  if (switched) {
+    const tab = $('.book-tabs [aria-pressed="true"]', book)
+    const from = $('.book-tabs [data-innings="' + previous.innings + '"]', book)
+    if (from && from !== tab) {
+      tab.animate([{ transform: 'translateX(' + (from.offsetLeft - tab.offsetLeft) + 'px)' }, { transform: 'none' }],
+        { ...options, pseudoElement: '::after' })
+    }
+    $('#innings-book', book).animate([{ opacity: 0.65, transform: 'translateY(4px)' }, {}], options)
+    return
+  }
+  if (!delivery || !online || delivery.ts < wsOpenedAt + v.serverOffsetMs ||
+      Number($('.book-tabs [aria-pressed="true"]', book).dataset.innings) !== delivery.innings - 1) return
+  const oldRows = new Map([...$$('.sc-player-btn', previous.node)].map(b => [b.dataset.playerId, b.closest('tr')]))
+  for (const button of $$('.sc-player-btn', book)) {
+    const old = oldRows.get(button.dataset.playerId)
+    const row = button.closest('tr')
+    if (!old) continue
+    for (const cell of $$('td', row)) {
+      const prior = old.cells[cell.cellIndex].textContent
+      if (prior === cell.textContent) continue
+      const milestone = row.closest('.batting') && cell.cellIndex === 1 &&
+        Math.floor(Number(prior) / 50) < Math.floor(Number(cell.textContent) / 50)
+      cell.animate([{ opacity: .6, transform: 'translateY(2px)', backgroundColor: milestone ? '#cde2ff' : '#edf5ff' }, {}], options)
+    }
+    if (button.dataset.playerName === delivery.wicket?.player)
+      button.animate([{ color: '#b42336', opacity: .65 }, {}], options)
+  }
+}
+
 const pendingHearts = new Set()
 function fanFeedback(message) {
   const feedback = $('.fan-feedback')
@@ -619,7 +710,87 @@ window.visualViewport?.addEventListener('resize', () => {
 })
 
 // Keep the actual composer node (and IME, caret and mobile keyboard) across live refreshes.
-function redraw(reset = false, follow = false) {
+function filterRanks(board) {
+  const query = $('input', board).value.trim().toLowerCase()
+  const group = $('select', board).value
+  const rows = $$('tbody tr', board)
+  let count = 0
+  for (const row of rows) {
+    row.hidden = !$('th span:last-child', row).textContent.toLowerCase().includes(query) ||
+      (group === 'top' && Number(row.dataset.rank) > 10) ||
+      (group === 'correct' && !Number(row.dataset.exact))
+    if (!row.hidden) count++
+  }
+  if (rows.length) $('.blank', board).hidden = count > 0
+}
+
+container.addEventListener('input', event => {
+  if (event.target.closest('.rank-tools')) filterRanks(event.target.closest('.competition'))
+})
+
+function updateRanks(board, fresh) {
+  const stage = $('.rank-stage', board)
+  const list = $('.rank-list', board)
+  const incoming = $('.rank-list', fresh)
+  const animate = motion()
+  const old = new Map([...$$('tbody tr', list)].map(row => [row.dataset.player, {
+    rank: Number(row.dataset.rank), points: $('[data-total]', row).textContent,
+    top: animate && !row.hidden ? row.getBoundingClientRect().top : null,
+    movement: $('small', row).cloneNode(true),
+  }]))
+  const leader = $('.place-1', stage)?.dataset.player
+  const mine = $('.is-you', list)?.dataset.player
+  const pop = el => {
+    if (animate && el) el.animate([{ opacity: .55, transform: 'scale(.93)' },
+      { transform: 'scale(1.06)', offset: .55 }, { opacity: 1, transform: 'none' }], { duration: 360, easing: 'ease-out' })
+  }
+  for (const selector of ['.rank-title', '.rank-personal', 'footer']) {
+    const current = $(selector, board), next = $(selector, fresh)
+    if (!current.isEqualNode(next)) current.replaceWith(next)
+  }
+  $('.rank-tools', board).hidden = $('.rank-tools', fresh).hidden
+  // Keep search focus and avoid interrupting movement on unrelated live messages.
+  if (board.rankMarkup === incoming.innerHTML) return
+  board.rankMarkup = incoming.innerHTML
+  const nextStage = $('.rank-stage', fresh)
+  if (!stage.isEqualNode(nextStage)) stage.replaceWith(nextStage)
+  list.replaceWith(incoming)
+  filterRanks(board)
+  for (const row of $$('tbody tr', incoming)) {
+    const before = old.get(row.dataset.player)
+    if (!before) continue
+    const delta = before.rank - Number(row.dataset.rank)
+    const mark = $('small', row)
+    if (delta) {
+      mark.className = delta > 0 ? 'rank-up' : 'rank-down'
+      mark.textContent = (delta > 0 ? '↑' : '↓') + Math.abs(delta)
+      mark.title = (delta > 0 ? 'Up ' : 'Down ') + Math.abs(delta)
+    } else mark.replaceWith(before.movement)
+    if (before.points !== $('[data-total]', row).textContent) {
+      pop($('[data-total]', row))
+      if (row.classList.contains('is-you') && mine === row.dataset.player) pop($('.rank-personal [data-total]', board))
+    }
+    if (before.top != null && !row.hidden) {
+      const dy = before.top - row.getBoundingClientRect().top
+      if (dy) row.animate([{ transform: `translateY(${dy}px)` }, { transform: 'none' }],
+        { duration: 400, easing: 'cubic-bezier(.2,.75,.25,1)' })
+    }
+  }
+  for (const prize of $$('.prize', board)) {
+    const before = old.get(prize.dataset.player)
+    if (!before || before.rank > 3) pop(prize)
+    else if (before.points !== $('[data-total]', prize).textContent) pop($('[data-total]', prize))
+    if (leader && leader !== prize.dataset.player) pop($('.rank-crown', prize))
+  }
+}
+
+function redraw(reset = false, follow = false, delivery = null) {
+  const book = !reset && v.path === '/scorecard' ? $('.scorecard') : null
+  const previousBook = book && {
+    node: book,
+    innings: $('.book-tabs [aria-pressed="true"]', book).dataset.innings,
+    offsets: [...$$('.book-scroll, .book-falls', book)].map(el => el.scrollLeft),
+  }
   if (!v.s) return
   if (!profile.inert) updateProfileStats()
   let body
@@ -633,6 +804,16 @@ function redraw(reset = false, follow = false) {
     body = labMod.labJerseys(v, { PlayerJersey, canonicalPlayerId, jerseyMark, esc })
   }
   /* dev-lab-end */
+  const feed = !reset && v.path === '/' ? $('.ball-feed') : null
+  const first = feed && $('.feed-item', feed)
+  const feedCursor = Number(feed?.dataset.cursor)
+  const latest = v.m.deliveries.at(-1)?.seq
+  if (feed && feed.dataset.cycle !== String(v.m.cycle)) v.feedUntil = null
+  else if (first && latest > feedCursor && v.feedUntil == null &&
+    (first.getBoundingClientRect().bottom < $('header').getBoundingClientRect().bottom ||
+      (v.reversed && $('.more', feed)) || v.replaySeq != null)) {
+    v.feedUntil = feedCursor
+  }
   if (body === undefined) body = view(v)
   let chatOffset
   const prev = $('.stream'),
@@ -642,9 +823,18 @@ function redraw(reset = false, follow = false) {
   const restore = !reset && focus && container.contains(focus)
   const template = document.createElement('template')
   template.innerHTML = body
+  const nextFeed = template.content.querySelector('.ball-feed')
+  if (nextFeed) {
+    nextFeed.dataset.cursor = latest || 0
+    nextFeed.dataset.cycle = v.m.cycle
+  }
+  const board = $('.competition', container)
+  const freshBoard = $('.competition', template.content)
   const form = container.querySelector('form'),
     replacement = template.content.querySelector('form')
-  if (
+  if (board && freshBoard && board.dataset.cycle === freshBoard.dataset.cycle) {
+    updateRanks(board, freshBoard)
+  } else if (
     !reset &&
     form &&
     replacement &&
@@ -673,12 +863,45 @@ function redraw(reset = false, follow = false) {
       }
     }
     form.querySelector('.send').disabled = !!v.busy[v.path]
+  } else if (feed && nextFeed && feed.parentElement.matches('.live-grid') &&
+      !$('.match-result', container) && !template.content.querySelector('.match-result')) {
+    // Keep the native sort picker open across deliveries and reuse unchanged replay buttons.
+    let cursor = feed.firstElementChild
+    for (const next of [...nextFeed.children]) {
+      if (cursor?.isEqualNode(next) || (cursor?.classList.contains('feed-arrival') &&
+          cursor.dataset.seq === next.dataset.seq && cursor.innerHTML === next.innerHTML)) {
+        cursor = cursor.nextElementSibling
+      } else if (cursor && (next.matches('.feed-head, .feed-catchup') ||
+          (next.dataset.seq && next.dataset.seq === cursor.dataset.seq))) {
+        const old = cursor
+        cursor = cursor.nextElementSibling
+        old.replaceWith(next)
+      } else {
+        feed.insertBefore(next, cursor)
+      }
+    }
+    while (cursor) {
+      const old = cursor
+      cursor = cursor.nextElementSibling
+      old.remove()
+    }
+    Object.assign(feed.dataset, nextFeed.dataset)
+    const side = $('.live-side', container)
+    const nextSide = template.content.querySelector('.live-side')
+    if (!side.isEqualNode(nextSide)) side.replaceWith(nextSide)
   } else {
     const incoming = template.content.childNodes
     const unchanged = !reset && incoming.length === container.childNodes.length &&
       [...incoming].every((node, index) => node.isEqualNode(container.childNodes[index]))
     if (!unchanged) container.replaceChildren(template.content)
   }
+  if (freshBoard?.isConnected) {
+    freshBoard.rankMarkup = $('.rank-list', freshBoard).innerHTML
+    if (motion()) $('.rank-stage', freshBoard).animate(
+      [{ opacity: 0, transform: 'translateY(14px)' }, { opacity: 1, transform: 'none' }],
+      { duration: 420, easing: 'ease-out' })
+  }
+  if (previousBook) refreshBook(previousBook, delivery)
   // Live counts, labels and aria-pressed change without changing the control.
   if (restore && !focus.isConnected) {
     const keys = Object.keys(focus.dataset)
@@ -796,9 +1019,17 @@ function flush() {
   if (v.replaySeq != null && !v.m.deliveries.some((b) => b.seq === v.replaySeq)) closeReplay(true)
   score(latestAnim)
   latestAnim = false
-  redraw()
+  redraw(false, false, dMoment)
   if (v.path === '/ask') askExample()
   saveScore()
+  if (dMoment && v.path === '/' && motion() && online && v.replaySeq == null &&
+      dMoment.ts >= wsOpenedAt + v.serverOffsetMs) {
+    const row = $('.feed-item[data-seq="' + dMoment.seq + '"]')
+    if (row) {
+      row.classList.add('feed-arrival')
+      setTimeout(() => row.classList.remove('feed-arrival'), 800)
+    }
+  }
   if (dMoment) showMoment(dMoment)
 }
 function message(msg) {
@@ -864,8 +1095,19 @@ function message(msg) {
     if (v.user)
       api('/predictions')
         .then((r) => {
+          const pending = m.predictions.filter(p => p.points == null && p.status !== 'void')
           m.predictions = r.predictions
           redraw()
+          const result = $('.live-pick .pick-result')
+          if (motion() && result && pending.some(p =>
+            result.dataset.settlement === [m.cycle, p.innings, p.over].join('-'))) {
+            const points = result.querySelector('strong')
+            points.animate([{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }],
+              { duration: 240, easing: 'ease-out' })
+            if (result.dataset.points === '10')
+              result.animate([{ transform: 'scale(.98)' }, { transform: 'scale(1.015)' }, { transform: 'none' }],
+                { duration: 300, easing: 'ease-out' })
+          }
         })
         .catch(() => {})
     redraw()
@@ -1360,6 +1602,7 @@ function voice() {
 async function savePick(key) {
   if (!signed() || v.saving) return
   const p = pickState(v)
+  if (p.saved) return
   if (!p.choice || p.key !== key) return toast('This over has just started.')
   v.saving = true
   redraw()
@@ -1390,18 +1633,24 @@ async function click(b) {
   }
   if (data.action === 'signup' || data.action === 'login') return auth(data.action === 'signup')
   if (!v.m) throw Error('Waiting for match data.')
+  if (data.delivery) return showDelivery(b)
   if (data.replay) return replay(+data.replay, b)
-  if (data.innings) {
-    v.innings = +data.innings
+  if (data.innings != null) {
+    if (b.getAttribute('aria-pressed') === 'true') return
+    v.innings = Number(data.innings)
     redraw()
-    $('[data-innings="' + data.innings + '"]')?.focus({ preventScroll: true })
+    $('.book-tabs [data-innings="' + data.innings + '"]')?.focus({ preventScroll: true })
     return
   }
   if (data.range) {
     if (pickState(v).key !== data.target) return toast('The next over has changed.')
     v.choices[data.target] = data.range
     redraw()
-    $('[data-range="' + data.range + '"]')?.focus({ preventScroll: true })
+    const tile = $('[data-range="' + data.range + '"]')
+    tile?.focus({ preventScroll: true })
+    if (motion() && tile?.matches('.pick-tile'))
+      tile.querySelector('svg')?.animate([{ transform: 'scale(.4)', opacity: 0 }, { transform: 'none', opacity: 1 }],
+        { duration: 220, easing: 'ease-out' })
     return
   }
   if (data.q) return ask(data.q)
@@ -1500,7 +1749,18 @@ async function click(b) {
       return enablePush()
     case 'player':
       return playerSheet(data)
+    case 'new-balls': {
+      v.feedUntil = null
+      if (v.reversed) v.shown = v.m.deliveries.length
+      redraw()
+      const rows = $$('.feed-item')
+      const target = v.reversed ? rows[rows.length - 1] : rows[0]
+      target?.focus({ preventScroll: true })
+      target?.scrollIntoView({ block: 'center', behavior: motion() ? 'smooth' : 'instant' })
+      return
+    }
     case 'filter':
+      v.feedUntil = null
       v.filter = data.filter || 'all'
       v.shown = 12
       break
@@ -1537,9 +1797,6 @@ async function click(b) {
     case 'more':
       v.shown += 18
       break
-    case 'order':
-      v.reversed = !v.reversed
-      break
     case 'save':
       return savePick(data.target)
     case 'voice':
@@ -1566,6 +1823,13 @@ document.addEventListener('click', (e) => {
     if (modal.open) dialog('Krikbuzz', '<p>' + esc(err.message) + '</p>')
     else toast(err.message)
   })
+})
+document.addEventListener('change', e => {
+  if (!e.target.matches('.feed-sort select')) return
+  v.reversed = e.target.value === 'oldest'
+  v.feedUntil = null
+  redraw()
+  $('.feed-sort select')?.focus({ preventScroll: true })
 })
 document.addEventListener('input', (e) => {
   if (e.target.id === 'draft') v.drafts[v.path] = e.target.value
