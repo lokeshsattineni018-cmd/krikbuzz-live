@@ -630,12 +630,22 @@ function redraw(reset = false, follow = false) {
     const sel = form.dataset.form === 'ask' ? '.ask-form' : '.chat-grid>section'
     // On the chat and Ask screens the live header is independent of the persistent form.
     for (const part of sel === '.ask-form'
-      ? ['.ask-thread .head', '.stream', '.prompts']
+      ? ['.ask-thread .head', '.stream', '.intel-picks']
       : ['.fan-score', '.stream', '.quick', '.chat-grid aside']) {
       const fresh = template.content.querySelector(part)
       const old = container.querySelector(part)
       if (part === '.stream' && sel !== '.ask-form') chatOffset = syncConversation(old, fresh, followEnd)
-      else if (fresh && old && fresh.innerHTML !== old.innerHTML) old.replaceChildren(...fresh.childNodes)
+      else if (fresh && old && fresh.innerHTML !== old.innerHTML) {
+        if (part === '.stream' && fresh.firstElementChild?.matches('.intel-turn')) {
+          if ($('.intel-intro', old)) old.replaceChildren()
+          for (const [index, turn] of [...fresh.children].entries()) {
+            const prior = old.children[index]
+            if (!prior) old.append(turn)
+            else if (!prior.isEqualNode(turn)) prior.replaceWith(turn)
+          }
+          while (old.children.length > v.questions.length) old.lastElementChild.remove()
+        } else old.replaceChildren(...fresh.childNodes)
+      }
     }
     form.querySelector('.send').disabled = !!v.busy[v.path]
   } else {
@@ -652,6 +662,7 @@ function redraw(reset = false, follow = false) {
     twin?.focus({ preventScroll: true })
   }
   const stream = $('.stream')
+  if (v.path === '/ask' && stream !== prev) sizeQuestion()
   if (stream) stream.scrollTop = chatOffset ?? (followEnd ? stream.scrollHeight : scroll)
   syncCountdown()
   if (v.replaySeq != null) renderReplay(false, false)
@@ -1159,14 +1170,41 @@ async function enablePush() {
   modal.close()
   toast(remove ? 'Wicket alerts off' : 'Wicket alerts on')
 }
-async function ask(question) {
+function sizeQuestion() {
+  const field = $('.intel textarea')
+  if (!field) return
+  field.style.height = 'auto'
+  field.style.height = field.scrollHeight + 'px'
+}
+container.addEventListener('input', e => {
+  if (e.target.matches('.intel textarea')) sizeQuestion()
+})
+container.addEventListener('keydown', e => {
+  if (e.target.matches('.intel textarea') && e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+    e.preventDefault()
+    e.target.form.requestSubmit()
+  }
+})
+window.visualViewport?.addEventListener('resize', () => {
+  const panel = $('.intel')
+  if (!panel) return
+  panel.style.setProperty('--intel-height', window.visualViewport.height + 'px')
+  sizeQuestion()
+  if (document.activeElement === $('textarea', panel))
+    $('.ask-form', panel).scrollIntoView({ block: 'nearest' })
+})
+
+async function ask(question, example = false) {
   if (!question.trim() || v.busy['/ask']) return
-  const entry = { question },
+  const entry = { question, example },
     cycle = v.m.cycle
   v.questions.push(entry)
   v.busy['/ask'] = true
   v.drafts['/ask'] = ''
-  if (v.path === '/ask' && $('#draft')) $('#draft').value = ''
+  if (v.path === '/ask' && $('#draft')) {
+    $('#draft').value = ''
+    sizeQuestion()
+  }
   redraw(false, true)
   try {
     entry.reply = await api('/ask', { question, seq: last, cycle })
@@ -1175,7 +1213,12 @@ async function ask(question) {
     toast(e.message)
   } finally {
     v.busy['/ask'] = false
-    redraw(false, true)
+    if (v.path === '/ask') {
+      redraw()
+      const answer = $$('.intel-answer')[v.questions.indexOf(entry)]
+      if (entry.reply && answer && motion()) answer.animate(
+        [{ opacity: 0, transform: 'translateY(5px)' }, {}], { duration: 220, easing: 'ease-out' })
+    }
   }
 }
 function askExample() {
@@ -1186,7 +1229,7 @@ function askExample() {
     v.s.inChase && v.m.deliveries.some((d) => d.innings === 2 && d.bat === 6)
       ? 'How much did that six change the chase?'
       : 'Who is the top scorer?'
-  void ask(q)
+  void ask(q, true)
 }
 let recognition
 function voice() {
@@ -1201,7 +1244,10 @@ function voice() {
   sr.onresult = (e) => {
     const t = e.results[0][0].transcript
     v.drafts['/ask'] = t
-    if (v.path === '/ask') $('#draft').value = t
+    if (v.path === '/ask') {
+      $('#draft').value = v.drafts['/ask'] = t.slice(0, 200)
+      sizeQuestion()
+    }
   }
   sr.onerror = () => toast('Could not hear your question. Check microphone access.')
   sr.onend = () => {

@@ -1337,115 +1337,86 @@ function chat(v) {
     'Chat is moderated. Keep it friendly.</p></aside></div>'
   )
 }
+const matchVoice = `<svg class="intel-wave" aria-hidden="true" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round">
+  ${[5, 14, 26, 17, 9, 4].map((h, i) => `<path style="animation-delay:-${i * 83}ms" d="M${4 + i * 5.6} ${18 - h / 2}v${h}"/>`).join('')}
+</svg>`
+
+function answerDetails(reply) {
+  const stats = pairs => `<dl class="intel-stats">${pairs.filter(([, n]) => n != null && n !== '')
+    .map(([label, n]) => `<div><dt>${label}</dt><dd>${esc(n)}</dd></div>`).join('')}</dl>`
+  if (reply.comparison?.length === 2) {
+    return `<div class="intel-compare">${reply.comparison.map((a, i) => `<div>
+      <small>${i ? 'After' : 'Before'} · ${esc(a.overs)} overs</small>
+      <strong>${esc(a.need)} off ${esc(a.left)}</strong>
+      ${a.rrr != null ? `<span>Required rate ${esc(a.rrr)}</span>` : ''}</div>`).join('')}</div>`
+  }
+  // Only expand complete scorebook formats. Keep the original answer for copy and speech.
+  const score = reply.answer.match(/^(.+?) (\d+\/\d+) after ([\d.]+) overs\.(?: Run rate (\d+(?:\.\d+)?)\.)?/)
+  if (score) return stats([[esc(score[1]), score[2]], ['Overs', score[3]], ['Run rate', score[4]]])
+  const bat = /^(.+?) — (\d+) off (\d+), (\d+) fours?, (\d+) six(?:es)?(?:, SR (\d+(?:\.\d+)?))?$/
+  const bowl = /^(.+?) — (\d+) wickets? for (\d+) in (\d+(?:\.\d+)?) overs?(?:, economy (\d+(?:\.\d+)?))?$/
+  const lines = reply.answer.replace(/\.$/, '').split(/(?<=\d|s|x)\. (?=[^\d])/)
+  const rows = lines.map(line => line.match(bat) || line.match(bowl))
+  if (!rows.every(Boolean)) return ''
+  return rows.map(r => `<div class="intel-player"><strong>${esc(r[1])}</strong>${stats(r.length === 7
+    ? [['Runs', r[2]], ['Balls', r[3]], ['4s', r[4]], ['6s', r[5]], ['SR', r[6]]]
+    : [['Wickets', r[2]], ['Runs', r[3]], ['Overs', r[4]], ['Econ', r[5]]])}</div>`).join('')
+}
+
 function ask(v) {
-  const item = v.questions.at(-1),
-    d = v.m.deliveries.at(-1)
-  const qs = [
-    item?.question === 'Who is the top scorer?'
-      ? 'What’s the current run rate?'
-      : 'Who is ' + (v.s.inChase ? v.s.batting.name : v.s.defending.name) + '’s top scorer?',
-    'How many runs this over?',
-    'What’s the current partnership?',
-    v.s.active.falls.length ? 'Who took the last wicket?' : 'How many sixes?',
+  const { s, m } = v
+  const side = s.inChase ? s.batting : s.defending
+  const d = m.deliveries.at(-1)
+  const current = v.questions.at(-1)
+  const choices = [
+    ['bat', 'Who is the top scorer?'],
+    ['bars', 'How many runs this over?'],
+    ['people', 'What is the current partnership?'],
+    ['ball', s.active.falls.length ? 'Who took the last wicket?' : 'How many sixes?'],
+    ['trend', 'What is the current run rate?'],
+    ['score', 'What is the current score?'],
   ]
-  if (
-    v.s.inChase &&
-    (!item || !item.reply?.comparison) &&
-    v.m.deliveries.some((d) => d.innings === 2 && d.bat === 6)
-  )
-    qs.unshift('How much did that six change the chase?')
-  const thread = v.questions
-    .map(
-      ({ question, reply }, i) =>
-        '<div class="bubble">' +
-        esc(question) +
-        '</div>' +
-        (!reply
-          ? '<p class="thinking">Reading the scorecard…</p>'
-          : '<article>' +
-            wave +
-            '<div><b>' +
-            esc(reply.answer) +
-            '</b>' +
-            (reply.comparison
-              ? '<div class="comparison">' +
-                reply.comparison
-                  .map(
-                    (a, j) =>
-                      '<div>' +
-                      (j ? 'After' : 'Before') +
-                      ' · ' +
-                      a.overs +
-                      '<strong>' +
-                      a.need +
-                      ' off ' +
-                      a.left +
-                      '</strong><span>RRR &nbsp;' +
-                      a.rrr +
-                      '</span></div>',
-                  )
-                  .join('') +
-                icon('arrow') +
-                '</div>'
-              : '') +
-            '<div class="row source"><a href="/scorecard">' +
-            icon('score') +
-            'Scorecard · ' +
-            esc(reply.overs) +
-            ' overs</a><button data-speak="' +
-            i +
-            '" aria-label="Listen to answer">' +
-            icon('headphones') +
-            '</button><button data-copy="' +
-            i +
-            '" aria-label="Copy answer">' +
-            icon('copy') +
-            '</button></div></div></article>'),
-    )
-    .join('')
-  return (
-    '<div class="layout ask-grid"><section class="ask-thread"><div class="row head">' +
-    wave +
-    title('Ask the match') +
-    '<span>Through ' +
-    v.s.active.overs +
-    '</span></div><div class="stream" aria-live="polite">' +
-    (thread ||
-      '<div class="welcome">' +
-        wave +
-        '<h3>What do you want to know?</h3><p>Ask about the chase, a wicket or a player’s innings.</p><button class="link" data-q="Who is the top scorer?">Who is the top scorer? ' +
-        icon('arrow') +
-        '</button></div>') +
-    '</div></section>' +
-    '<aside class="prompts"><h3>' +
-    (item ? 'More to ask' : 'Try a question') +
-    '</h3>' +
-    qs
-      .map(
-        (q, i) =>
-          '<button data-q="' +
-          esc(q) +
-          '">' +
-          icon(['bat', 'bars', 'people', 'ball', 'trend'][i]) +
-          esc(q) +
-          icon('right') +
-          '</button>',
-      )
-      .join('') +
-    '<div class="latest">Latest delivery<h3>' +
-    chip(d) +
-    d.label +
-    ' &nbsp; ' +
-    who(d) +
-    '</h3><p>' +
-    esc(d.commentary) +
-    '</p>' +
-    replayButton(d) +
-    '</div></aside>' +
-    '<div class="ask-form">' +
-    compose(v, true) +
-    '<small>Answers use recorded balls. Questions may go to Google Gemini. Avoid personal details.</small></div></div>'
-  )
+  if (s.inChase && m.deliveries.some(ball => ball.innings === 2 && ball.bat === 6))
+    choices.unshift(['target', 'How much did that six change the chase?'])
+  const prompts = choices.filter(([, q]) => q !== current?.question).slice(0, 4)
+  const thread = v.questions.map(({ question, reply, example }, i) => {
+    const response = reply && reply.answer.split(/(\b\d+(?:[./]\d+)?\b)/).map((part, n) => n % 2 ? '<strong>' + part + '</strong>' : esc(part)).join('')
+    return `<div class="intel-turn">
+      <div class="intel-query">${example ? '<small>Example question</small>' : ''}${esc(question)}</div>
+      <article class="intel-answer">${matchVoice}<div>
+        ${!reply ? '<span class="intel-wait">Reading the scorecard<i></i><i></i><i></i></span>' : `
+          <p>${response}</p>${answerDetails(reply)}
+          <div class="intel-actions">
+            <a href="/scorecard">${icon('score')} Scorecard${reply.overs != null ? ' · ' + esc(reply.overs) + ' ov' : ''}</a>
+            <button data-copy="${i}" aria-label="Copy answer" title="Copy answer">${icon('copy')}</button>
+            <button data-speak="${i}" aria-label="Read answer aloud" title="Read aloud">${icon('headphones')}</button>
+          </div>`}
+      </div></article></div>`
+  }).join('')
+  return `<div class="intel">
+    <section class="ask-thread">
+      <div class="head"><div class="intel-title">${matchVoice}${title('Ask the match')}</div>
+        <div class="intel-context"><b>${esc(side.code || side.name)} ${esc(hero(s).score)}</b>
+          <span>${esc(s.active.overs)} ov</span><span>${esc(s.done ? s.chase : hero(s).innings)}</span></div></div>
+      <div class="stream" role="log" aria-label="Match questions and answers" tabindex="0">
+        ${thread || '<div class="intel-intro"><h3>What do you want to know?</h3><p>Explore the chase, a partnership or a player’s innings.</p></div>'}
+      </div>
+    </section>
+    <aside class="intel-picks"><h3>${current ? 'Ask next' : 'Try a question'}</h3>
+      <div>${prompts.map(([symbol, q]) => `<button data-q="${esc(q)}" ${v.busy['/ask'] ? 'disabled' : ''}>
+        ${icon(symbol)}<span>${esc(q)}</span>${icon('right')}</button>`).join('')}</div>
+      ${d ? `<section><small>Latest delivery · ${esc(d.label)}</small><h4>${esc(d.bowler)} to ${esc(d.batter)}</h4>
+        <p>${esc(d.commentary)}</p>${replayButton(d)}</section>` : ''}
+    </aside>
+    <div class="ask-form">
+      <form class="compose" data-form="ask">
+        ${matchVoice}<textarea id="draft" rows="1" maxlength="200" required aria-label="Ask about this match"
+          placeholder="Ask about this match…" autocomplete="off">${esc(v.drafts['/ask'])}</textarea>
+        <button type="button" data-action="voice" aria-label="Voice input" aria-pressed="${!!v.listening}">${icon('mic')}</button>
+        <button class="send" aria-label="Send question" ${v.busy['/ask'] ? 'disabled' : ''}>${icon('sendup')}</button>
+      </form>
+      <small>Answers use recorded balls. Questions may go to Google Gemini. Avoid personal details.</small>
+    </div></div>`
 }
 function resultWord(d) {
   if (d.wicket) return 'WICKET'
