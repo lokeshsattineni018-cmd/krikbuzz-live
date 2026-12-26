@@ -1,6 +1,3 @@
-import { PlayerJersey, canonicalPlayerId, jerseyMark } from './icons.js'
-import { esc } from './views.js'
-
 const DEFAULT_LAB_SQUAD = [
   ['IND', 1, 'D. Rao'],
   ['IND', 1, 'K. Shah'],
@@ -28,7 +25,7 @@ const DEFAULT_LAB_SQUAD = [
   ['AUS', 0, 'B. Jones'],
 ]
 
-function buildRoster(m) {
+function buildRoster(m, canonicalPlayerId) {
   const seen = new Map()
   const add = (teamCode, teamIdx, name) => {
     if (!name) return
@@ -49,8 +46,8 @@ function buildRoster(m) {
   return [...seen.values()].slice(0, 24)
 }
 
-export function labJerseys(v) {
-  const roster = buildRoster(v?.m)
+export function labJerseys(v, { PlayerJersey, canonicalPlayerId, jerseyMark, esc }) {
+  const roster = buildRoster(v?.m, canonicalPlayerId)
   const stressCases = [
     {
       id: 'ind:subramanian-venkataramanan',

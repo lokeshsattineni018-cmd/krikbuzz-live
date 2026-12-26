@@ -67,6 +67,7 @@ test(
     const prodUrl = `http://127.0.0.1:${prodApp.port}`
 
     assert.equal((await fetch(prodUrl + '/lab/jerseys')).status, 404, 'Production must return 404 for /lab/jerseys')
+    assert.equal((await fetch(prodUrl + '/__dev/lab-jerseys.js')).status, 404, 'Production must return 404 for /__dev/lab-jerseys.js')
     assert.equal((await fetch(prodUrl + '/lab/avatars')).status, 404, 'Production must return 404 for /lab/avatars')
 
     const browser = await chromium.launch(launchOpts)

@@ -2,6 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
 import {
+  esc,
   pages,
   view,
   nav,
@@ -16,11 +17,12 @@ import {
   renderReplayPanel,
   renderPlayerSheet,
   PlayerJersey,
+  jerseyMark,
   batterRecentBalls,
   bowlerOverStats,
   feedMeta,
 } from '../public/views.js'
-import { labJerseys } from '../public/lab-jerseys.js'
+import { labJerseys } from '../dev/lab-jerseys.js'
 import { canonicalPlayerId, playerInitials, pickNumberColor, contrastRatio } from '../public/icons.js'
 import { getMatch, partnership } from '../public/score.mjs'
 import { start } from '../server/index.mjs'
@@ -323,7 +325,7 @@ test('Feed renders over summaries, filters, wicket card, strip bowler, between-m
   assert.match(scHtml, /width="56" height="56"/)
   assert.doesNotMatch(scHtml, /win probability|through cover|long-on/i)
 
-  const labHtml = labJerseys(baseState)
+  const labHtml = labJerseys(baseState, { PlayerJersey, canonicalPlayerId, jerseyMark, esc })
   assert.match(labHtml, /Light theme/)
   assert.match(labHtml, /Dark theme/)
   assert.match(labHtml, /Subramanian Venkataramanan/)

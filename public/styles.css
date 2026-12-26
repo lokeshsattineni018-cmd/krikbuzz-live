@@ -3096,41 +3096,24 @@ dialog p {
 }
 .player-card {
   position: relative;
-  overflow: hidden;
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 15px 16px 14px;
+  padding: 14px 16px;
   border-radius: 16px;
-  border: 1px solid #dce7f7;
+  border: 1.5px solid #96b4f5;
   background: linear-gradient(180deg, #f3f7ff 0%, #ffffff 100%);
   min-width: 0;
   justify-content: flex-start;
   text-align: left;
 }
-.player-card::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 3px;
-  background: var(--blue);
-  pointer-events: none;
-}
 .player-card.team-ind {
-  border-color: #c2d6fb;
+  border-color: #96b4f5;
   background: linear-gradient(180deg, #eef4ff 0%, #ffffff 100%);
 }
-.player-card.team-ind::before {
-  background: #1d4fd8;
-}
 .player-card.team-aus {
-  border-color: #e8da90;
+  border-color: #82ad84;
   background: linear-gradient(180deg, #fefce8 0%, #ffffff 100%);
-}
-.player-card.team-aus::before {
-  background: #2e7d32;
 }
 .player-card:hover {
   border-color: var(--blue);

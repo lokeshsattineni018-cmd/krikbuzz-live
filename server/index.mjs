@@ -26,7 +26,14 @@ const types = {
 const assets = new Map()
 function serve(path, res, isProd = process.env.NODE_ENV === 'production') {
   const isDev = !isProd && process.env.NODE_ENV !== 'production'
-  const devLab = isDev && path === '/lab/jerseys' && existsSync(resolve('public', 'lab-jerseys.js'))
+  const devLabFile = resolve('dev', 'lab-jerseys.js')
+  if (!isDev && (path.startsWith('/lab/') || path.startsWith('/__dev/'))) fail(404, 'Page not found.')
+  if (isDev && path === '/__dev/lab-jerseys.js' && existsSync(devLabFile)) {
+    res.setHeader('content-type', 'text/javascript')
+    res.setHeader('cache-control', 'no-cache')
+    return res.end(readFileSync(devLabFile))
+  }
+  const devLab = isDev && path === '/lab/jerseys' && existsSync(devLabFile)
   if (!isDev && path.startsWith('/lab/')) fail(404, 'Page not found.')
   if (['/', '/live', '/scorecard', '/predict', '/leaderboard', '/chat', '/ask'].includes(path) || devLab)
     path = '/index.html'

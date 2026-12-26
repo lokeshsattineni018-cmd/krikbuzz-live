@@ -95,6 +95,9 @@ for (const f of [
 // Exclude every /lab/* route from docs and production dist output.
 cpSync('docs', join('dist', 'docs'), { recursive: true })
 stripDirLab(join('dist', 'public'))
+for (const file of readdirSync('public', { recursive: true })) {
+  assert.equal(/^lab-/.test(file), false, `Keep dev lab files outside public/: ${file}`)
+}
 for (const file of readdirSync(join('dist', 'public'), { recursive: true })) {
   assert.equal(/^lab-/.test(file), false, `Lab file shipped in dist/public: ${file}`)
   if (/\.(?:html|js|mjs|css)$/i.test(file)) {
@@ -102,6 +105,7 @@ for (const file of readdirSync(join('dist', 'public'), { recursive: true })) {
     assert.equal(/\/lab\//.test(body), false, `/lab/* reference leaked into dist/public/${file}`)
   }
 }
+assert.equal(existsSync(join('dist', 'dev')), false, 'Dev lab directory must stay excluded from production dist/')
 const distVercel = readFileSync(join('dist', 'vercel.json'), 'utf8')
 assert.equal(/\/lab\//.test(distVercel), false, '/lab/* route leaked into vercel.json')
 assert.equal(/\/lab\//.test(readFileSync('public/sw.js', 'utf8')), false, '/lab/* route leaked into public/sw.js')

@@ -14,6 +14,9 @@ import {
   renderPlayerSheet,
   replayModel,
   nextMatchCountdown,
+  PlayerJersey,
+  canonicalPlayerId,
+  jerseyMark,
 } from './views.js'
 import { icon } from './icons.js'
 const $ = (q, root = document) => root.querySelector(q),
@@ -25,7 +28,7 @@ let labMod = null
 const ensureLab = () =>
   labMod
     ? Promise.resolve(labMod)
-    : import('./lab-jerseys.js')
+    : import('/__dev/lab-jerseys.js')
         .then((mod) => {
           labMod = mod
           redraw(true)
@@ -211,7 +214,7 @@ function redraw(reset = false, follow = false) {
       container.innerHTML = '<p class="blank">Loading jersey workbench…</p>'
       return
     }
-    body = labMod.labJerseys(v)
+    body = labMod.labJerseys(v, { PlayerJersey, canonicalPlayerId, jerseyMark, esc })
   }
   /* dev-lab-end */
   if (body === undefined) body = view(v)

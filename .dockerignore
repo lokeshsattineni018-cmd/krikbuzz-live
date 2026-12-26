@@ -15,4 +15,4 @@ verification
 vercel-site
 .vercel
 deploy/.env*
-public/lab-*
+dev/
