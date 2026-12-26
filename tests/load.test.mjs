@@ -53,3 +53,23 @@ test('The release gate rejects a gap of exactly three seconds', () => {
   assert.equal(withinCadence(3000), false)
   assert.equal(withinCadence(3001), false)
 })
+
+test('An unplanned disconnect resumes at the last applied sequence and catches up', async (t) => {
+  const { application } = await import('../cloud/server.mjs')
+  const { memory } = await import('./support/room.mjs')
+  const app = application(memory(Date.now, 150))
+  t.after(() => app.close())
+  await new Promise((resolve) => app.server.listen(0, '127.0.0.1', resolve))
+  const url = 'http://127.0.0.1:' + app.server.address().port
+  const cursors = []
+  app.server.on('upgrade', (req, socket) => {
+    cursors.push(Number(new URL(req.url, url).searchParams.get('since')))
+    if (cursors.length === 1) setTimeout(() => socket.destroy(), 520)
+  })
+  const result = await measure(url, () => {}, 3200)
+  assert.equal(result.disconnects, 1)
+  assert.equal(result.autoReconnects, 1)
+  assert.ok(cursors[50] > cursors[0])
+  assert.equal(result.expected, result.received)
+  assert.equal(result.missing + result.duplicates + result.outOfOrder, 0)
+})

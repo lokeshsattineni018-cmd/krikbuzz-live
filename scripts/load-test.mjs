@@ -59,13 +59,23 @@ export function observe(c, d, now) {
 
 export async function measure(input, report = console.log, durationMs = 300000, { renew = false } = {}) {
   const { base, stream } = targets(input)
+  const http = [],
+    upgrades = {},
+    closes = [],
+    autoRecovery = []
   const read = async (path) => {
+    const sent = Date.now()
     const r = await fetch(base + path, {
       signal: AbortSignal.timeout(10000),
       redirect: 'error',
       cache: 'no-store',
     })
-    if (!r.ok) throw Error('HTTP ' + r.status)
+    const received = Date.now()
+    http.push({ path, status: r.status, sent, received, date: r.headers.get('date') })
+    if (!r.ok) {
+      report(path + ' HTTP ' + r.status)
+      throw Error('HTTP ' + r.status)
+    }
     return r.json()
   }
   const head = async () => {
@@ -78,32 +88,59 @@ export async function measure(input, report = console.log, durationMs = 300000, 
     last: initial,
     balls: new Map(),
     invalid: 0,
+    errors: 0,
     duplicates: 0,
     outOfOrder: 0,
   }))
   const dropped = clients.slice(0, 10)
-  let disconnects = 0
+  let disconnects = 0,
+    autoReconnects = 0
   function open(c) {
     const endpoint = new URL(stream)
     endpoint.searchParams.set('since', String(c.last))
     const ws = (c.socket = new WebSocket(endpoint, { handshakeTimeout: 8000 }))
+    ws.on('upgrade', (r) => {
+      upgrades[r.statusCode] = (upgrades[r.statusCode] || 0) + 1
+    })
+    ws.on('unexpected-response', (_, r) => {
+      upgrades[r.statusCode] = (upgrades[r.statusCode] || 0) + 1
+      report('Upgrade HTTP ' + r.statusCode)
+      r.resume()
+      ws.terminate()
+    })
+    ws.on('open', () => {
+      c.opened = Date.now()
+      if (c.lostAt) autoReconnects++
+    })
     ws.on('message', (raw) => {
       if (c.socket !== ws) return
       const now = Date.now()
       try {
+        const previous = c.last
         observe(c, JSON.parse(raw), now)
+        if (c.lostAt && c.last > previous) {
+          autoRecovery.push(now - c.lostAt)
+          c.lostAt = null
+        }
       } catch {
         c.invalid++
       }
     })
     ws.on('error', () => {
-      c.invalid++
+      if (ws === c.socket) c.errors++
     })
-    ws.on('close', () => {
-      if (c.socket === ws) disconnects++
+    ws.on('close', (code) => {
+      if (c.socket !== ws) return
+      disconnects++
+      const now = Date.now()
+      closes.push({ client: clients.indexOf(c), code, since: c.last, ageMs: now - c.opened })
+      c.lostAt ??= now
+      const delay = Math.min(5000, 250 + now - c.lostAt)
+      c.retry = setTimeout(() => open(c), delay)
     })
   }
   function close(c) {
+    clearTimeout(c.retry)
     const ws = c.socket
     c.socket = null
     ws?.terminate()
@@ -115,21 +152,24 @@ export async function measure(input, report = console.log, durationMs = 300000, 
   }
   try {
     clients.forEach(open)
-    if (!(await until(() => clients.every((c) => c.socket.readyState === 1), 10000)))
+    if (!(await until(() => clients.every((c) => c.socket?.readyState === 1), 10000)))
       throw Error('Could not open 50 sockets')
     const first = await head(),
-      start = performance.now()
+      start = performance.now(),
+      startedAt = Date.now()
     report('50 connected after seq ' + first + '. Measuring ' + durationMs / 1000 + ' seconds.')
     await wait(durationMs / 2)
+    const dropStart = performance.now()
     for (const c of dropped) {
       close(c)
       c.resumeFrom = c.last
     }
-    const before = await head()
-    await until(() => clients[10].last >= before + 2, 8000)
-    const through = await head()
+    await wait(Math.min(30000, durationMs / 5))
     const rejoin = Date.now()
+    const offlineMs = Math.round(performance.now() - dropStart)
     dropped.forEach(open)
+    // Use delivery timestamps to exclude only the deliberate offline window.
+    const through = clients[10].last
     report('10 reconnecting through seq ' + through + '.')
     // Explicit optional mode for function deadlines. Keep renewal delays in
     // live latency and never hide an unexpected disconnect.
@@ -145,15 +185,19 @@ export async function measure(input, report = console.log, durationMs = 300000, 
       }
     }
     await wait(Math.max(0, durationMs - (performance.now() - start)))
-    const { balls } = await read('/api/matches/demo/balls?since=' + first)
     const elapsedMs = Math.round(performance.now() - start)
+    const { balls } = await read('/api/matches/demo/balls?since=' + first)
     const end = balls.at(-1)?.seq ?? first
-    await until(() => clients.every((c) => c.last >= end), 2000)
+    // Allow deadline reconnects to deliver a subsequent ball before teardown.
+    const tail = durationMs >= 300000 ? 1 : 0
+    await until(() => clients.every((c) => !c.lostAt && c.last >= end + tail), tail ? 10000 : 2500)
+    const continued = clients.filter((c) => c.balls.has(end + 1)).length
     let missing = 0,
       invalid = 0,
       duplicates = 0,
       outOfOrder = 0,
       maxGapMs = 0,
+      maxArrivalGapMs = 0,
       recovered = 0,
       replayed = 0,
       expectedReplay = 0
@@ -169,10 +213,11 @@ export async function measure(input, report = console.log, durationMs = 300000, 
       duplicates += c.duplicates
       outOfOrder += c.outOfOrder
       let complete = true,
-        lastReplay = 0
+        lastReplay = 0,
+        previousLive
       for (const d of balls) {
         const b = c.balls.get(d.seq)
-        const replay = c.resumeFrom !== undefined && d.seq > c.resumeFrom && d.seq <= through
+        const replay = c.resumeFrom !== undefined && d.seq > c.resumeFrom && d.ts <= rejoin
         if (replay) expectedReplay++
         if (!b) {
           missing++
@@ -186,7 +231,12 @@ export async function measure(input, report = console.log, durationMs = 300000, 
         if (replay) {
           replayed++
           lastReplay = Math.max(lastReplay, b.now - rejoin)
-        } else times.push(b.lag)
+          previousLive = undefined
+        } else {
+          if (previousLive) maxArrivalGapMs = Math.max(maxArrivalGapMs, b.now - previousLive)
+          previousLive = b.now
+          times.push(b.lag)
+        }
       }
       if (
         complete &&
@@ -215,6 +265,16 @@ export async function measure(input, report = console.log, durationMs = 300000, 
       duplicates,
       outOfOrder,
       invalid,
+      startedAt,
+      continued,
+      offlineMs,
+      http,
+      upgrades,
+      closes,
+      autoReconnects,
+      socketErrors: clients.reduce((n, c) => n + c.errors, 0),
+      autoFirstBall: stats(autoRecovery),
+      maxArrivalGapMs,
       disconnects,
       maxGapMs,
       live,
@@ -230,7 +290,9 @@ export async function measure(input, report = console.log, durationMs = 300000, 
       duplicates ||
       outOfOrder ||
       invalid ||
-      disconnects ||
+      clients.some((c) => c.lostAt) ||
+      (tail && continued !== clients.length) ||
+      Object.keys(upgrades).some((code) => code !== '101') ||
       (renew && renewed !== 40) ||
       recovered !== 10 ||
       replayed !== expectedReplay
@@ -241,6 +303,7 @@ export async function measure(input, report = console.log, durationMs = 300000, 
       live.minMs < 0 ||
       live.maxMs >= 1000 ||
       !withinCadence(maxGapMs) ||
+      maxArrivalGapMs >= 3000 ||
       balls.length < Math.floor(durationMs / 3000)
     )
       throw Error('Clock, latency or cadence outside target.')
