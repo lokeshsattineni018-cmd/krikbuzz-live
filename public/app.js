@@ -390,7 +390,8 @@ function score(animate = false) {
   const replayFocused = $('#strip .replay')?.contains(document.activeElement)
   syncStrip()
   if (replayFocused) $('#strip .replay')?.focus({ preventScroll: true })
-  $('#status').title = 'Simulated T20 · demo'
+  $('#status').title =
+    (v.m?.teams ? v.m.teams.map((t) => t.name).join(' v ') : 'T20') + ' · ' + (v.m?.id || 'demo')
   $('#status').textContent = online ? (v.s.done ? 'Final' : 'Live') : 'Offline'
   const lastBall = v.m?.deliveries?.at(-1)
   document.body.classList.toggle('is-final', Boolean(v.s.done))
@@ -610,7 +611,7 @@ function message(msg) {
       v.innings = undefined
       v.choices = {}
       autoAsk = false
-      toast('New match · Australia batting')
+      toast('New match · ' + (m.teams?.[0]?.name || 'First innings') + ' batting')
     }
     m.deliveries.push(msg)
     last = msg.seq
@@ -916,7 +917,7 @@ function results(q) {
           '<button data-replay="' +
           d.seq +
           '">' +
-          v.m.teams[d.innings - 1].code +
+          (v.m.teams[d.innings - 1].code || v.m.teams[d.innings - 1].name) +
           ' ' +
           d.label +
           ' · ' +

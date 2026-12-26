@@ -27,6 +27,7 @@ import { canonicalPlayerId, playerInitials, pickNumberColor, contrastRatio } fro
 import { getMatch, partnership } from '../public/score.mjs'
 import { start } from '../server/index.mjs'
 import match from '../src/match.json' with { type: 'json' }
+import record from './fixtures/1415755.json' with { type: 'json' }
 const file = (n) => readFileSync(new URL('../public/' + n, import.meta.url), 'utf8')
 const css = file('styles.css')
 function luminance(color) {
@@ -397,4 +398,133 @@ test('Shot-to-sector mapping handles all fixture labels and no-label fallback ho
   const reducedPanel = renderReplayPanel({ m: match, replaySeq: seqWithShot, replaySpeed: 1, replayTick: 3 }, true)
   assert.match(reducedPanel, /Still frame \(reduced motion\)/)
   assert.doesNotMatch(reducedPanel, /animateMotion/)
+})
+
+test('Team names and chase states are derived cleanly across demo, 2024 replay, innings break, chase finish, and tie', () => {
+  const extraKeys = { wides: 'wide', noballs: 'noBall', byes: 'bye', legbyes: 'legBye' }
+  const deliveries2024 = []
+  let seq = 0
+  const totals = [0, 0]
+  const wkts = [0, 0]
+  const legals = [0, 0]
+  for (const [i, innings] of record.innings.entries()) {
+    const inn = i + 1
+    for (const over of innings.overs) {
+      for (const b of over.deliveries) {
+        seq++
+        const extras = {}
+        for (const [k, v] of Object.entries(b.extras ?? {})) extras[extraKeys[k]] = v
+        totals[i] += b.runs.total
+        wkts[i] += b.wickets?.length ?? 0
+        if (!b.extras?.wides && !b.extras?.noballs) legals[i]++
+        deliveries2024.push({
+          seq,
+          innings: inn,
+          over: over.over + 1,
+          batter: b.batter,
+          bowler: b.bowler,
+          nonStriker: b.non_striker,
+          bat: b.runs.batter,
+          extras,
+          total: totals[i],
+          wickets: wkts[i],
+          label: `${over.over}.${((legals[i] - 1) % 6) + 1}`,
+          overs: `${Math.floor(legals[i] / 6)}.${legals[i] % 6}`,
+          wicket: b.wickets?.[0] ? { player: b.wickets[0].player_out, kind: b.wickets[0].kind } : null,
+          commentary: `${b.bowler} to ${b.batter}.`,
+        })
+      }
+    }
+  }
+  const replayM = {
+    id: 'wc2024',
+    overs: 20,
+    start: 1,
+    teams: record.innings.map((i) => ({ name: i.team })),
+    deliveries: deliveries2024,
+    cycle: 1,
+    counts: [0, 0],
+    chat: [],
+    predictions: [],
+    leaderboard: [],
+    summaries: [],
+  }
+  const inn1Count = deliveries2024.filter((d) => d.innings === 1).length
+
+  // 1st innings active on both fixtures
+  const demo1 = hero(getMatch(match, 10))
+  assert.equal(demo1.innings, '1st innings')
+  assert.equal(demo1.chase, 'Australia batting')
+  const wc1 = hero(getMatch(replayM, 10))
+  assert.equal(wc1.innings, '1st innings')
+  assert.equal(wc1.chase, 'India batting')
+
+  // Exact innings break (after 1st innings ends, before ball 1 of 2nd innings)
+  const demoBreak = hero(getMatch(match, match.deliveries.filter((d) => d.innings === 1).length))
+  assert.equal(demoBreak.innings, '2nd innings')
+  assert.equal(demoBreak.chase, 'India need 182 off 120')
+  const wcBreak = hero(getMatch(replayM, inn1Count))
+  assert.equal(wcBreak.innings, '2nd innings')
+  assert.equal(wcBreak.chase, 'South Africa need 177 off 120')
+
+  // Mid-chase 2024 boundary renders chasing team name ("South Africa need X more"), never hardcoded India
+  const saFourSeq = deliveries2024.find((d) => d.innings === 2 && d.bat === 4).seq
+  const wcMid = { ...replayM, deliveries: deliveries2024.slice(0, saFourSeq) }
+  const wcOverview = view({
+    path: '/',
+    m: wcMid,
+    s: getMatch(wcMid),
+    shown: 20,
+    choices: {},
+    drafts: {},
+    busy: {},
+    questions: [],
+    serverOffsetMs: 0,
+  })
+  assert.match(wcOverview, /South Africa need \d+ more\./)
+  assert.doesNotMatch(wcOverview, /India need \d+/)
+
+  // Chase finished on both fixtures
+  const demoDone = hero(getMatch(match))
+  assert.equal(demoDone.innings, 'Result')
+  assert.equal(demoDone.chase, 'Australia won by 2 runs')
+  const wcDone = hero(getMatch(replayM))
+  assert.equal(wcDone.innings, 'Result')
+  assert.equal(wcDone.chase, 'India won by 7 runs')
+
+  // Constructed tie scenario with custom team names
+  const tieMatch = {
+    id: 'tie-test',
+    overs: 1,
+    teams: [{ name: 'Team Alpha', code: 'ALP' }, { name: 'Team Beta', code: 'BET' }],
+    deliveries: [
+      ...Array.from({ length: 6 }, (_, i) => ({
+        seq: i + 1,
+        innings: 1,
+        over: 1,
+        batter: 'A1',
+        nonStriker: 'A2',
+        bowler: 'B1',
+        bat: i === 0 ? 4 : 0,
+        extras: {},
+        total: 4,
+        label: `0.${i + 1}`,
+      })),
+      ...Array.from({ length: 6 }, (_, i) => ({
+        seq: i + 7,
+        innings: 2,
+        over: 1,
+        batter: 'B2',
+        nonStriker: 'B3',
+        bowler: 'A3',
+        bat: i === 0 ? 4 : 0,
+        extras: {},
+        total: 4,
+        label: `0.${i + 1}`,
+      })),
+    ],
+  }
+  const tieHero = hero(getMatch(tieMatch))
+  assert.equal(tieHero.innings, 'Result')
+  assert.equal(tieHero.chase, 'Match tied')
 })

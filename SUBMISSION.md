@@ -15,7 +15,7 @@
 ## Five things to inspect first
 
 1. Open `/live` and `/scorecard`. Compare runs, wickets, legal-ball overs, CRR/RRR, and over chips after a wide vs a legal delivery.
-2. Disconnect or wait across reconnect, then inspect `/ws?matchId=demo&since=LAST` and `/api/matches/demo/balls?since=LAST` to confirm ordered catch-up with zero gaps or duplicates (plus `/scorecard` offline reload via service worker `krikbuzz-helmets-v6`).
+2. Disconnect or wait across reconnect, then inspect `/ws?matchId=demo&since=LAST` and `/api/matches/demo/balls?since=LAST` to confirm ordered catch-up with zero gaps or duplicates (plus `/scorecard` offline reload via service worker `krikbuzz-jersey-v12`).
 3. On `/predict`, pick a bucket (`0-5`, `6-10`, `11+`) for the next over and confirm first-ball lock (even on a wide), `409` duplicate rejection (tested `1/10` on parallel race), `10/3/0` settlement, and personal rank on `/leaderboard` (sample fans off).
 4. On `/chat` in two tabs, verify real-time fan chat, `422` abuse blocking (never stored in DB or broadcast), and the 5-messages-per-10-seconds `429` limit.
 5. On `/ask`, ask `"Who is the top scorer?"` (facts match `/scorecard` at pinned `seq`) and `"What is the weather?"` (number-free refusal).

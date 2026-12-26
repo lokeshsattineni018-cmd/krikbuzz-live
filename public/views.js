@@ -252,8 +252,8 @@ export function stripData(s, m = null) {
   const strike = s.done || inningsEnded ? null : slotInfo.striker
   const batTeamIdx = s.inChase ? 1 : 0
   const bowlTeamIdx = s.inChase ? 0 : 1
-  const batCode = (s.inChase ? s.batting?.code : s.defending?.code) || (batTeamIdx === 1 ? 'IND' : 'AUS')
-  const bowlCode = (s.inChase ? s.defending?.code : s.batting?.code) || (bowlTeamIdx === 1 ? 'IND' : 'AUS')
+  const batCode = (s.inChase ? s.batting?.code || s.batting?.name : s.defending?.code || s.defending?.name) || (batTeamIdx === 1 ? 'IND' : 'AUS')
+  const bowlCode = (s.inChase ? s.defending?.code || s.defending?.name : s.batting?.code || s.batting?.name) || (bowlTeamIdx === 1 ? 'IND' : 'AUS')
 
   const batSlots = [0, 1].map((slotIdx) => {
     const name = slotInfo.slots[slotIdx]
@@ -787,14 +787,17 @@ export function resultCard(v) {
 }
 function ballRow(d, m, overNote = '', active = false, reversed = false) {
   const target = m.deliveries.findLast((b) => b.innings === 1)?.total + 1
+  const chaseTeam = m.teams?.[1]?.name
   const tail =
-    d.innings === 2 && d.bat >= 4 && d.total < target ? ' India need ' + (target - d.total) + ' more.' : ''
+    d.innings === 2 && d.bat >= 4 && d.total < target && chaseTeam
+      ? ' ' + chaseTeam + ' need ' + (target - d.total) + ' more.'
+      : ''
   const out = dismissalDetail(d)
   const wBadge = d.wicket
     ? '<em class="wicket-tag">Out · ' + esc(d.wicket.player + ' (' + out + ')') + '</em>'
     : ''
   const isReal = Boolean(m?.id && m.id !== 'demo')
-  const batTeam = m.teams?.[d.innings - 1]?.code || (d.innings === 2 ? 'IND' : 'AUS')
+  const batTeam = m.teams?.[d.innings - 1]?.code || m.teams?.[d.innings - 1]?.name || (d.innings === 2 ? 'IND' : 'AUS')
   const wJersey = d.wicket
     ? '<span class="feed-jersey-wrap">' +
       PlayerJersey({
@@ -1342,9 +1345,20 @@ function chat(v) {
     (!m.chat.length ? '<div class="blank">Be the first to react to this delivery.</div>' : '') +
     '</div>' +
     '<div class="quick">' +
-    ['SIX!', 'What a shot!', 'India!', 'Come on, Aus!']
-      .map((t, i) => '<button data-quick="' + t + '">' + (i > 1 ? flag(i === 2) : '') + t + '</button>')
-      .join('') +
+    (() => {
+      const t0 = m.teams?.[0],
+        t1 = m.teams?.[1]
+      const aLabel = t0?.code === 'AUS' ? 'Aus' : t0?.code || t0?.name || 'Aus'
+      const bLabel = t1?.name || 'India'
+      return [
+        { text: 'SIX!', f: '' },
+        { text: 'What a shot!', f: '' },
+        { text: bLabel + '!', f: t1?.code === 'IND' ? flag(true) : '' },
+        { text: 'Come on, ' + aLabel + '!', f: t0?.code === 'AUS' ? flag(false) : '' },
+      ]
+        .map((q) => '<button data-quick="' + esc(q.text) + '">' + q.f + esc(q.text) + '</button>')
+        .join('')
+    })() +
     '</div>' +
     compose(v, false) +
     '</section>' +
@@ -1362,9 +1376,7 @@ function ask(v) {
   const qs = [
     item?.question === 'Who is the top scorer?'
       ? 'What’s the current run rate?'
-      : v.s.inChase
-        ? 'Who is India’s top scorer?'
-        : 'Who is Australia’s top scorer?',
+      : 'Who is ' + (v.s.inChase ? v.s.batting.name : v.s.defending.name) + '’s top scorer?',
     'How many runs this over?',
     'What’s the current partnership?',
     v.s.active.falls.length ? 'Who took the last wicket?' : 'How many sixes?',

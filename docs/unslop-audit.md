@@ -144,3 +144,6 @@ Replaced the `.sky` blue wash and helmet radial halo with calm `--surface-1` (`#
 
 ### Pass 3 · Icons
 Standardized UI icons in `public/icons.js` to uniform `stroke-width="1.6"`, retired the duplicate CSS `clip-path` `.wave` rule in favor of one shared `icon('ask')` SVG across header and Ask views, dropped the redundant decorative `h2` bars icon on `Predict over N`, and collapsed icon dimensions onto three tokens (`14px` micro markers, `16px` actions, `18px` header icon buttons) via zero-specificity `:where(...)`. Verified `13/13` presentation + Playwright checks (`0` regressions) and confirmed `Ask` (`20px`/`18px`) + `Overview` captures.
+
+### Pass 4 · Copy
+Removed hardcoded team strings (`ballRow` `'India need'`, `app.js` new-match toast, `#status` title, `ask`/`chat` team labels) so `m.teams` drives every live state including 2024 Cricsheet (`South Africa` kit `#0B6E4F`) and tie/innings-break cases. Cleaned `public/index.html` footer to plain `"Jersey artwork: SVG Repo"`, flagged `UNVERIFIED` `NOTES.md` licence approval as a release blocker in `docs/requirements.md`, and updated stale `krikbuzz-helmets-v6` in `SUBMISSION.md` to `krikbuzz-jersey-v12`. Verified `35/35` match/presentation/deployment/Playwright tests and `npm run build`.
