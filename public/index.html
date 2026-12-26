@@ -8,8 +8,22 @@
     <link rel="icon" href="/k.svg" />
     <link rel="apple-touch-icon" href="/assets/k192.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="preload" as="image" href="/assets/helmets.webp" />
+    <link
+      rel="preload"
+      as="image"
+      type="image/avif"
+      imagesrcset="/assets/helmet-india-160.avif 160w, /assets/helmet-india-280.avif 280w, /assets/helmet-india-400.avif 400w, /assets/helmet-india-640.avif 640w, /assets/helmet-india-991.avif 991w"
+      imagesizes="(max-width: 900px) 28vw, 29.55vw"
+    />
+    <link
+      rel="preload"
+      as="image"
+      type="image/avif"
+      imagesrcset="/assets/helmet-aus-160.avif 160w, /assets/helmet-aus-280.avif 280w, /assets/helmet-aus-400.avif 400w, /assets/helmet-aus-640.avif 640w, /assets/helmet-aus-991.avif 991w"
+      imagesizes="(max-width: 900px) 28vw, 29.55vw"
+    />
     <link rel="preload" as="font" href="/fonts/Inter_400Regular.ttf" type="font/ttf" crossorigin />
+    <link rel="preload" as="font" href="/fonts/Inter_700Bold.ttf" type="font/ttf" crossorigin />
     <link rel="stylesheet" href="/styles.css" />
     <script type="module" src="/app.js"></script>
   </head>
@@ -17,7 +31,9 @@
     <a class="skip" href="#content">Skip to match details</a>
     <header>
       <div class="wrap top">
-        <a href="/" class="brand" aria-label="Krikbuzz Live"><img src="/k.svg" alt="" />krikbuzz</a>
+        <a href="/" class="brand" aria-label="Krikbuzz Live"
+          ><img src="/k.svg" alt="" width="39" height="38" />krikbuzz</a
+        >
         <nav id="desktop" aria-label="Match pages"></nav>
         <div class="actions">
           <a href="/ask" class="ask-link"><span class="wave" aria-hidden="true"></span>Ask the match</a>
@@ -34,8 +50,50 @@
     <main>
       <section class="sky" aria-label="Live match scoreboard">
         <div class="stadium wrap">
-          <div class="helmet india" aria-hidden="true"><div></div></div>
-          <div class="helmet australia" aria-hidden="true"><div></div></div>
+          <div class="helmet india" aria-hidden="true">
+            <picture>
+              <source
+                type="image/avif"
+                srcset="/assets/helmet-india-160.avif 160w, /assets/helmet-india-280.avif 280w, /assets/helmet-india-400.avif 400w, /assets/helmet-india-640.avif 640w, /assets/helmet-india-991.avif 991w"
+                sizes="(max-width: 900px) 28vw, 29.55vw"
+              />
+              <source
+                type="image/webp"
+                srcset="/assets/helmet-india-160.webp 160w, /assets/helmet-india-280.webp 280w, /assets/helmet-india-400.webp 400w, /assets/helmet-india-640.webp 640w, /assets/helmet-india-991.webp 991w"
+                sizes="(max-width: 900px) 28vw, 29.55vw"
+              />
+              <img
+                src="/assets/helmet-india-400.webp"
+                width="991"
+                height="793"
+                alt=""
+                decoding="async"
+                fetchpriority="high"
+              />
+            </picture>
+          </div>
+          <div class="helmet australia" aria-hidden="true">
+            <picture>
+              <source
+                type="image/avif"
+                srcset="/assets/helmet-aus-160.avif 160w, /assets/helmet-aus-280.avif 280w, /assets/helmet-aus-400.avif 400w, /assets/helmet-aus-640.avif 640w, /assets/helmet-aus-991.avif 991w"
+                sizes="(max-width: 900px) 28vw, 29.55vw"
+              />
+              <source
+                type="image/webp"
+                srcset="/assets/helmet-aus-160.webp 160w, /assets/helmet-aus-280.webp 280w, /assets/helmet-aus-400.webp 400w, /assets/helmet-aus-640.webp 640w, /assets/helmet-aus-991.webp 991w"
+                sizes="(max-width: 900px) 28vw, 29.55vw"
+              />
+              <img
+                src="/assets/helmet-aus-400.webp"
+                width="991"
+                height="793"
+                alt=""
+                decoding="async"
+                fetchpriority="high"
+              />
+            </picture>
+          </div>
           <div class="live-status"><span id="status">Connecting</span><span id="innings"></span></div>
           <h1 id="teams">India &nbsp; v &nbsp; Australia</h1>
           <div class="scoreline" role="status" aria-atomic="true">

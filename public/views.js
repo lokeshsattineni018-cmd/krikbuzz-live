@@ -1,4 +1,5 @@
-import { icon, flag, playerSvg } from './icons.js'
+import { icon, flag, PlayerAvatar, canonicalPlayerId } from './icons.js'
+export { PlayerAvatar }
 import { ballLabel, getMatch, legal, partnership, striker, value } from './score.mjs'
 export const pages = ['/', '/scorecard', '/predict', '/leaderboard', '/chat', '/ask']
 const range = ['0-5', '6-10', '11+']
@@ -201,6 +202,8 @@ export function strip(s) {
   players.sort((a, b) => Number(b.name === strike) - Number(a.name === strike))
   const batTeamIdx = s.inChase ? 1 : 0
   const bowlTeamIdx = s.inChase ? 0 : 1
+  const batCode = (s.inChase ? s.batting?.code : s.defending?.code) || (batTeamIdx === 1 ? 'IND' : 'AUS')
+  const bowlCode = (s.inChase ? s.defending?.code : s.batting?.code) || (bowlTeamIdx === 1 ? 'IND' : 'AUS')
   const bowler = last && a.bowlers?.find((p) => p.name === last.bowler)
   const stand = partnership(a)
   const lastFall = a.falls?.at(-1)
@@ -213,12 +216,29 @@ export function strip(s) {
     players
       .map((b) => {
         const onStrike = b.name === strike && !s.done
+        const pid = canonicalPlayerId(b.name, batCode)
         return (
-          '<div class="striker player-card' +
+          '<button type="button" class="striker player-card' +
           (onStrike ? ' on-strike' : '') +
+          '" data-action="player" data-player-id="' +
+          esc(pid) +
+          '" data-player-name="' +
+          esc(b.name) +
+          '" data-team-code="' +
+          esc(batCode) +
+          '" data-team-idx="' +
+          batTeamIdx +
+          '" data-role="' +
+          (onStrike ? 'batter (on strike)' : 'batter') +
           '">' +
-          playerSvg(batTeamIdx, b.name) +
-          '<div class="player-meta"><b>' +
+          PlayerAvatar({
+            id: pid,
+            name: b.name,
+            team: batCode,
+            role: onStrike ? 'batter on strike' : 'batter',
+            size: 64,
+          }) +
+          '<span class="player-meta"><b>' +
           esc(b.name) +
           (onStrike ? '*' : '') +
           '</b><span class="player-score"><strong>' +
@@ -226,28 +246,49 @@ export function strip(s) {
           '</strong> <small>(' +
           b.b +
           ')</small>' +
-          (onStrike ? '<i class="role-badge bat" title="On strike" aria-hidden="true">' + icon('bat') + '</i>' : '') +
-          '</span></div></div>'
+          (onStrike
+            ? '<i class="role-badge bat" title="On strike" aria-hidden="true">' + icon('bat') + '</i>'
+            : '') +
+          '</span></span></button>'
         )
       })
       .join('') +
     (bowler
-      ? '<div class="strip-bowler player-card">' +
-        playerSvg(bowlTeamIdx, bowler.name) +
-        '<div class="player-meta"><b>' +
-        esc(bowler.name) +
-        '<i class="role-badge ball" title="Bowling" aria-hidden="true">' +
-        icon('ball') +
-        '</i></b><span class="player-score"><strong>' +
-        bowler.w +
-        '–' +
-        bowler.r +
-        '</strong> <small>(' +
-        esc(bowler.o) +
-        ')</small></span><small class="bowl-figs">' +
-        esc(bowler.o + '–' + bowler.m + '–' + bowler.r + '–' + bowler.w) +
-        (bowler.econ ? ' · Econ ' + esc(bowler.econ) : '') +
-        '</small></div></div>'
+      ? (() => {
+          const bid = canonicalPlayerId(bowler.name, bowlCode)
+          return (
+            '<button type="button" class="strip-bowler player-card" data-action="player" data-player-id="' +
+            esc(bid) +
+            '" data-player-name="' +
+            esc(bowler.name) +
+            '" data-team-code="' +
+            esc(bowlCode) +
+            '" data-team-idx="' +
+            bowlTeamIdx +
+            '" data-role="bowler">' +
+            PlayerAvatar({
+              id: bid,
+              name: bowler.name,
+              team: bowlCode,
+              role: 'bowler',
+              size: 64,
+            }) +
+            '<span class="player-meta"><b>' +
+            esc(bowler.name) +
+            '<i class="role-badge ball" title="Bowling" aria-hidden="true">' +
+            icon('ball') +
+            '</i></b><span class="player-score"><strong>' +
+            bowler.w +
+            '–' +
+            bowler.r +
+            '</strong> <small>(' +
+            esc(bowler.o) +
+            ')</small></span><small class="bowl-figs">' +
+            esc(bowler.o + '–' + bowler.m + '–' + bowler.r + '–' + bowler.w) +
+            (bowler.econ ? ' · Econ ' + esc(bowler.econ) : '') +
+            '</small></span></button>'
+          )
+        })()
       : '') +
     '</div>' +
     '<div class="strip-over-row">' +
@@ -277,6 +318,76 @@ export function strip(s) {
         esc(ballLabel(last)) +
         '</span>'
       : '') +
+    '</div>'
+  )
+}
+export function renderPlayerSheet(m, s, { id, name, teamCode, teamIdx, role = '' }) {
+  const idx = Number(teamIdx)
+  const team = m?.teams?.[idx] || { name: teamCode, code: teamCode }
+  const sideBat = s?.scores?.[idx]
+  const sideBowl = s?.scores?.[idx === 1 ? 0 : 1]
+  const bat = sideBat?.batters?.find((b) => b.name === name)
+  const bowl = sideBowl?.bowlers?.find((p) => p.name === name)
+  const wktBall = bat?.out && sideBat?.groups?.flatMap((g) => g.deliveries).find((d) => d.wicket?.player === name)
+  const status = bat ? (bat.out ? dismissalDetail(wktBall) || bat.out : 'Not out') : ''
+  return (
+    '<div class="player-sheet">' +
+    '<div class="player-sheet-head">' +
+    PlayerAvatar({
+      id: id || canonicalPlayerId(name, team.code),
+      name,
+      team: team.code,
+      role,
+      size: 128,
+      className: 'player-sheet-avatar',
+    }) +
+    '<div><div class="player-sheet-team">' +
+    flag(idx === 1) +
+    '<span>' +
+    esc(team.name) +
+    '</span></div><h3>' +
+    esc(name) +
+    '</h3><p class="player-sheet-role">' +
+    esc(role || 'Player') +
+    '</p></div></div>' +
+    (bat
+      ? '<div class="player-sheet-block"><h4>Batting · ' +
+        esc(status) +
+        '</h4><dl class="player-stats">' +
+        '<div><dt>Runs</dt><dd>' +
+        bat.r +
+        '</dd></div>' +
+        '<div><dt>Balls</dt><dd>' +
+        bat.b +
+        '</dd></div>' +
+        '<div><dt>4s / 6s</dt><dd>' +
+        bat.fours +
+        ' / ' +
+        bat.sixes +
+        '</dd></div>' +
+        '<div><dt>SR</dt><dd>' +
+        esc(bat.sr ?? '—') +
+        '</dd></div></dl></div>'
+      : '') +
+    (bowl
+      ? '<div class="player-sheet-block"><h4>Bowling</h4><dl class="player-stats">' +
+        '<div><dt>Overs</dt><dd>' +
+        esc(bowl.o) +
+        '</dd></div>' +
+        '<div><dt>Maidens</dt><dd>' +
+        bowl.m +
+        '</dd></div>' +
+        '<div><dt>Runs</dt><dd>' +
+        bowl.r +
+        '</dd></div>' +
+        '<div><dt>Wickets</dt><dd>' +
+        bowl.w +
+        '</dd></div>' +
+        '<div><dt>Econ</dt><dd>' +
+        esc(bowl.econ ?? '—') +
+        '</dd></div></dl></div>'
+      : '') +
+    '<p class="player-sheet-note">Figures computed strictly from recorded deliveries in this match.</p>' +
     '</div>'
   )
 }

@@ -14,8 +14,11 @@ import {
   shotSector,
   replayModel,
   renderReplayPanel,
+  renderPlayerSheet,
+  PlayerAvatar,
   feedMeta,
 } from '../public/views.js'
+import { canonicalPlayerId, playerInitials } from '../public/icons.js'
 import { getMatch, partnership } from '../public/score.mjs'
 import { start } from '../server/index.mjs'
 import match from '../src/match.json' with { type: 'json' }
@@ -209,7 +212,7 @@ test('Feed renders over summaries, filters, wicket card, strip bowler, between-m
   }
   const sLive = getMatch(liveM)
   const stripHtml = strip(sLive)
-  assert.match(stripHtml, /player-svg/)
+  assert.match(stripHtml, /svg[^>]*class="player-avatar"/)
   assert.match(stripHtml, /role-badge bat/)
   assert.match(stripHtml, /role-badge ball/)
   assert.match(stripHtml, /J\. Hart/)
@@ -218,6 +221,34 @@ test('Feed renders over summaries, filters, wicket card, strip bowler, between-m
   assert.match(stripHtml, /P’ship:/)
   assert.match(stripHtml, /Last Wkt:/)
   assert.match(stripHtml, /Last ball/)
+
+  const indAvatar = PlayerAvatar({ id: 'ind:d-rao', name: 'D. Rao', team: 'IND', role: 'batter', size: 64 })
+  assert.equal(indAvatar, PlayerAvatar({ id: 'ind:d-rao', name: 'D. Rao', team: 'IND', role: 'batter', size: 64 }))
+  assert.match(indAvatar, /viewBox="0 0 64 64"/)
+  assert.match(indAvatar, /role="img" aria-label="D\. Rao \(IND\) batter"/)
+  assert.match(indAvatar, /<title>D\. Rao \(IND\) batter<\/title>/)
+  assert.match(indAvatar, />DR<\/text>/)
+  assert.doesNotMatch(indAvatar, /<image\b/)
+  assert.equal(playerInitials('D. Rao'), 'DR')
+  assert.equal(canonicalPlayerId('D. Rao', 'IND'), 'ind:d-rao')
+
+  const sheetHtml = renderPlayerSheet(liveM, sLive, {
+    id: 'aus:j-hart',
+    name: 'J. Hart',
+    teamCode: 'AUS',
+    teamIdx: 0,
+    role: 'bowler',
+  })
+  assert.match(sheetHtml, /width="128" height="128"/)
+  assert.match(sheetHtml, /3\.3/)
+  assert.match(sheetHtml, /9\.71/)
+
+  const htmlIndex = file('index.html')
+  assert.match(htmlIndex, /type="image\/avif"/)
+  assert.match(htmlIndex, /type="image\/webp"/)
+  assert.match(htmlIndex, /srcset="/)
+  assert.match(htmlIndex, /width="991"\s+height="793"/)
+  assert.match(htmlIndex, /<img src="\/k\.svg" alt="" width="39" height="38"/)
 
   const baseState = {
     m: liveM,

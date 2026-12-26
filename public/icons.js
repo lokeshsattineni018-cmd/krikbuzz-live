@@ -75,32 +75,138 @@ const flag = (ind = true) =>
           )
           .join('')}`
   }</svg>`
-const hashName = (s = '') => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
-const HAIR = [
-  'M15.4 20.5c-.2-7.2 3.8-11.5 8.6-11.5s8.8 4.3 8.6 11.5c-1.1-3.5-3.4-5.4-6.2-5.6-2.2-.2-3.4 1.1-4.8 1.1-2 0-4.3-1-6.2 4.5Z',
-  'M15 20.2c-.2-7 3.6-11.4 9-11.4s9.2 4.4 9 11.4c-1.4-4-4.2-5.6-9-5.6s-7.6 1.6-9 5.6Z',
-  'M15.4 20.4c-.1-7.1 3.7-11.5 8.6-11.5 4.9 0 8.7 4.4 8.6 11.5-1.6-3.6-4.1-4.6-6.9-4.5-2.6.1-3.5-1.2-5.6-1-2.2.2-3.6 2.1-4.7 5.5Z',
+const escSvg = (s = '') =>
+  String(s).replace(/[&<>"']/g, (v) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[v])
+
+const stableHash = (id = '') => {
+  let h = 2166136261
+  const s = String(id).trim().toLowerCase()
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619)
+  return h >>> 0
+}
+
+export const playerInitials = (name = '') => {
+  const parts = String(name)
+    .replace(/[^a-zA-Z0-9\s]/g, ' ')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+  if (!parts.length) return 'P'
+  if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase()
+  return (parts[0][0] + parts.at(-1)[0]).toUpperCase()
+}
+
+export const canonicalPlayerId = (name = '', team = '') =>
+  [team, name]
+    .filter(Boolean)
+    .join(':')
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9:]+/g, '-')
+
+const KIT_THEMES = {
+  IND: { bg: '#e8f1ff', ring: '#bfd5fc', jersey: '#1254d4', trim: '#f97316', hat: '#0e47b5', ink: '#ffffff' },
+  AUS: { bg: '#fbf6dc', ring: '#e4d692', jersey: '#ecc018', trim: '#0f6d43', hat: '#0f6d43', ink: '#0b3522' },
+}
+const DEFAULT_KIT = {
+  bg: '#eef2f7',
+  ring: '#cbd5e1',
+  jersey: '#334155',
+  trim: '#0284c7',
+  hat: '#1e293b',
+  ink: '#ffffff',
+}
+
+const SKIN_TONES = [
+  ['#f4c7a6', '#e2ad87'],
+  ['#eab28b', '#d49870'],
+  ['#d8976e', '#be7d55'],
+  ['#f8d3b8', '#e3b899'],
+  ['#c5845d', '#a96b47'],
 ]
-const SKIN = ['#f2c2a2', '#e4ab86', '#f6cdb2', '#d7966d']
-const playerSvg = (teamIdx = 1, name = '') => {
-  const h = hashName(name)
-  const ind = teamIdx === 1
-  const bg = ind ? '#eef4ff' : '#fef9e7'
-  const jersey = ind ? '#1455cf' : '#f2c21a'
-  const trim = ind ? '#f97316' : '#15803d'
-  const skin = SKIN[h % SKIN.length]
-  const hair = HAIR[(h >> 2) % HAIR.length]
+const HAIR_INK = ['#182234', '#2d231e', '#463329', '#1e293b']
+const HAIR_PATHS = [
+  'M23 24c0-6.8 4-9.5 9-9.5s9 2.7 9 9.5c-2.3-3-5.2-4.4-9-4.4s-6.7 1.4-9 4.4z',
+  'M22.5 23.5c0-6 4.1-9 9.5-9 5.5 0 9.5 3.1 9.5 9-2-2.2-4.5-3.4-7-3.4-3.1 0-6.8-1-12 3.4z',
+  'M22.5 24.2c-.3-5.9 2.9-9.7 8.4-10.2 6.2-.6 10.7 3 10.6 10.2-2.2-2.9-4.6-4.1-9.5-4.1-3.8 0-6.9 1.4-9.5 4.1z',
+  'M22.5 24c0-4.9 2-8.2 5-9.2 1.8-.6 6.2-.7 8.6.2 3.4 1.3 5.4 4.3 5.4 9-1.9-2.8-5.2-4.2-9.5-4.2s-7.6 1.4-9.5 4.2z',
+  'M22.8 23.6c.4-5.7 3.7-9.1 9.2-9.1 5.6 0 8.9 3.4 9.2 9.1-1.6-2.4-4-3.9-6.6-3.9-2.2 0-3.4 1.2-5.4 1.2-2.3 0-4.4-1-6.4 2.7z',
+]
+const HEADWEAR = ['none', 'cap', 'visor', 'sunhat']
+
+function headwearMarkup(kind, kit) {
+  if (kind === 'cap') {
+    return (
+      `<path fill="${kit.hat}" stroke="#0b1b34" stroke-width="1.8" d="M21.5 21.2C23 15 27 12.2 32 12.2s9 2.8 10.5 9Z"/>` +
+      `<path fill="${kit.trim}" stroke="#0b1b34" stroke-width="1.8" d="M21 21.2h23.5c0 1.4-1.3 2.3-3 2.3H21Z"/>` +
+      `<circle cx="32" cy="17" r="1.4" fill="${kit.trim}"/>`
+    )
+  }
+  if (kind === 'visor') {
+    return (
+      `<path fill="${kit.hat}" stroke="#0b1b34" stroke-width="1.8" d="M22.5 19.5h19v3h-19z"/>` +
+      `<path stroke="#0b1b34" stroke-width="1.8" d="M21 22.5h23.5"/>` +
+      `<path stroke="${kit.trim}" stroke-width="1.8" d="M26 21h12"/>`
+    )
+  }
+  if (kind === 'sunhat') {
+    return (
+      `<path fill="#f8fafc" stroke="#0b1b34" stroke-width="1.8" d="M23.5 20.5c1-5.2 4-7.8 8.5-7.8s7.5 2.6 8.5 7.8Z"/>` +
+      `<path stroke="${kit.hat}" stroke-width="2.2" d="M24 19.2h16"/>` +
+      `<ellipse cx="32" cy="21" rx="14" ry="2.2" fill="#f8fafc" stroke="#0b1b34" stroke-width="1.8"/>`
+    )
+  }
+  return ''
+}
+
+export function PlayerAvatar({
+  id,
+  name = '',
+  team = '',
+  role = '',
+  size = 64,
+  decorative = false,
+  className = '',
+} = {}) {
+  const key = id || canonicalPlayerId(name, team)
+  const h = stableHash(key)
+  const teamKey = String(team).trim().toUpperCase()
+  const kit =
+    teamKey === 'IND' || teamKey === 'INDIA'
+      ? KIT_THEMES.IND
+      : teamKey === 'AUS' || teamKey === 'AUSTRALIA'
+        ? KIT_THEMES.AUS
+        : DEFAULT_KIT
+  const [skin, shade] = SKIN_TONES[h % SKIN_TONES.length]
+  const hairInk = HAIR_INK[(h >>> 3) % HAIR_INK.length]
+  const hairPath = HAIR_PATHS[(h >>> 5) % HAIR_PATHS.length]
+  const wear = HEADWEAR[(h >>> 8) % HEADWEAR.length]
+  const initials = playerInitials(name)
+  const a11y = [name || 'Player', team ? `(${teamKey})` : '', role].filter(Boolean).join(' ')
+  const cls = ['player-avatar', className].filter(Boolean).join(' ')
+  const labelAttrs = decorative
+    ? 'aria-hidden="true"'
+    : `role="img" aria-label="${escSvg(a11y)}"`
   return (
-    `<svg viewBox="0 0 48 48" class="player-svg" aria-hidden="true">` +
-    `<rect width="48" height="48" rx="24" fill="${bg}"/>` +
-    `<path d="M8 48c1-9.6 6.8-14.5 16-14.5S39 38.4 40 48Z" fill="${jersey}"/>` +
-    `<path d="M18.2 33.9 24 38.8l5.8-4.9" fill="none" stroke="${trim}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>` +
-    `<rect x="20.8" y="28.4" width="6.4" height="6.8" rx="2.6" fill="${skin}"/>` +
-    `<ellipse cx="24" cy="21" rx="7.6" ry="9" fill="${skin}"/>` +
-    `<path d="${hair}" fill="#1f2937"/>` +
-    `<circle cx="21.2" cy="20.8" r="0.9" fill="#111827"/><circle cx="26.8" cy="20.8" r="0.9" fill="#111827"/>` +
-    `<path d="M21.8 24.7q2.2 1.4 4.4 0" fill="none" stroke="#9a5c45" stroke-width="1.2" stroke-linecap="round"/>` +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="${size}" height="${size}" class="${escSvg(cls)}" ${labelAttrs} fill="none" stroke-linecap="round" stroke-linejoin="round">` +
+    (decorative ? '' : `<title>${escSvg(a11y)}</title>`) +
+    `<circle cx="32" cy="32" r="29" fill="${kit.bg}" stroke="${kit.ring}" stroke-width="1.8"/>` +
+    `<path fill="${kit.jersey}" stroke="#0b1b34" stroke-width="1.8" d="M12 53a29 29 0 0 0 40 0c-2-9.5-10-13.5-20-13.5S14 43.5 12 53"/>` +
+    `<path stroke="${kit.trim}" stroke-width="2" d="M25.5 40.2 32 45l6.5-4.8"/>` +
+    `<rect x="28" y="34" width="8" height="7" rx="3" fill="${shade}" stroke="#0b1b34" stroke-width="1.8"/>` +
+    `<circle cx="22.5" cy="27" r="2.2" fill="${skin}" stroke="#0b1b34" stroke-width="1.8"/>` +
+    `<circle cx="41.5" cy="27" r="2.2" fill="${skin}" stroke="#0b1b34" stroke-width="1.8"/>` +
+    `<rect x="23" y="16" width="18" height="20" rx="9" fill="${skin}" stroke="#0b1b34" stroke-width="1.8"/>` +
+    (wear === 'cap' || wear === 'sunhat'
+      ? ''
+      : `<path fill="${hairInk}" stroke="#0b1b34" stroke-width="1.8" d="${hairPath}"/>`) +
+    `<circle cx="28" cy="25.8" r="1.15" fill="#0b1b34"/>` +
+    `<circle cx="36" cy="25.8" r="1.15" fill="#0b1b34"/>` +
+    `<path stroke="#0b1b34" stroke-width="1.8" d="M26.5 23.2h2.8m5.4 0h2.8m-8.1 7.3q2.6 1.8 5.2 0"/>` +
+    headwearMarkup(wear, kit) +
+    `<circle cx="32" cy="32" r="29" stroke="#0b1b34" stroke-width="1.8"/>` +
+    `<text x="32" y="54.2" fill="${kit.ink}" font-family="Inter,system-ui,sans-serif" font-size="8.2" font-weight="700" text-anchor="middle">${escSvg(initials)}</text>` +
     `</svg>`
   )
 }
-export { flag, icon, playerSvg }
+export { flag, icon }

@@ -11,6 +11,7 @@ import {
   ballMoment,
   renderMomentBanner,
   renderReplayPanel,
+  renderPlayerSheet,
   replayModel,
   nextMatchCountdown,
 } from './views.js'
@@ -593,6 +594,18 @@ function replay(seq, trigger = null) {
       el.setAttribute('aria-pressed', String(+el.dataset.seq === seq))
   }
 }
+function playerSheet(data) {
+  dialog(
+    data.playerName || 'Player',
+    renderPlayerSheet(v.m, v.s, {
+      id: data.playerId,
+      name: data.playerName,
+      teamCode: data.teamCode,
+      teamIdx: data.teamIdx,
+      role: data.role,
+    }),
+  )
+}
 function search() {
   dialog(
     'Search match',
@@ -830,6 +843,8 @@ async function click(b) {
       return alerts()
     case 'push':
       return enablePush()
+    case 'player':
+      return playerSheet(data)
     case 'filter':
       v.filter = data.filter || 'all'
       v.shown = 12
@@ -991,13 +1006,19 @@ loadScore()
 connect()
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {})
 
-// Keep the score still while the illustrated helmets follow a fine pointer.
+for (const img of $$('.helmet picture img')) {
+  const pic = img.parentElement
+  const done = () => pic?.classList.add('loaded')
+  if (img.complete && img.naturalWidth > 0) done()
+  else img.addEventListener('load', done, { once: true })
+}
+// Keep the score still while the illustrated helmets follow a fine pointer at integer pixels.
 const field = $('.stadium')
 field.addEventListener('pointermove', (e) => {
   if (e.pointerType !== 'mouse' || !motion()) return
   const r = field.getBoundingClientRect()
-  field.style.setProperty('--lean', ((e.clientX - r.left) / r.width - 0.5) * 12 + 'px')
-  field.style.setProperty('--lift', ((e.clientY - r.top) / r.height - 0.5) * 6 + 'px')
+  field.style.setProperty('--lean', Math.round(((e.clientX - r.left) / r.width - 0.5) * 12) + 'px')
+  field.style.setProperty('--lift', Math.round(((e.clientY - r.top) / r.height - 0.5) * 6) + 'px')
 })
 field.addEventListener('pointerleave', () => {
   field.style.removeProperty('--lean')
