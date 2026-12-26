@@ -148,7 +148,8 @@ function account() {
     b.removeAttribute('aria-expanded')
   }
   b.classList.toggle('avatar', !!v.user)
-  b.innerHTML = v.user ? initials(v.user.name) : 'Sign in'
+  const label = v.user ? initials(v.user.name) : 'Sign in'
+  if (b.innerHTML !== label) b.innerHTML = label
 }
 function shell() {
   const idx = pages.indexOf(v.path)
@@ -169,7 +170,29 @@ function shell() {
   document.title = pageTitle + ' · Krikbuzz'
   account()
 }
+// Account for keyboards that resize the viewport as well as those that overlay it.
+const viewport = window.visualViewport
+let restingHeight = window.innerHeight
+function syncKeyboard() {
+  const root = document.documentElement
+  const editing = document.activeElement?.matches('textarea, input:not([type=range])')
+  const height = viewport?.height ?? window.innerHeight
+  if (!editing) restingHeight = Math.max(height, window.innerHeight)
+  const gap = Math.max(0, window.innerHeight - height - (viewport?.offsetTop || 0))
+  const visible = editing && window.innerWidth <= 900 && (viewport?.scale ?? 1) === 1 &&
+    Math.max(restingHeight - height, gap) > 120
+  root.toggleAttribute('data-keyboard', Boolean(visible))
+  if (visible) root.style.setProperty('--keyboard-gap', gap + 'px')
+  else root.style.removeProperty('--keyboard-gap')
+}
+viewport?.addEventListener('resize', syncKeyboard)
+window.addEventListener('resize', syncKeyboard)
+document.addEventListener('focusin', syncKeyboard)
+document.addEventListener('focusout', () => requestAnimationFrame(syncKeyboard))
+
+let pageTransition
 function route(p, replace = false) {
+  const changed = p !== v.path
   if (!pages.includes(p) && !extraPages.includes(p)) return
   if (!replace && p !== v.path) history.pushState({}, '', p)
   if (modal.open) modal.close()
@@ -180,13 +203,14 @@ function route(p, replace = false) {
   shell()
   redraw(true)
   window.scrollTo(0, 0)
-  if (motion())
-    container.animate(
+  pageTransition?.cancel()
+  if (changed && motion())
+    pageTransition = container.animate(
       [
-        { opacity: 0.65, transform: 'translateY(4px)' },
+        { opacity: 0.75, transform: 'translateY(6px)' },
         { opacity: 1, transform: 'none' },
       ],
-      { duration: 160, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
+      { duration: 210, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
     )
   askExample()
 }
@@ -448,14 +472,14 @@ function score(animate = false) {
     const fresh = online && d.seq > lastHeroSeq && d.ts >= wsOpenedAt + v.serverOffsetMs && v.replaySeq == null
     if (fresh && prev !== fields.score) {
       const el = $('#score')
-      el.animate([{ transform: 'translateY(5px)', opacity: 0.8 }, { transform: 'none', opacity: 1 }],
+      el.animate([{ transform: 'translateY(3px)', opacity: 0.84 }, { transform: 'none', opacity: 1 }],
         { duration: 210, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
       if (d.wicket || d.bat === 4)
         el.animate([{ color: d.wicket ? 'var(--hero-wicket, #c92a3a)' : 'var(--hero-brand, #1447e6)' }, {}],
           { duration: d.wicket ? 520 : 400, easing: 'ease-out' })
     }
     const chips = $$('#strip .over-chip:not(.is-empty)')
-    chips[chips.length - 1]?.animate(
+    if (fresh) chips[chips.length - 1]?.animate(
       [
         { transform: 'scale(0.92)', opacity: 0.55 },
         { transform: 'none', opacity: 1 },
@@ -650,7 +674,10 @@ function redraw(reset = false, follow = false) {
     }
     form.querySelector('.send').disabled = !!v.busy[v.path]
   } else {
-    container.replaceChildren(template.content)
+    const incoming = template.content.childNodes
+    const unchanged = !reset && incoming.length === container.childNodes.length &&
+      [...incoming].every((node, index) => node.isEqualNode(container.childNodes[index]))
+    if (!unchanged) container.replaceChildren(template.content)
   }
   // Live counts, labels and aria-pressed change without changing the control.
   if (restore && !focus.isConnected) {
@@ -720,7 +747,11 @@ function connection(up, message = '') {
   online = up
   liveIndicator()
   document.body.classList.toggle('disconnected', !up)
-  $('#connect').textContent = message
+  const banner = $('#connect')
+  const state = up ? 'online' : navigator.onLine ? 'retry' : 'offline'
+  const text = state === 'offline' ? (v.s ? 'Offline · Last saved score' : 'Offline · Waiting for a connection') : message
+  if (banner.dataset.state !== state) banner.dataset.state = state
+  if (banner.textContent !== text) banner.textContent = text
 }
 function setData(data, reset = false) {
   // A slow snapshot must never displace a newer live delivery.

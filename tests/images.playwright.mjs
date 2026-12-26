@@ -1129,7 +1129,7 @@ test(
           overflow: document.documentElement.scrollWidth - window.innerWidth,
         }
       })
-      assert.ok(offScore.cacheKeys.includes('krikbuzz-layout-v18'), `Expected krikbuzz-layout-v18 in ${offScore.cacheKeys}`)
+      assert.ok(offScore.cacheKeys.includes('krikbuzz-layout-v24'), `Expected krikbuzz-layout-v24 in ${offScore.cacheKeys}`)
       assert.equal(offScore.brokenImgs, 0)
       assert.ok(offScore.fontsLoaded >= 4, `Expected >= 4 loaded Inter WOFF2 faces offline, got ${offScore.fontsLoaded}`)
       assert.ok(offScore.overflow <= 0)
