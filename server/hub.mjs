@@ -23,7 +23,7 @@ export function validOrigin(req, expected = process.env.APP_ORIGIN) {
 export function cursor(value) {
   return /^\d+$/.test(value) && Number.isSafeInteger(+value) ? +value : -1
 }
-export async function createHub(server, engine, redisUrl, channel, refresh) {
+export async function createHub(server, engine, redisUrl, channel, refresh, renewal) {
   const id = randomUUID(),
     wss = new WebSocketServer({ noServer: true, maxPayload: 2048, perMessageDeflate: false })
   let pub,
@@ -46,6 +46,9 @@ export async function createHub(server, engine, redisUrl, channel, refresh) {
         ws.cursor = msg.seq
       } else if (ws.replaying) continue
       send(ws, encoded)
+      // Finish the live batch first so clients get a full ball interval to resume.
+      if (msg.type === 'ball' && performance.now() >= ws.renewAt && msg.seq === engine.head().seq)
+        ws.close(1012, 'Reconnect using your last sequence')
     }
   }
   // Redis only signals committed rows. A gap, duplicate or dropped publish is recoverable from SQLite.
@@ -169,6 +172,7 @@ export async function createHub(server, engine, redisUrl, channel, refresh) {
       ws.alive = true
       ws.on('pong', () => (ws.alive = true))
       ws.on('message', () => ws.close(1008, 'Read-only connection'))
+      ws.renewAt = renewal ? performance.now() + renewal() : Infinity
       ws.cursor = since
       ws.replaying = true
       replay(ws)

@@ -1,4 +1,5 @@
 import test from 'node:test'
+import { once } from 'node:events'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { application } from '../cloud/server.mjs'
@@ -11,8 +12,8 @@ import { project } from '../cloud/match.mjs'
 import { seedAdmin } from '../scripts/seed-admin.mjs'
 import { connect } from '../cloud/postgres.mjs'
 
-async function launch(t, repo, gemini) {
-  const a = application(repo, gemini)
+async function launch(t, repo, gemini, renewal) {
+  const a = application(repo, gemini, renewal)
   await new Promise((r) => a.server.listen(0, '127.0.0.1', r))
   t.after(() => a.close())
   const host = '127.0.0.1:' + a.server.address().port
@@ -183,4 +184,26 @@ test('Cloud POST validation returns JSON and failed storage never issues a cooki
   assert.equal(response.status, 503)
   assert.equal(response.headers.get('set-cookie'), null)
   assert.deepEqual((await repo.read()).state.tables.users, [])
+})
+
+test('Cloud deadline closes after a live ball, never during replay, and preserves the resume cursor', async (t) => {
+  let now = Date.now()
+  const app = await launch(
+    t,
+    memory(() => now),
+    null,
+    () => 0,
+  )
+  const stream = await listen(app, 228)
+  const closed = once(stream.socket, 'close', { signal: AbortSignal.timeout(3000) })
+  await stream.until((rows) => rows.some((d) => d.seq === 230))
+  now += 2500
+  const [code] = await closed
+  assert.equal(code, 1012)
+  const seqs = (client) => client.messages.filter((d) => d.type === 'ball').map((d) => d.seq)
+  assert.deepEqual(seqs(stream), [229, 230, 231])
+  now += 5000
+  const resumed = await listen(app, seqs(stream).at(-1))
+  await resumed.until((rows) => rows.some((d) => d.seq === 233))
+  assert.deepEqual(seqs(resumed), [232, 233])
 })

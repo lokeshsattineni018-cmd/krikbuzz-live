@@ -35,7 +35,8 @@ async function notify(repo, state, d) {
   )
 }
 
-export function application(repo, gemini) {
+// Stagger retries ahead of the 300 s Vercel cutoff, leaving time for a live ball.
+export function application(repo, gemini, renewal = () => 270000 + Math.random() * 18000) {
   let snapshot
   async function read() {
     const row = await repo.read(snapshot?.revision)
@@ -140,7 +141,7 @@ export function application(repo, gemini) {
     }
     return messages
   }
-  const hub = createHub(server, stream, null, null, refresh)
+  const hub = createHub(server, stream, null, null, refresh, renewal)
   return {
     server,
     async close() {
