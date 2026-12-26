@@ -421,3 +421,86 @@ test('normalizePostgresUrl upgrades weak pg SSL aliases to verify-full and elimi
   ])
   assert.doesNotMatch(stdout + stderr, /SECURITY WARNING|sslmode=verify-full/)
 })
+
+test(
+  'cloud-admin cleanup backs up outside repo with 0600, previews dry-run, removes only qa-fan data via repo.write',
+  { skip: !process.env.KB_TEST_POSTGRES },
+  async (t) => {
+    const { cleanup } = await import('../scripts/cloud-admin.mjs')
+    const { mkdtempSync, readFileSync, rmSync, statSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const repo = await connect(process.env.KB_TEST_POSTGRES)
+    t.after(() => repo.close())
+
+    const backupDir = mkdtempSync(join(tmpdir(), 'kb-cleanup-'))
+    t.after(() => rmSync(backupDir, { recursive: true, force: true }))
+    const backupFile = join(backupDir, 'backup.json')
+
+    await repo.write(async (state, now) => {
+      const room = project(state, now)
+      try {
+        for (const t of ['likes', 'chat', 'picks', 'votes', 'sessions', 'subscriptions', 'limits', 'gemini_cache', 'gemini_requests', 'users']) {
+          room.db.run('DELETE FROM ' + t)
+        }
+        await seedAdmin(room.db, { ADMIN_EMAIL: 'admin@krikbuzz.live', ADMIN_PASSWORD: 'AdminPassword123!' })
+        room.db.run(
+          "INSERT INTO users(id,email,name,salt,password,role,bot) VALUES (2,'judge@gmail.com','Judge Fan','s','h','fan',0)",
+        )
+        room.db.run(
+          "INSERT INTO users(id,email,name,salt,password,role,bot) VALUES (3,'qa-fan-test-1@example.com','QA Fan 1','s','h','fan',0)",
+        )
+        room.db.run("INSERT INTO picks(cycle,innings,over_no,user,bucket,runs,points) VALUES (1,1,2,2,'0-5',5,10)")
+        room.db.run("INSERT INTO picks(cycle,innings,over_no,user,bucket,runs,points) VALUES (1,1,2,3,'11+',5,0)")
+        room.db.run("INSERT INTO chat(id,cycle,user,text,ts,seq) VALUES (1,1,2,'Keep judge message',1000,10)")
+        room.db.run("INSERT INTO chat(id,cycle,user,text,ts,seq) VALUES (2,1,3,'Remove qa-fan message',1001,11)")
+        room.db.run('INSERT INTO likes(message,user) VALUES (2,2)')
+        room.db.run('INSERT INTO likes(message,user) VALUES (1,3)')
+        room.db.run("INSERT INTO votes(cycle,user,team) VALUES (1,3,1)")
+        room.db.run("INSERT INTO sessions(hash,user,expires) VALUES ('tok-qa',3,?)", now + 60000)
+        room.db.run("INSERT INTO gemini_cache(id,result,expires) VALUES ('cache-1','{}',?)", now + 60000)
+        room.db.run("INSERT INTO gemini_requests(ts,units,kind) VALUES (?,1,'ask')", now)
+        state.balls[0].source = 'model'
+        state.balls[0].provider = 'gemini'
+        state.balls[0].commentary = 'Verified line.'
+        room.save()
+      } finally {
+        room.close()
+      }
+    })
+
+    await assert.rejects(cleanup(repo, { apply: false, backupPath: join(process.cwd(), 'bad-backup.json') }), /outside the repository/)
+
+    const dry = await cleanup(repo, { apply: false, backupPath: backupFile })
+    assert.equal(dry.mode, 'dry-run')
+    assert.equal(dry.backup.mode, '0600')
+    assert.equal(statSync(backupFile).mode & 0o777, 0o600)
+    assert.deepEqual(dry.remove.users.map((u) => u.email), ['qa-fan-test-1@example.com'])
+    assert.equal(dry.remove.counts.picks, 1)
+    assert.equal(dry.remove.counts.chat, 1)
+    assert.equal(dry.remove.counts.likes, 2)
+    assert.equal(dry.remove.counts.votes, 1)
+    assert.equal(dry.remove.counts.sessions, 1)
+
+    const applied = await cleanup(repo, { apply: true, backupPath: backupFile })
+    assert.equal(applied.mode, 'applied')
+    assert.deepEqual(applied.remaining.users.map((u) => u.email), ['admin@krikbuzz.live', 'judge@gmail.com'])
+    assert.equal(applied.remaining.picksTotal, 1)
+    assert.equal(applied.remaining.chatTotal, 1)
+    assert.equal(applied.preserved.geminiCacheEntries, 1)
+    assert.equal(applied.preserved.geminiRequestsCount, 1)
+
+    const { state: afterState, now } = await repo.read(0)
+    assert.equal(afterState.balls[0].provider, 'gemini')
+    const checkRoom = project(afterState, now)
+    try {
+      assert.equal(checkRoom.db.get('SELECT COUNT(*) AS n FROM likes').n, 0)
+      assert.equal(checkRoom.db.get('SELECT COUNT(*) AS n FROM votes').n, 0)
+      assert.equal(checkRoom.db.get('SELECT COUNT(*) AS n FROM sessions').n, 0)
+      const backedUp = JSON.parse(readFileSync(backupFile, 'utf8'))
+      assert.ok(backedUp.tables.users.length >= 3)
+    } finally {
+      checkRoom.close()
+    }
+  },
+)
