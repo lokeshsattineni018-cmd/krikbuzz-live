@@ -1223,7 +1223,7 @@ function compose(v, ask) {
     '">' +
     (ask
       ? wave
-      : '<button type="button" data-action="emoji" aria-label="Insert emoji">' +
+      : '<button type="button" data-action="emoji" aria-controls="fan-emoji" aria-expanded="false" aria-label="Insert emoji">' +
         icon('smile') +
         '</button>') +
     '<input id="draft" type="text" autocomplete="off" maxlength="' +
@@ -1281,70 +1281,55 @@ function poll(v) {
   )
 }
 function chat(v) {
-  const { m } = v,
-    d = m.deliveries.at(-1)
-  const event =
-    '<div class="event">' +
-    chip(d) +
-    '<b>' +
-    d.label +
-    '</b><span>' +
-    esc(d.commentary) +
-    '</span>' +
-    replayButton(d, true) +
-    '</div>'
-  const msgs = m.chat.map(
-    (msg) =>
-      '<div class="message">' +
-      avatar(msg) +
-      '<div><div><b>' +
-      esc(msg.name) +
-      '</b> <small>' +
-      (msg.bot ? 'Demo · ' : '') +
-      new Date(msg.ts).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }) +
-      '</small></div><p>' +
-      esc(msg.text) +
-      '</p></div><button aria-label="Like message from ' +
-      esc(msg.name) +
-      '" aria-pressed="' +
-      !!msg.liked +
-      '" data-like="' +
-      msg.id +
-      '">' +
-      icon('heart') +
-      ' ' +
-      msg.likes +
-      '</button></div>',
-  )
-  msgs.splice(m.chat.filter((q) => q.seq < d.seq).length, 0, event)
+  const { m, s } = v
+  const last = m.deliveries.at(-1)
+  const side = s.inChase ? s.batting : s.defending
+  const score = hero(s)
+  const moments = m.deliveries.filter(d => d.wicket || d.bat === 4 || d.bat === 6)
+  const start = m.chat[0]?.seq ?? moments.at(-3)?.seq ?? moments[0]?.seq
+  const events = moments.filter(d => d.seq >= start)
+  const lines = []
+  let cursor = 0
+  function addMoments(until) {
+    while (cursor < events.length && events[cursor].seq <= until) {
+      const d = events[cursor++]
+      const kind = d.wicket ? 'Wicket' : d.bat === 6 ? 'Six' : 'Four'
+      lines.push(`<div class="fan-event" data-entry="ball-${d.seq}" data-kind="${kind}">
+        <b>${kind}</b><span>${esc(d.label)} · ${esc(d.wicket?.player || d.batter || d.commentary)}</span>
+        ${replayButton(d, true)}</div>`)
+    }
+  }
+  for (const msg of m.chat) {
+    addMoments(msg.seq)
+    const time = new Date(msg.ts).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })
+    lines.push(`<article class="fan-line${msg.userId === v.user?.id ? ' fan-own' : ''}" data-entry="msg-${msg.id}">
+      ${avatar(msg)}<div class="fan-bubble"><div><b>${esc(msg.name)}</b>
+      <small>${msg.bot ? 'Demo · ' : ''}${time}</small></div><p>${esc(msg.text)}</p></div>
+      <button class="fan-heart" data-like="${msg.id}" aria-pressed="${!!msg.liked}"
+        aria-label="Like message from ${esc(msg.name)}, ${msg.likes} likes">${icon('heart')}${msg.likes || ''}</button>
+    </article>`)
+  }
+  addMoments(Infinity)
+  const quick = ['SIX!', 'What a shot!', ...m.teams.map(t => (t.code || t.name) + '!')]
   return (
-    '<div class="layout chat-grid"><section><div class="row head">' +
-    title('Fan chat') +
-    '<span>' +
-    icon('shield') +
-    'Moderated</span></div><div class="stream" aria-live="polite">' +
-    msgs.join('') +
-    (!m.chat.length ? '<div class="blank">Be the first to react to this delivery.</div>' : '') +
-    '</div>' +
-    '<div class="quick">' +
-    (() => {
-      const t0 = m.teams?.[0],
-        t1 = m.teams?.[1]
-      const aLabel = t0?.code === 'AUS' ? 'Aus' : t0?.code || t0?.name || 'Aus'
-      const bLabel = t1?.name || 'India'
-      return [
-        { text: 'SIX!', f: '' },
-        { text: 'What a shot!', f: '' },
-        { text: bLabel + '!', f: t1?.code === 'IND' ? flag(true) : '' },
-        { text: 'Come on, ' + aLabel + '!', f: t0?.code === 'AUS' ? flag(false) : '' },
-      ]
-        .map((q) => '<button data-quick="' + esc(q.text) + '">' + q.f + esc(q.text) + '</button>')
-        .join('')
-    })() +
-    '</div>' +
+    `<div class="layout chat-grid"><section class="fan-room">
+      <div class="row head">${title('Fan chat')}<span>${icon('shield')}Moderated</span></div>
+      <div class="fan-score"><strong>${esc(side.code || side.name)} ${esc(score.score)}</strong>
+        <span>${esc(score.overs)}</span><span>${esc(s.done ? score.chase : score.innings)}</span>
+        ${last ? replayButton(last, true) : ''}</div>
+      <div class="fan-window">
+        <div class="stream" role="log" aria-label="Fan conversation" tabindex="0" data-cycle="${m.cycle}">
+          ${lines.join('')}${m.chat.length ? '' : '<div class="blank" data-entry="empty">Start the conversation about this match.</div>'}
+        </div>
+        <button class="fan-new" hidden>New messages ↓</button>
+      </div>
+      <div class="quick">${quick.map(text => `<button data-quick="${esc(text)}">${esc(text)}</button>`).join('')}</div>
+      <div class="fan-feedback" role="status"></div>
+      <div id="fan-emoji" role="group" aria-label="Insert emoji" hidden>
+        ${['🏏','👏','❤️','🔥','🙌','😮','😂','🎯'].map(e => `<button data-insert="${e}">${e}</button>`).join('')}
+      </div>` +
     compose(v, false) +
-    '</section>' +
-    '<aside>' +
+    '</section><aside>' +
     poll(v) +
     prediction(v) +
     '<p class="hint">' +

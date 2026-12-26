@@ -475,6 +475,125 @@ function score(animate = false) {
   }
   lastHeroSeq = Math.max(lastHeroSeq, d?.seq || 0)
 }
+const pendingHearts = new Set()
+function fanFeedback(message) {
+  const feedback = $('.fan-feedback')
+  if (!feedback) return
+  feedback.textContent = message === 'Too many requests. Try again shortly.'
+    ? 'Give it a few seconds, then try again.'
+    : message === 'Keep the conversation respectful.'
+      ? 'Please rephrase your message to keep the chat friendly.'
+      : message
+}
+
+function syncConversation(stream, fresh, follow) {
+  const button = $('.fan-new')
+  if (stream.dataset.cycle !== fresh.dataset.cycle) {
+    stream.dataset.cycle = fresh.dataset.cycle
+    stream.replaceChildren(...fresh.children)
+    button.hidden = true
+    return stream.scrollHeight
+  }
+  const previous = new Map([...stream.children].map(node => [node.dataset.entry, node]))
+  const top = stream.getBoundingClientRect().top
+  const anchor = !follow && [...stream.children].find(node => node.getBoundingClientRect().bottom > top)
+  const before = anchor && anchor.getBoundingClientRect().top
+  const offset = stream.scrollTop
+  const additions = []
+  let current = stream.firstElementChild
+  for (const next of [...fresh.children]) {
+    const key = next.dataset.entry
+    const old = previous.get(key)
+    if (!old) {
+      stream.insertBefore(next, current)
+      if (key !== 'empty') additions.push(next)
+      continue
+    }
+    while (current && current !== old) {
+      const removed = current
+      current = current.nextElementSibling
+      removed.remove()
+    }
+    if (!old.isEqualNode(next)) {
+      const heart = $('.fan-heart', old)
+      const updated = $('.fan-heart', next)
+      if (heart && updated && old.querySelector('.fan-bubble').isEqualNode(next.querySelector('.fan-bubble'))) {
+        old.className = next.className
+        if (!heart.isEqualNode(updated)) {
+          heart.innerHTML = updated.innerHTML
+          heart.setAttribute('aria-pressed', updated.getAttribute('aria-pressed'))
+          heart.setAttribute('aria-label', updated.getAttribute('aria-label'))
+          if (motion()) heart.animate([{ transform: 'scale(.9)' }, { transform: 'scale(1.2)' }, {}], { duration: 220 })
+        }
+      } else old.replaceChildren(...next.childNodes)
+    }
+    current = old.nextElementSibling
+  }
+  while (current) {
+    const removed = current
+    current = current.nextElementSibling
+    removed.remove()
+  }
+  if (follow) button.hidden = true
+  else if (additions.length) {
+    button.hidden = false
+    button.textContent = additions.some(node => node.matches('.fan-line')) ? 'New messages ↓' : 'Match update ↓'
+  }
+  if (motion() && follow) for (const node of additions.slice(-3))
+    node.animate([{ opacity: 0, transform: 'translateY(7px)' }, {}], { duration: 210, easing: 'ease-out' })
+  if (follow) return stream.scrollHeight
+  return anchor?.isConnected ? offset + anchor.getBoundingClientRect().top - before : 0
+}
+
+container.addEventListener('scroll', e => {
+  const stream = e.target
+  if (stream.matches('.fan-window .stream') && stream.scrollHeight - stream.clientHeight - stream.scrollTop < 36)
+    $('.fan-new').hidden = true
+}, true)
+
+function likeBubble(bubble) {
+  const heart = $('.fan-heart', bubble.parentElement)
+  if (heart.getAttribute('aria-pressed') === 'false') heart.click()
+}
+let lastTap
+container.addEventListener('pointerup', e => {
+  const bubble = e.target.closest('.fan-bubble')
+  if (!bubble || e.pointerType !== 'touch') return
+  if (lastTap?.bubble === bubble && e.timeStamp - lastTap.time < 320 &&
+      Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 25) {
+    likeBubble(bubble)
+    lastTap = null
+  } else lastTap = { bubble, time: e.timeStamp, x: e.clientX, y: e.clientY }
+})
+container.addEventListener('dblclick', e => {
+  const bubble = e.target.closest('.fan-bubble')
+  if (bubble) likeBubble(bubble)
+})
+
+function emojiTray(open) {
+  const tray = $('#fan-emoji')
+  if (!tray) return
+  tray.hidden = !open
+  const toggle = $('[data-action="emoji"]')
+  toggle.setAttribute('aria-expanded', open)
+  if (open) $('button', tray).focus({ preventScroll: true })
+}
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && $('#fan-emoji:not([hidden])')) {
+    emojiTray(false)
+    $('[data-action="emoji"]').focus()
+  }
+})
+document.addEventListener('pointerdown', e => {
+  if ($('#fan-emoji:not([hidden])') && !e.target.closest('#fan-emoji, [data-action="emoji"]')) emojiTray(false)
+})
+window.visualViewport?.addEventListener('resize', () => {
+  const room = $('.fan-room')
+  if (!room) return
+  room.style.setProperty('--fan-height', window.visualViewport.height + 'px')
+  if (document.activeElement === $('#draft')) $('.compose', room).scrollIntoView({ block: 'nearest' })
+})
+
 // Keep the actual composer node (and IME, caret and mobile keyboard) across live refreshes.
 function redraw(reset = false, follow = false) {
   if (!v.s) return
@@ -490,6 +609,7 @@ function redraw(reset = false, follow = false) {
   }
   /* dev-lab-end */
   if (body === undefined) body = view(v)
+  let chatOffset
   const prev = $('.stream'),
     scroll = prev?.scrollTop || 0
   const followEnd = reset || follow || !prev || prev.scrollHeight - prev.clientHeight - scroll < 36
@@ -511,10 +631,11 @@ function redraw(reset = false, follow = false) {
     // On the chat and Ask screens the live header is independent of the persistent form.
     for (const part of sel === '.ask-form'
       ? ['.ask-thread .head', '.stream', '.prompts']
-      : ['.stream', '.chat-grid aside']) {
+      : ['.fan-score', '.stream', '.quick', '.chat-grid aside']) {
       const fresh = template.content.querySelector(part)
       const old = container.querySelector(part)
-      if (fresh && old && fresh.innerHTML !== old.innerHTML) old.replaceChildren(...fresh.childNodes)
+      if (part === '.stream' && sel !== '.ask-form') chatOffset = syncConversation(old, fresh, followEnd)
+      else if (fresh && old && fresh.innerHTML !== old.innerHTML) old.replaceChildren(...fresh.childNodes)
     }
     form.querySelector('.send').disabled = !!v.busy[v.path]
   } else {
@@ -531,7 +652,7 @@ function redraw(reset = false, follow = false) {
     twin?.focus({ preventScroll: true })
   }
   const stream = $('.stream')
-  if (stream) stream.scrollTop = followEnd ? stream.scrollHeight : scroll
+  if (stream) stream.scrollTop = chatOffset ?? (followEnd ? stream.scrollHeight : scroll)
   syncCountdown()
   if (v.replaySeq != null) renderReplay(false, false)
 }
@@ -1148,15 +1269,38 @@ async function click(b) {
     redraw()
     return
   }
-  if (data.like) {
-    if (!signed()) return
-    const o = await api('/like', { id: +data.like, cycle: v.m.cycle })
-    const row = v.m.chat.find((m) => m.id === o.id)
-    if (row) {
-      row.likes = o.likes
-      row.liked = !row.liked
+  if (b.matches('.fan-new')) {
+    const stream = $('.fan-window .stream')
+    stream.scrollTo({ top: stream.scrollHeight, behavior: motion() ? 'smooth' : 'auto' })
+    stream.focus({ preventScroll: true })
+    return
+  }
+  if (data.insert) {
+    const draft = $('#draft')
+    if (draft.value.length - (draft.selectionEnd - draft.selectionStart) + data.insert.length <= draft.maxLength) {
+      draft.setRangeText(data.insert, draft.selectionStart, draft.selectionEnd, 'end')
+      v.drafts[v.path] = draft.value
     }
-    redraw()
+    emojiTray(false)
+    draft.focus()
+    return
+  }
+  if (data.like) {
+    if (!signed() || pendingHearts.has(data.like)) return
+    const cycle = v.m.cycle, user = v.user.id
+    const liked = b.getAttribute('aria-pressed') !== 'true'
+    pendingHearts.add(data.like)
+    try {
+      const o = await api('/like', { id: +data.like, cycle })
+      if (cycle !== v.m.cycle || user !== v.user?.id) return
+      const row = v.m.chat.find(m => m.id === o.id)
+      if (row) Object.assign(row, { likes: o.likes, liked })
+      if (v.path === '/chat') redraw()
+    } catch (err) {
+      fanFeedback(err.message)
+    } finally {
+      pendingHearts.delete(data.like)
+    }
     return
   }
   if (data.copy || data.speak) {
@@ -1254,8 +1398,7 @@ async function click(b) {
     case 'voice':
       return voice()
     case 'emoji':
-      $('#draft').value = v.drafts[v.path] = ($('#draft').value + '🏏').slice(0, 240)
-      $('#draft').focus()
+      emojiTray($('#fan-emoji').hidden)
       return
     default:
       return
@@ -1357,6 +1500,7 @@ document.addEventListener('submit', async (e) => {
       const cycle = v.m.cycle
       v.busy[current] = true
       const text = $('#draft').value
+      fanFeedback('')
       const r = await api('/chat', { text, cycle })
       if (cycle !== v.m.cycle) return
       if (v.drafts[current] === text) {
@@ -1373,7 +1517,8 @@ document.addEventListener('submit', async (e) => {
       await sync()
     }
   } catch (err) {
-    if (f.querySelector('.error')) f.querySelector('.error').textContent = err.message
+    if (kind === 'chat' && v.path === current) fanFeedback(err.message)
+    else if (f.querySelector('.error')) f.querySelector('.error').textContent = err.message
     else toast(err.message)
   } finally {
     btn.disabled = false

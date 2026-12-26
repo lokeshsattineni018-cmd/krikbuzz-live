@@ -4862,3 +4862,147 @@ dialog p {
   }
   .nav-line, #bottom a[aria-current]:after { background: Highlight; }
 }
+
+/* Fan chat */
+.fan-room {
+  position: relative;
+  background: white;
+  color: #101828;
+  --fan-pad: clamp(10px, 2vw, 20px);
+  --fan-bottom: max(var(--nav), env(safe-area-inset-bottom));
+}
+.fan-room .head { padding: 14px var(--fan-pad); }
+.fan-room .head span { color: #58677e; font-size: 12px; }
+.fan-score, .fan-event, .fan-line, .fan-bubble > div, .fan-room .quick, #fan-emoji {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.fan-score {
+  padding: 0 var(--fan-pad);
+  background: #eff6ff;
+  font-size: 13px;
+  color: #425775;
+  font-variant-numeric: tabular-nums;
+  min-height: 46px;
+}
+.fan-score strong { color: #103985; white-space: nowrap; font-size: 15px; }
+.fan-score span:first-of-type { white-space: nowrap; }
+.fan-score span:last-of-type { margin-left: auto; text-align: right; }
+.fan-room .replay { color: #1447e6; flex: none; width: 40px; height: 44px; background: none; }
+.fan-window { position: relative; }
+.fan-window .stream {
+  height: clamp(245px, calc(var(--fan-height, 100dvh) - 325px), 620px);
+  padding: 4px var(--fan-pad);
+  background: linear-gradient(#f8fbff, white 110px);
+  overflow-anchor: none;
+  overflow-wrap: anywhere;
+}
+.fan-line { margin: 18px 0; align-items: end; }
+.fan-line .avatar { font-size: 14px; font-weight: 600; }
+.fan-bubble {
+  padding: 11px 15px;
+  background: #f2f5fa;
+  border-radius: 18px 18px 18px 5px;
+  max-width: 76%;
+  min-width: 0;
+  touch-action: manipulation;
+}
+.fan-bubble > div { flex-wrap: wrap; gap: 2px 10px; justify-content: space-between; }
+.fan-bubble b { font-size: 14px; letter-spacing: -.015em; }
+.fan-bubble small { color: #56667f; font-size: 11px; }
+.fan-bubble p { margin: 4px 0 0; font-size: 15px; line-height: 1.5; white-space: pre-wrap; }
+.fan-own { flex-direction: row-reverse; }
+.fan-own .fan-bubble { border-radius: 18px 18px 5px 18px; background: #e5efff; }
+.fan-own b { color: #123da9; }
+.fan-own .avatar, .fan-room .send, .fan-new { background: #1447e6; color: white; }
+.fan-heart {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 44px;
+  flex: none;
+  color: #61718a;
+  font-size: 12px;
+  border-radius: 22px;
+}
+.fan-heart svg { width: 18px; height: 18px; }
+.fan-heart[aria-pressed=true] { color: #c82751; }
+.fan-heart[aria-pressed=true] svg { fill: currentColor; }
+.fan-event { justify-content: center; margin: 10px auto; color: #526179; font-size: 13px; }
+.fan-event:before, .fan-event:after { content: ''; height: 1px; background: #e4ebf5; flex: 1; }
+.fan-event b { color: #1447e6; text-transform: uppercase; letter-spacing: .06em; font-size: 11px; }
+.fan-event[data-kind=Six] b { color: #087454; }
+.fan-event[data-kind=Wicket] b { color: #c02740; }
+.fan-new {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  translate: -50% 0;
+  white-space: nowrap;
+  padding: 0 16px;
+  height: 42px;
+  border-radius: 22px;
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: 0 4px 15px #1447e62b;
+}
+.fan-room [hidden] { display: none; }
+.fan-room .quick, #fan-emoji {
+  padding: 5px var(--fan-pad);
+  margin: 0;
+  overflow-x: auto;
+  flex-wrap: nowrap;
+  scrollbar-width: thin;
+  gap: 6px;
+}
+.fan-room .quick button, #fan-emoji button {
+  flex: none;
+  min-height: 44px;
+  background: white;
+  color: #36517d;
+  border: none;
+  padding: 0 8px;
+  font-size: 13px;
+}
+#fan-emoji button { font-size: 22px; width: 44px; }
+.fan-feedback:not(:empty) { padding: 8px var(--fan-pad); color: #924317; background: #fff7ec; font-size: 13px; }
+.fan-room .compose {
+  position: sticky;
+  bottom: var(--fan-bottom);
+  z-index: 2;
+  margin: 0 8px 8px;
+  padding: 5px;
+  gap: 6px;
+  background: white;
+  border: 1px solid #d6e1f1;
+  border-radius: 28px;
+  box-shadow: 0 4px 16px #243f740d;
+}
+.fan-room .compose:focus-within { border-color: #1447e6; box-shadow: 0 0 0 3px #1447e611; }
+.fan-room .compose input { min-width: 0; }
+.fan-room .compose button { width: 44px; height: 44px; border-radius: 50%; flex: none; }
+.fan-room .send:disabled { opacity: .55; }
+@media (hover: hover) {
+  .fan-room button:not(.send, .fan-new):hover { background: #edf4ff; }
+  .fan-room .send:hover, .fan-room .fan-new:hover { background: #103bc2; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fan-room button { transition: transform 160ms, background-color 180ms, color 180ms; }
+  .fan-room button:active { transform: scale(.94); }
+  .fan-room .compose { transition: border-color 180ms, box-shadow 180ms; }
+  .fan-new, #fan-emoji { animation: fan-show 180ms ease-out; }
+  @keyframes fan-show { from { opacity: 0; transform: translateY(5px); } }
+}
+@media (max-width: 767px) {
+  .fan-window .stream { height: clamp(134px, calc(var(--fan-height, 100dvh) - 256px - var(--fan-bottom)), 580px); }
+  .fan-line, .fan-score, .fan-event { gap: 6px; }
+  .fan-score { font-size: 11px; }
+  .fan-score strong { font-size: 13px; }
+  .fan-line .avatar { font-size: 12px; }
+  .fan-bubble { padding: 9px 12px; }
+  .fan-bubble p { font-size: 14px; }
+  .fan-room .compose { scroll-margin-bottom: calc(var(--fan-bottom) + 8px); }
+}
