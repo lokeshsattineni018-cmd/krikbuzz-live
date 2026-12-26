@@ -1,8 +1,22 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync, existsSync } from 'node:fs'
-import { pages, view, nav, hero, strip, next, pickState } from '../public/views.js'
-import { getMatch } from '../public/score.mjs'
+import {
+  pages,
+  view,
+  nav,
+  hero,
+  strip,
+  next,
+  pickState,
+  ballMoment,
+  renderMomentBanner,
+  shotSector,
+  replayModel,
+  renderReplayPanel,
+  feedMeta,
+} from '../public/views.js'
+import { getMatch, partnership } from '../public/score.mjs'
 import { start } from '../server/index.mjs'
 import match from '../src/match.json' with { type: 'json' }
 const file = (n) => readFileSync(new URL('../public/' + n, import.meta.url), 'utf8')
@@ -148,4 +162,134 @@ test('The moving ball follows the same curve as the six trail and starts only on
   assert.match(html, /begin="indefinite"/)
   assert.match(html, /dur="0.86s"/)
   assert.match(file('app.js'), /beginElement/)
+})
+
+test('Ball moment banner covers 4, 6, W, wide, no-ball only without invented distances', () => {
+  const sample = (ov) => ({
+    seq: 201,
+    innings: 2,
+    label: '16.4',
+    batter: 'D. Rao',
+    nonStriker: 'P. Hill',
+    bowler: 'J. Hart',
+    bat: 0,
+    ...ov,
+  })
+  assert.equal(ballMoment(sample({ bat: 0 })), null)
+  assert.equal(ballMoment(sample({ bat: 1 })), null)
+  assert.equal(ballMoment(sample({ bat: 0, extras: { bye: 1 } })), null)
+  assert.equal(ballMoment(sample({ bat: 4 }))?.kind, 'four')
+  const six = sample({ bat: 6 })
+  assert.equal(ballMoment(six)?.arc, true)
+  const sixHtml = renderMomentBanner(six)
+  assert.match(sixHtml, /moment-arc/)
+  assert.doesNotMatch(sixHtml, /\b\d+\s*(m|metres|meters|yd|yards)\b/i)
+  assert.equal(ballMoment(sample({ wicket: { player: 'D. Rao', kind: 'Bowled' } }))?.kind, 'wicket')
+  assert.equal(ballMoment(sample({ extras: { wide: 1 } }))?.kind, 'wide')
+  assert.equal(ballMoment(sample({ extras: { noBall: 1 } }))?.kind, 'noball')
+
+  const bannerDur = [...css.matchAll(/animation:\s*(moment-pop|moment-ball-loft)\s+([.\d]+)s/g)]
+  assert.ok(bannerDur.length >= 2)
+  assert.ok(bannerDur.every((m) => +m[2] <= 1.2))
+})
+
+test('Feed renders over summaries, filters, wicket card, strip bowler, between-match countdown & scorecard extras', () => {
+  const endOver = feedMeta(match)
+  assert.equal(endOver.get(6), 'End of over 1: 7 runs, Australia 7/0')
+
+  const liveM = {
+    ...match,
+    deliveries: match.deliveries.slice(0, match.start),
+    cycle: 1,
+    counts: [0, 0],
+    chat: [],
+    predictions: [],
+    leaderboard: [],
+    summaries: [],
+  }
+  const sLive = getMatch(liveM)
+  const stripHtml = strip(sLive)
+  assert.match(stripHtml, /J\. Hart/)
+  assert.match(stripHtml, /3\.3–0–34–1/)
+  assert.match(stripHtml, /Last ball/)
+
+  const baseState = {
+    m: liveM,
+    s: sLive,
+    shown: 245,
+    reversed: false,
+    choices: {},
+    drafts: {},
+    busy: {},
+    questions: [],
+    serverOffsetMs: 0,
+  }
+  const allHtml = view({ ...baseState, path: '/', filter: 'all' })
+  assert.match(allHtml, /End of over 17:/)
+  assert.match(allHtml, /wicket-card/)
+  assert.match(allHtml, /All<\/button>/)
+  assert.match(allHtml, /Boundaries<\/button>/)
+  assert.match(allHtml, /Wickets<\/button>/)
+
+  const bndHtml = view({ ...baseState, path: '/', filter: 'boundaries' })
+  assert.match(bndHtml, /feed-item/)
+  assert.doesNotMatch(bndHtml, /over-summary/)
+  const wktHtml = view({ ...baseState, path: '/', filter: 'wickets' })
+  assert.match(wktHtml, /wicket-card/)
+
+  const scHtml = view({ ...baseState, path: '/scorecard' })
+  assert.match(scHtml, /Current partnership/)
+  assert.match(scHtml, /48 \(24b\)/)
+  assert.match(scHtml, /Last wicket/)
+  assert.doesNotMatch(scHtml, /win probability|through cover|long-on/i)
+
+  const doneM = { ...match, cycle: 1, counts: [0, 0], chat: [], predictions: [], leaderboard: [], summaries: [] }
+  const doneHtml = view({
+    path: '/',
+    m: doneM,
+    s: getMatch(doneM),
+    shown: 12,
+    choices: {},
+    drafts: {},
+    busy: {},
+    questions: [],
+    serverOffsetMs: 0,
+  })
+  assert.match(doneHtml, /Australia won by 2 runs/)
+  assert.match(doneHtml, /Next match starting/)
+  assert.match(doneHtml, /Predictions closed/)
+})
+
+test('Shot-to-sector mapping handles all fixture labels and no-label fallback honestly', () => {
+  const uniqueShots = [...new Set(match.deliveries.map((d) => d.shot).filter(Boolean))]
+  assert.deepEqual(uniqueShots.sort(), ['back to Hart', 'over long-on', 'through cover'])
+  assert.equal(shotSector('through cover')?.id, 'cover')
+  assert.equal(shotSector('back to Hart')?.id, 'straight')
+  assert.equal(shotSector('over long-on')?.id, 'long-on')
+  assert.equal(shotSector(undefined), null)
+  assert.equal(shotSector(''), null)
+
+  const seqWithShot = match.deliveries.find((d) => d.shot === 'over long-on').seq
+  const seqWithoutShot = match.deliveries.find((d) => !d.shot && d.wicket).seq
+  for (const speed of [0.5, 1, 2]) {
+    const r = replayModel(match, seqWithShot, speed)
+    assert.ok(r.durSec <= 1.5, 'durSec <= 1.5 at ' + speed + 'x')
+  }
+  const panelShot = renderReplayPanel({ m: match, replaySeq: seqWithShot, replaySpeed: 1, replayTick: 1 }, false)
+  assert.match(panelShot, /Animated replay, not tracking data/)
+  assert.match(panelShot, /Sector: Long-on/)
+  assert.match(panelShot, /is-dir/)
+  assert.match(panelShot, /animateMotion/)
+  assert.doesNotMatch(panelShot, /\b\d+\s*(m|metres|meters|km\/h|mph)\b/i)
+
+  const r17 = replayModel(match, match.start, 1)
+  assert.match(r17.headline, /^17\.3 J\. Hart to D\. Rao/)
+  const neutralPanel = renderReplayPanel({ m: match, replaySeq: seqWithoutShot, replaySpeed: 0.5, replayTick: 2 }, false)
+  assert.match(neutralPanel, /Neutral animation \(no shot sector stored\)/)
+  assert.match(neutralPanel, /is-neutral/)
+  assert.doesNotMatch(neutralPanel, /is-dir/)
+
+  const reducedPanel = renderReplayPanel({ m: match, replaySeq: seqWithShot, replaySpeed: 1, replayTick: 3 }, true)
+  assert.match(reducedPanel, /Still frame \(reduced motion\)/)
+  assert.doesNotMatch(reducedPanel, /animateMotion/)
 })

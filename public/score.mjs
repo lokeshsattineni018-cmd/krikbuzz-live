@@ -128,3 +128,12 @@ export function striker(a) {
   const name = crossed !== (a.current.balls === 6) ? d.nonStriker : d.batter
   return name === d.wicket?.player ? null : name
 }
+export function partnership(side) {
+  const deliveries = side?.groups?.flatMap((g) => g.deliveries) || []
+  const lastWicketIdx = deliveries.findLastIndex((d) => d.wicket)
+  const stand = lastWicketIdx >= 0 ? deliveries.slice(lastWicketIdx + 1) : deliveries
+  return {
+    runs: stand.reduce((sum, d) => sum + value(d), 0),
+    balls: stand.reduce((sum, d) => sum + Number(legal(d)), 0),
+  }
+}

@@ -9,6 +9,7 @@ const I = {
   chat: '<path d="M21 11.8a9 9 0 0 1-9.4 8.8c-1.6 0-2.9-.4-4.3-1L2.8 21l1.5-4.4A8.2 8.2 0 0 1 3 12a9 9 0 0 1 18-.2Z M7.8 12h.1m4.1 0h.1m4.1 0h.1"/>',
   ask: '<path stroke-width="2.35" d="M3 10v4m4.5-8v12M12 2.5v19M16.5 7v10M21 10v4"/>',
   right: '<path d="M9 6l6 6-6 6"/>',
+  left: '<path d="M15 6l-6 6 6 6"/>',
   down: '<path d="M6 9l6 6 6-6"/>',
   up: '<path d="M6 15l6-6 6 6"/>',
   check: '<path stroke-width="2.6" d="m4 13 5 5L20 6"/>',

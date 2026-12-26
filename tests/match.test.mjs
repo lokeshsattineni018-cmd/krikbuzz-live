@@ -1,7 +1,9 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { getMatch, tally, rate, overs, striker, bucket, points, ballLabel } from '../public/score.mjs'
+import { getMatch, tally, rate, overs, striker, bucket, points, ballLabel, partnership } from '../public/score.mjs'
+import { hero } from '../public/views.js'
+import { compile } from '../server/engine.mjs'
 
 const match = JSON.parse(readFileSync(new URL('../src/match.json', import.meta.url)))
 const start = getMatch(match, match.start)
@@ -194,4 +196,82 @@ test('Current batters come only from the recorded pair at the question cursor', 
   assert.match(await ask(match.deliveries.length, 'Who is batting?'), /obody is batting/)
   assert.match(await ask(n, 'Who is batting tomorrow?'), /can’t answer/)
   ai.close()
+})
+
+test('Audit: 19.6 delivery vs 20.0 over total, tie/win/wide/no-ball & strike rotation cases', () => {
+  const compiled = compile(match)
+  assert.equal(overs(119), '19.5')
+  assert.equal(overs(120), '20.0')
+  const first120 = compiled.find((d) => d.innings === 1 && d.label === '19.6')
+  assert.ok(first120)
+  assert.equal(first120.overs, '20.0')
+  assert.equal(getMatch(match, first120.seq).scores[0].overs, '20.0')
+  assert.equal(getMatch(match, first120.seq - 1).scores[0].overs, '19.5')
+
+  // Constructed all-out tie and win-by-wickets via wide
+  const first = over([0, 2, 0, 0, 0, 2]).map((d) => ({ ...d, innings: 1 }))
+  const tenOuts = Array.from({ length: 10 }, (_, i) => ({
+    innings: 2,
+    batter: 'P' + i,
+    nonStriker: 'Q',
+    bowler: 'C',
+    bat: i < 4 ? 1 : 0,
+    wicket: { player: 'P' + i, kind: 'Bowled' },
+    seq: i + 7,
+  }))
+  const allOutTie = getMatch({ ...match, overs: 2, deliveries: first.concat(tenOuts) })
+  assert.equal(allOutTie.done, true)
+  assert.equal(allOutTie.chase, 'Match tied')
+  assert.equal(allOutTie.rrr, null)
+
+  const winByWide = getMatch({
+    ...match,
+    overs: 1,
+    deliveries: first.concat([{ innings: 2, batter: 'A', nonStriker: 'B', bowler: 'C', bat: 4, extras: { noBall: 1 } }]),
+  })
+  assert.equal(winByWide.done, true)
+  assert.equal(winByWide.chase, 'India won by 10 wickets')
+  assert.equal(winByWide.active.overs, '0.0')
+
+  // Strike rotation on wide+1 vs wide+2 vs bye+1 vs over boundary
+  assert.equal(striker(tally([{ ...ball(0, { wide: 1 }) }])), 'A')
+  assert.equal(striker(tally([{ ...ball(0, { wide: 2 }) }])), 'B')
+  assert.equal(striker(tally([{ ...ball(0, { bye: 1 }) }])), 'B')
+  const fifth = tally(over([0, 0, 0, 0, 1]))
+  assert.equal(striker(fifth), 'B')
+  const sixth = tally([
+    ...over([0, 0, 0, 0, 1]),
+    { innings: 2, batter: 'B', nonStriker: 'A', bowler: 'C', bat: 0 },
+  ])
+  assert.equal(striker(sixth), 'A')
+})
+
+test('Audit: score, CRR, RRR, partnership and "need X off Y" match at every seq of fixture', () => {
+  const compiled = compile(match)
+  const firstTotal = getMatch(match).scores[0].runs
+  for (const d of compiled) {
+    const s = getMatch(match, d.seq)
+    const side = s.scores[d.innings - 1]
+    const h = hero(s)
+    assert.equal(side.runs, d.total, 'runs at seq ' + d.seq)
+    assert.equal(side.wickets, d.wickets, 'wickets at seq ' + d.seq)
+    assert.equal(side.overs, d.overs, 'overs at seq ' + d.seq)
+    assert.equal(h.score, s.active.runs + '/' + s.active.wickets)
+    assert.equal(h.overs, s.active.overs + ' overs')
+    assert.equal(side.crr, rate(side.runs, side.balls))
+    const stand = partnership(side)
+    assert.ok(stand.runs >= 0 && stand.runs <= side.runs)
+    assert.ok(stand.balls >= 0 && stand.balls <= side.balls)
+    if (d.innings === 2) {
+      assert.equal(s.target, firstTotal + 1)
+      assert.equal(s.need, Math.max(0, firstTotal + 1 - side.runs))
+      assert.equal(s.left, Math.max(0, match.overs * 6 - side.balls))
+      if (!s.done) {
+        assert.equal(s.rrr, rate(s.need, s.left))
+        assert.equal(h.chase, 'India need ' + s.need + ' off ' + s.left)
+      } else {
+        assert.equal(s.rrr, null)
+      }
+    }
+  }
 })

@@ -1,8 +1,22 @@
 import { getMatch, ballLabel } from './score.mjs'
-import { pages, esc, nav, hero, strip, view, initials, pickState } from './views.js'
+import {
+  pages,
+  esc,
+  nav,
+  hero,
+  strip,
+  view,
+  initials,
+  pickState,
+  ballMoment,
+  renderMomentBanner,
+  renderReplayPanel,
+  replayModel,
+  nextMatchCountdown,
+} from './views.js'
 import { icon } from './icons.js'
-const $ = (q) => document.querySelector(q),
-  $$ = (q) => document.querySelectorAll(q)
+const $ = (q, root = document) => root.querySelector(q),
+  $$ = (q, root = document) => root.querySelectorAll(q)
 const path = () =>
   location.pathname === '/live' ? '/' : pages.includes(location.pathname) ? location.pathname : '/'
 const v = {
@@ -16,6 +30,11 @@ const v = {
   questions: [],
   reversed: false,
   shown: 12,
+  filter: 'all',
+  replaySeq: null,
+  replaySpeed: 1,
+  replayTick: 0,
+  serverOffsetMs: 0,
 }
 const base = '/api/matches/demo',
   cacheName = 'kb-score-v1'
@@ -28,7 +47,12 @@ let last = 0,
   notice,
   online = false,
   connecting = false,
-  autoAsk = false
+  autoAsk = false,
+  momentTimer,
+  countdownTimer,
+  wsOpenedAt = 0,
+  replayTrigger = null,
+  lastReplayKey = ''
 const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches
 $('#desktop').innerHTML = nav(false)
 $('#bottom').innerHTML = nav(true)
@@ -45,6 +69,11 @@ async function api(endpoint = '', data, method) {
     body: data ? JSON.stringify(data) : undefined,
     signal: AbortSignal.timeout(14000),
   })
+  const dateHdr = resp.headers.get('date')
+  if (dateHdr) {
+    const srv = Date.parse(dateHdr)
+    if (Number.isFinite(srv)) v.serverOffsetMs = srv - Date.now()
+  }
   const result = await resp.json()
   if (!resp.ok) {
     if (resp.status === 401) {
@@ -190,6 +219,33 @@ function redraw(reset = false, follow = false) {
   }
   const stream = $('.stream')
   if (stream) stream.scrollTop = followEnd ? stream.scrollHeight : scroll
+  syncCountdown()
+  if (v.replaySeq != null) renderReplay(false, false)
+}
+function syncCountdown() {
+  clearInterval(countdownTimer)
+  if (!v.s?.done || !v.m?.deliveries?.length) return
+  const tick = () => {
+    const el = $('[data-countdown]')
+    if (!el) return
+    const { seconds } = nextMatchCountdown(v.m, Date.now() + v.serverOffsetMs)
+    el.textContent = seconds > 0 ? 'in ' + seconds + 's' : 'shortly'
+  }
+  tick()
+  countdownTimer = setInterval(tick, 250)
+}
+function showMoment(d) {
+  const host = $('#moment')
+  if (!host) return
+  clearTimeout(momentTimer)
+  if (document.hidden || !motion() || !ballMoment(d)) {
+    host.innerHTML = ''
+    return
+  }
+  host.innerHTML = renderMomentBanner(d)
+  momentTimer = setTimeout(() => {
+    host.innerHTML = ''
+  }, 1100)
 }
 function saveScore() {
   if (!v.m) return
@@ -248,15 +304,22 @@ function scheduleRetry() {
   retry = setTimeout(connect, Math.min(6500, 400 * 2 ** attempt++) + Math.random() * 180)
 }
 let renderFrame = 0,
-  latestAnim = false
+  latestAnim = false,
+  batchCount = 0,
+  momentCandidate = null
 function flush() {
+  const dMoment = momentCandidate
+  batchCount = 0
+  momentCandidate = null
   renderFrame = 0
   v.s = getMatch(v.m)
+  if (v.replaySeq != null && !v.m.deliveries.some((b) => b.seq === v.replaySeq)) closeReplay(true)
   score(latestAnim)
   latestAnim = false
   redraw()
   if (v.path === '/ask') askExample()
   saveScore()
+  if (dMoment) showMoment(dMoment)
 }
 function message(msg) {
   const m = v.m
@@ -285,7 +348,12 @@ function message(msg) {
     }
     m.deliveries.push(msg)
     last = msg.seq
-    latestAnim = !renderFrame && !document.hidden && Math.abs(Date.now() - msg.ts) < 1500
+    batchCount++
+    const ageMs = Math.abs(Date.now() + v.serverOffsetMs - msg.ts)
+    const isFreshLive =
+      !document.hidden && ageMs < 2200 && (Date.now() - wsOpenedAt > 350 || ageMs < 1200)
+    latestAnim = batchCount === 1 && isFreshLive
+    momentCandidate = batchCount === 1 && isFreshLive ? msg : null
     if (!renderFrame) renderFrame = requestAnimationFrame(flush)
     return
   }
@@ -354,6 +422,7 @@ async function connect() {
     }
     socket.onopen = () => {
       if (ws !== socket) return
+      wsOpenedAt = Date.now()
       connection(true)
       attempt = 0
       // Replay is the sole source of missed deliveries. Refresh secondary data separately.
@@ -453,37 +522,76 @@ function accountModal() {
       '<button data-action="logout" class="secondary">Sign out</button>',
   )
 }
-function replay(seq) {
+const mobileSheetQuery = matchMedia('(max-width: 900px)')
+const isMobileSheet = () => mobileSheetQuery.matches
+mobileSheetQuery.addEventListener('change', () => {
+  if (v.replaySeq != null) renderReplay(false, false)
+})
+function renderReplay(restartAnim = true, focusHost = false, preserveAction = '') {
+  const host = $('#replay-host'),
+    shellEl = $('#main-shell')
+  if (!host || !shellEl) return
+  const r = v.replaySeq != null ? replayModel(v.m, v.replaySeq, v.replaySpeed) : null
+  if (!r) return closeReplay(true)
+  if (restartAnim) v.replayTick++
+  const key = [r.d.seq, r.speed, v.replayTick, motion(), r.overDeliveries.length].join(':')
+  host.hidden = false
+  shellEl.classList.add('has-replay')
+  const sheet = isMobileSheet()
+  document.body.classList.toggle('sheet-open', sheet)
+  host.setAttribute('aria-labelledby', 'replay-title')
+  if (sheet) {
+    host.setAttribute('role', 'dialog')
+    host.setAttribute('aria-modal', 'true')
+  } else {
+    host.setAttribute('role', 'complementary')
+    host.removeAttribute('aria-modal')
+  }
+  if (key !== lastReplayKey) {
+    lastReplayKey = key
+    host.innerHTML = renderReplayPanel(v, !motion())
+    if (motion() && restartAnim) {
+      requestAnimationFrame(() => host.querySelector('animateMotion')?.beginElement?.())
+    }
+  }
+  if (preserveAction) {
+    $('[data-action="' + preserveAction + '"]', host)?.focus({ preventScroll: true })
+  } else if (focusHost) {
+    ($('[data-action="replay-again"]', host) || host).focus({ preventScroll: true })
+  }
+}
+function closeReplay(silent = false) {
+  const host = $('#replay-host'),
+    shellEl = $('#main-shell')
+  v.replaySeq = null
+  lastReplayKey = ''
+  if (host) {
+    host.innerHTML = ''
+    host.hidden = true
+    host.removeAttribute('aria-modal')
+    host.removeAttribute('aria-labelledby')
+    host.setAttribute('role', 'complementary')
+  }
+  shellEl?.classList.remove('has-replay')
+  document.body.classList.remove('sheet-open')
+  for (const el of $$('.feed-item[aria-pressed="true"]')) el.setAttribute('aria-pressed', 'false')
+  if (!silent && replayTrigger?.isConnected) replayTrigger.focus({ preventScroll: true })
+  replayTrigger = null
+}
+function replay(seq, trigger = null) {
   const d = v.m.deliveries.find((b) => b.seq === seq)
   if (!d) return toast('This delivery belongs to a previous round.')
-  dialog(
-    'Delivery replay',
-    '<div class="pitch"><div class="crease"></div><div class="stumps-mark"></div><div class="pitch-ball ' +
-      (d.bat >= 4 ? 'high' : d.wicket ? 'wicket' : 'normal') +
-      '"></div><b>' +
-      esc(ballLabel(d)) +
-      '</b></div><h3>' +
-      d.label +
-      ' &nbsp; ' +
-      esc(d.bowler) +
-      ' to ' +
-      esc(d.batter) +
-      '</h3><p>' +
-      esc(d.commentary) +
-      '</p><p>' +
-      v.m.teams[d.innings - 1].name +
-      ' ' +
-      d.total +
-      '/' +
-      d.wickets +
-      ' · ' +
-      d.overs +
-      ' overs</p><button class="primary" data-replay="' +
-      seq +
-      '">' +
-      icon('circlePlay') +
-      ' Replay again</button>',
-  )
+  const insideHost = !!$('#replay-host')?.contains(trigger || document.activeElement)
+  if (trigger && !$('#replay-host')?.contains(trigger)) replayTrigger = trigger
+  const fromOutside = !insideHost
+  v.replaySeq = seq
+  renderReplay(true, fromOutside)
+  if (trigger?.classList?.contains('r-chip'))
+    $('#replay-host .r-chip[data-replay="' + seq + '"]')?.focus({ preventScroll: true })
+  if (v.path === '/') {
+    for (const el of $$('.feed-item[data-seq]'))
+      el.setAttribute('aria-pressed', String(+el.dataset.seq === seq))
+  }
 }
 function search() {
   dialog(
@@ -637,7 +745,7 @@ async function click(b) {
   if (data.action === 'account') return accountModal()
   if (data.action === 'signup' || data.action === 'login') return auth(data.action === 'signup')
   if (!v.m) throw Error('Waiting for match data.')
-  if (data.replay) return replay(+data.replay)
+  if (data.replay) return replay(+data.replay, b)
   if (data.innings) {
     v.innings = +data.innings
     redraw()
@@ -722,6 +830,37 @@ async function click(b) {
       return alerts()
     case 'push':
       return enablePush()
+    case 'filter':
+      v.filter = data.filter || 'all'
+      v.shown = 12
+      break
+    case 'replay-live':
+      return closeReplay()
+    case 'replay-prev': {
+      const r = replayModel(v.m, v.replaySeq, v.replaySpeed)
+      if (r?.prevSeq != null) {
+        replay(r.prevSeq)
+        $('[data-action="' + (replayModel(v.m, r.prevSeq, v.replaySpeed)?.prevSeq != null ? 'replay-prev' : 'replay-again') + '"]', $('#replay-host'))?.focus({ preventScroll: true })
+      }
+      return
+    }
+    case 'replay-next': {
+      const r = replayModel(v.m, v.replaySeq, v.replaySpeed)
+      if (r?.nextSeq != null) {
+        replay(r.nextSeq)
+        $('[data-action="' + (replayModel(v.m, r.nextSeq, v.replaySpeed)?.nextSeq != null ? 'replay-next' : 'replay-again') + '"]', $('#replay-host'))?.focus({ preventScroll: true })
+      }
+      return
+    }
+    case 'replay-again':
+      return renderReplay(true, false, 'replay-again')
+    case 'replay-speed':
+      v.replaySpeed = Number(data.speed) || 1
+      renderReplay(true, false)
+      $('[data-action="replay-speed"][data-speed="' + v.replaySpeed + '"]', $('#replay-host'))?.focus({
+        preventScroll: true,
+      })
+      return
     case 'more':
       v.shown += 18
       break
@@ -759,6 +898,55 @@ document.addEventListener('click', (e) => {
 document.addEventListener('input', (e) => {
   if (e.target.id === 'draft') v.drafts[v.path] = e.target.value
   if (e.target.id === 'search') results(e.target.value)
+  if (e.target.dataset.action === 'replay-scrub') {
+    const r = v.replaySeq != null ? replayModel(v.m, v.replaySeq, v.replaySpeed) : null
+    const picked = r?.overDeliveries[Number(e.target.value)]
+    if (picked) {
+      v.replaySeq = picked.seq
+      renderReplay(true, false, 'replay-scrub')
+    }
+  }
+})
+document.addEventListener('keydown', (e) => {
+  if (v.replaySeq == null || modal.open) return
+  const host = $('#replay-host')
+  if (!host || host.hidden) return
+  if (e.key === 'Escape') {
+    e.preventDefault()
+    return closeReplay()
+  }
+  if (isMobileSheet() && e.key === 'Tab') {
+    const focusables = [...$$('button:not([disabled]), input:not([disabled]), [tabindex]:not([tabindex="-1"])', host)].filter(
+      (el) => el.offsetParent !== null,
+    )
+    if (focusables.length) {
+      const idx = focusables.indexOf(document.activeElement)
+      e.preventDefault()
+      if (e.shiftKey) focusables[(idx <= 0 ? focusables.length : idx) - 1].focus()
+      else focusables[idx < 0 || idx === focusables.length - 1 ? 0 : idx + 1].focus()
+      return
+    }
+  }
+  if (e.target.matches('input:not([type="range"]), textarea, select')) return
+  const r = replayModel(v.m, v.replaySeq, v.replaySpeed)
+  if (!r) return
+  if (e.key === 'ArrowLeft' && !e.target.matches('[data-action="replay-scrub"]')) {
+    e.preventDefault()
+    if (r.prevSeq != null) replay(r.prevSeq)
+  } else if (e.key === 'ArrowRight' && !e.target.matches('[data-action="replay-scrub"]')) {
+    e.preventDefault()
+    if (r.nextSeq != null) replay(r.nextSeq)
+  } else if (e.code === 'Space' && (!e.target.matches('button') || host.contains(e.target) && e.target.dataset.action === 'replay-again')) {
+    if (e.target.matches('button')) return
+    e.preventDefault()
+    renderReplay(true, false)
+  }
+})
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && $('#moment')) {
+    clearTimeout(momentTimer)
+    $('#moment').innerHTML = ''
+  }
 })
 document.addEventListener('submit', async (e) => {
   e.preventDefault()

@@ -1,5 +1,5 @@
 import { icon, flag } from './icons.js'
-import { ballLabel, striker } from './score.mjs'
+import { ballLabel, getMatch, legal, partnership, striker, value } from './score.mjs'
 export const pages = ['/', '/scorecard', '/predict', '/leaderboard', '/chat', '/ask']
 const range = ['0-5', '6-10', '11+']
 export const esc = (t) =>
@@ -65,6 +65,122 @@ function chip(d) {
 }
 const prettyName = (x) => esc(x?.split(' ').at(-1))
 const who = (d) => prettyName(d.bowler) + ' to ' + prettyName(d.batter)
+export function dismissalDetail(d) {
+  if (!d?.wicket) return ''
+  const { kind = '', fielder = '' } = d.wicket
+  const k = kind.toLowerCase()
+  if (k === 'caught') return (fielder ? 'c ' + fielder + ' ' : 'c ') + 'b ' + d.bowler
+  if (k === 'bowled') return 'b ' + d.bowler
+  if (k === 'lbw') return 'lbw b ' + d.bowler
+  if (k === 'stumped') return (fielder ? 'st ' + fielder + ' ' : 'st ') + 'b ' + d.bowler
+  if (k === 'run out') return 'run out' + (fielder ? ' (' + fielder + ')' : '')
+  return kind + (fielder ? ' (' + fielder + ')' : '') + ' b ' + d.bowler
+}
+export function ballMoment(d) {
+  if (!d) return null
+  if (d.wicket)
+    return {
+      kind: 'wicket',
+      code: 'W',
+      label: 'WICKET',
+      tone: 'wicket',
+      sub: d.wicket.player + ' · ' + dismissalDetail(d),
+      arc: false,
+    }
+  if (d.bat === 6)
+    return {
+      kind: 'six',
+      code: '6',
+      label: 'SIX',
+      tone: 'six',
+      sub: d.bowler + ' to ' + d.batter,
+      arc: true,
+    }
+  if (d.bat === 4)
+    return {
+      kind: 'four',
+      code: '4',
+      label: 'FOUR',
+      tone: 'four',
+      sub: d.bowler + ' to ' + d.batter,
+      arc: false,
+    }
+  if (d.extras?.noBall)
+    return {
+      kind: 'noball',
+      code: ballLabel(d),
+      label: 'NO BALL',
+      tone: 'extra',
+      sub: d.bowler + ' to ' + d.batter + ' · ' + value(d) + ' run' + (value(d) === 1 ? '' : 's'),
+      arc: false,
+    }
+  if (d.extras?.wide)
+    return {
+      kind: 'wide',
+      code: ballLabel(d),
+      label: 'WIDE',
+      tone: 'extra',
+      sub: d.bowler + ' to ' + d.batter + ' · ' + value(d) + ' run' + (value(d) === 1 ? '' : 's'),
+      arc: false,
+    }
+  return null
+}
+export function renderMomentBanner(d) {
+  const info = ballMoment(d)
+  if (!info) return ''
+  return (
+    '<div class="moment-card ' +
+    info.tone +
+    '" data-moment-seq="' +
+    d.seq +
+    '" data-moment-kind="' +
+    info.kind +
+    '">' +
+    '<span class="moment-badge">' +
+    esc(info.code) +
+    '</span>' +
+    '<span class="moment-copy"><strong>' +
+    esc(info.label) +
+    '</strong><span>' +
+    esc((d.label ? d.label + ' ' : '') + d.bowler + ' to ' + d.batter) +
+    '</span><small>' +
+    esc(info.sub) +
+    '</small></span>' +
+    (info.arc
+      ? '<svg class="moment-arc" viewBox="0 0 92 40" aria-hidden="true"><path class="moment-arc-line" d="M8 34 Q46 -2 84 22"/><circle class="moment-arc-ball" cx="84" cy="22" r="4"/></svg>'
+      : '') +
+    '</div>'
+  )
+}
+const SECTORS = [
+  [/\b(?:deep\s+)?long[- ]?on\b/, { id: 'long-on', label: 'Long-on', rope: [76, 33], over: [70, 18], inner: [92, 68] }],
+  [/\b(?:deep\s+)?long[- ]?off\b/, { id: 'long-off', label: 'Long-off', rope: [164, 33], over: [170, 18], inner: [148, 68] }],
+  [/\b(?:extra\s+|deep\s+)?cover\b/, { id: 'cover', label: 'Cover', rope: [210, 72], over: [220, 62], inner: [176, 94] }],
+  [/\b(?:deep\s+)?mid[- ]?wicket\b/, { id: 'midwicket', label: 'Midwicket', rope: [30, 72], over: [20, 62], inner: [64, 94] }],
+  [/\bmid[- ]?off\b/, { id: 'mid-off', label: 'Mid-off', rope: [164, 33], over: [170, 18], inner: [152, 68] }],
+  [/\bmid[- ]?on\b/, { id: 'mid-on', label: 'Mid-on', rope: [76, 33], over: [70, 18], inner: [88, 68] }],
+  [/\b(?:deep\s+|backward\s+)?point\b/, { id: 'point', label: 'Point', rope: [224, 120], over: [232, 120], inner: [182, 124] }],
+  [/\b(?:deep\s+|backward\s+)?square[- ]?leg\b/, { id: 'square-leg', label: 'Square leg', rope: [16, 120], over: [8, 120], inner: [58, 124] }],
+  [/\b(?:deep\s+)?third[- ]?man\b/, { id: 'third-man', label: 'Third man', rope: [184, 196], over: [194, 208], inner: [158, 174] }],
+  [/\b(?:deep\s+)?fine[- ]?leg\b/, { id: 'fine-leg', label: 'Fine leg', rope: [56, 196], over: [46, 208], inner: [82, 174] }],
+  [/\b(?:straight|back to)\b/, { id: 'straight', label: 'Straight', rope: [120, 24], over: [120, 12], inner: [120, 64] }],
+]
+export function shotSector(shot) {
+  const raw = String(shot || '').trim().toLowerCase()
+  if (!raw) return null
+  for (const [pattern, sector] of SECTORS) if (pattern.test(raw)) return sector
+  return null
+}
+export function nextMatchCountdown(m, nowMs = Date.now()) {
+  const ds = m?.deliveries || []
+  const dLast = ds.at(-1),
+    dPrev = ds.at(-2)
+  if (!dLast?.ts) return { stepMs: 2500, remainingMs: 0, seconds: 0 }
+  const stepMs =
+    dPrev?.ts && dLast.ts > dPrev.ts ? Math.min(10000, Math.max(1000, dLast.ts - dPrev.ts)) : 2500
+  const remainingMs = Math.max(0, dLast.ts + stepMs - nowMs)
+  return { stepMs, remainingMs, seconds: Math.ceil(remainingMs / 1000) }
+}
 function replayButton(d, short = false) {
   return (
     '<button class="replay" aria-label="Watch delivery replay" data-replay="' +
@@ -83,6 +199,7 @@ export function strip(s) {
   const players = a.batters.filter((b) => !b.out)
   const strike = striker(a)
   players.sort((a, b) => Number(b.name === strike) - Number(a.name === strike))
+  const bowler = last && a.bowlers?.find((p) => p.name === last.bowler)
   return (
     '<div class="over"><strong>This over</strong><div class="chips">' +
     g.deliveries.map(chip).join('') +
@@ -103,6 +220,20 @@ export function strip(s) {
           ')</span></div>',
       )
       .join('') +
+    (bowler
+      ? '<div class="strip-bowler"><span>Bowling</span><b>' +
+        esc(bowler.name) +
+        '</b> <small>' +
+        esc(bowler.o + '–' + bowler.m + '–' + bowler.r + '–' + bowler.w) +
+        '</small></div>'
+      : '') +
+    (last
+      ? '<div class="strip-last"><span>Last ball</span><b>' +
+        esc((last.label ? last.label + ' ' : '') + last.bowler + ' to ' + last.batter) +
+        '</b> <small>' +
+        esc(ballLabel(last)) +
+        '</small></div>'
+      : '') +
     replayButton(last)
   )
 }
@@ -124,14 +255,21 @@ function prediction(v, full = false) {
   const message =
     left > 0 ? left + ' ball' + (left === 1 ? '' : 's') + ' left to pick' : 'Closes on the next ball'
   const bottom = '<a href="/leaderboard">' + icon('cup') + 'View leaderboard</a>'
-  if (!target)
+  if (!target) {
+    const picked = v.m.predictions?.length || 0
     return (
       '<div class="predict card"><h2>' +
       icon('bars') +
-      'Predictions closed</h2><p>See the results for this round.</p>' +
+      'Predictions closed</h2><p>' +
+      (v.s.done
+        ? 'Match complete. Over 1 picks open with the next match.'
+        : 'All overs closed for this round.') +
+      (picked ? ' You recorded ' + picked + ' pick' + (picked === 1 ? '' : 's') + ' this round.' : '') +
+      '</p>' +
       bottom +
       '</div>'
     )
+  }
   return (
     '<section class="predict card ' +
     (full ? 'big' : 'small') +
@@ -189,47 +327,145 @@ function prediction(v, full = false) {
     '</section>'
   )
 }
-function ballRow(d, m) {
+export function feedMeta(m) {
+  const bySeq = new Map()
+  const legalSeen = { 1: 0, 2: 0 }
+  const totalRuns = { 1: 0, 2: 0 }
+  const totalWickets = { 1: 0, 2: 0 }
+  const overRuns = { 1: 0, 2: 0 }
+  for (const d of m?.deliveries || []) {
+    const inn = d.innings
+    overRuns[inn] += value(d)
+    totalRuns[inn] += value(d)
+    if (d.wicket) totalWickets[inn]++
+    if (legal(d)) {
+      legalSeen[inn]++
+      if (legalSeen[inn] % 6 === 0) {
+        const overNo = legalSeen[inn] / 6
+        const teamName = m.teams[inn - 1]?.name || ''
+        bySeq.set(
+          d.seq,
+          'End of over ' +
+            overNo +
+            ': ' +
+            overRuns[inn] +
+            ' run' +
+            (overRuns[inn] === 1 ? '' : 's') +
+            ', ' +
+            teamName +
+            ' ' +
+            totalRuns[inn] +
+            '/' +
+            totalWickets[inn],
+        )
+        overRuns[inn] = 0
+      }
+    }
+  }
+  return bySeq
+}
+export function resultCard(v) {
+  if (!v.s?.done) return ''
+  const now = Date.now() + (v.serverOffsetMs || 0)
+  const { seconds } = nextMatchCountdown(v.m, now)
+  const count = v.m.predictions?.length || 0
+  const pickNote = count
+    ? count + ' prediction' + (count === 1 ? '' : 's') + ' saved this round; picks reset next match.'
+    : 'Predictions closed until over 1 of the next match.'
+  return (
+    '<section class="match-result card" aria-label="Match result">' +
+    '<div class="result-top"><span class="result-pill">Match complete</span>' +
+    '<span class="next-match">Next match starting <strong data-countdown>' +
+    (seconds > 0 ? 'in ' + seconds + 's' : 'shortly') +
+    '</strong></span></div>' +
+    '<h3>' +
+    esc(v.s.chase) +
+    '</h3>' +
+    '<p>' +
+    esc(pickNote) +
+    '</p></section>'
+  )
+}
+function ballRow(d, m, overNote = '', active = false, reversed = false) {
   const target = m.deliveries.findLast((b) => b.innings === 1)?.total + 1
   const tail =
     d.innings === 2 && d.bat >= 4 && d.total < target ? ' India need ' + (target - d.total) + ' more.' : ''
-  return (
+  const out = dismissalDetail(d)
+  const wBadge = d.wicket
+    ? '<em class="wicket-tag">Out · ' + esc(d.wicket.player + ' (' + out + ')') + '</em>'
+    : ''
+  const summaryRow = overNote ? '<div class="over-summary">' + esc(overNote) + '</div>' : ''
+  const rowHtml =
     '<button data-replay="' +
     d.seq +
-    '" class="feed-item" data-seq="' +
+    '" class="feed-item' +
+    (d.wicket ? ' wicket-card' : '') +
+    '" data-seq="' +
     d.seq +
+    '" aria-pressed="' +
+    active +
     '"><span>' +
     d.label +
     '</span>' +
     chip(d) +
     '<span><b>' +
     who(d) +
-    '</b><small>' +
+    '</b>' +
+    wBadge +
+    '<small>' +
     esc(d.commentary) +
     tail +
     '</small></span></button>'
-  )
+  return reversed ? rowHtml + summaryRow : summaryRow + rowHtml
 }
 function live(v) {
   const { m, reversed, shown } = v
-  const list = reversed ? m.deliveries : [...m.deliveries].reverse()
+  const filter = v.filter || 'all'
+  const overNotes = filter === 'all' ? feedMeta(m) : new Map()
+  const base = reversed ? m.deliveries : [...m.deliveries].reverse()
+  const list =
+    filter === 'boundaries'
+      ? base.filter((d) => d.bat >= 4)
+      : filter === 'wickets'
+        ? base.filter((d) => d.wicket)
+        : base
   const rows = list.slice(0, shown)
-  const feed = rows
-    .map(
-      (d, i) =>
-        (d.innings !== rows[i - 1]?.innings && i !== 0
-          ? '<div class="change">' + m.teams[d.innings - 1].name + ' innings</div>'
-          : '') + ballRow(d, m),
-    )
-    .join('')
+  const feed = rows.length
+    ? rows
+        .map(
+          (d, i) =>
+            (d.innings !== rows[i - 1]?.innings && i !== 0
+              ? '<div class="change">' + m.teams[d.innings - 1].name + ' innings</div>'
+              : '') + ballRow(d, m, overNotes.get(d.seq) || '', v.replaySeq === d.seq, reversed),
+        )
+        .join('')
+    : '<p class="empty-feed">No ' + (filter === 'boundaries' ? 'boundaries' : 'wickets') + ' recorded yet.</p>'
   return (
+    resultCard(v) +
     '<div class="layout live-grid"><section class="ball-feed"><div class="row head">' +
     title('Ball by ball') +
-    '<button data-action="order">' +
+    '<div class="feed-controls"><div class="filters" role="group" aria-label="Filter deliveries">' +
+    [
+      ['all', 'All'],
+      ['boundaries', 'Boundaries'],
+      ['wickets', 'Wickets'],
+    ]
+      .map(
+        ([k, name]) =>
+          '<button data-action="filter" data-filter="' +
+          k +
+          '" aria-pressed="' +
+          (filter === k) +
+          '">' +
+          name +
+          '</button>',
+      )
+      .join('') +
+    '</div><button data-action="order">' +
     (reversed ? 'Oldest' : 'Latest') +
     ' first ' +
     icon('down') +
-    '</button></div>' +
+    '</button></div></div>' +
     feed +
     (shown < list.length
       ? '<button class="more" data-action="more">Show more deliveries ' + icon('down') + '</button>'
@@ -350,7 +586,26 @@ function scorecard(v) {
         ')</small></span>',
     )
     .join('')
+  const stand = partnership(a)
+  const lastFall = a.falls.at(-1)
+  const lastWicketBall = lastFall
+    ? a.groups.flatMap((g) => g.deliveries).find((d) => d.seq === lastFall.seq)
+    : null
+  const lastBat = lastFall ? a.batters.find((b) => b.name === lastFall.player) : null
+  const lastWicketText = lastFall
+    ? lastFall.player +
+      (lastBat ? ' ' + lastBat.r + ' (' + lastBat.b + ')' : '') +
+      (lastWicketBall ? ' · ' + dismissalDetail(lastWicketBall) : '') +
+      ' — ' +
+      lastFall.runs +
+      '/' +
+      lastFall.wicket +
+      ' (' +
+      lastFall.over +
+      ')'
+    : 'No wickets yet'
   return (
+    resultCard(v) +
     '<section class="scorecard"><div class="row">' +
     title('Scorecard') +
     '<button data-action="share" class="link" aria-label="Share score">' +
@@ -379,6 +634,11 @@ function scorecard(v) {
     (a.crr ?? '—') +
     '</b></div></div><div>' +
     table(['Bowler', 'O', 'M', 'R', 'W', 'Econ'], bowl, 'bowling') +
+    '<div class="sc-extras"><div><span>Current partnership</span><b>' +
+    (a.groups?.length ? stand.runs + ' (' + stand.balls + 'b)' : '—') +
+    '</b></div><div><span>Last wicket</span><b>' +
+    esc(lastWicketText) +
+    '</b></div></div>' +
     '<h3>Fall of wickets</h3><div class="falls">' +
     (fow || 'No wickets yet') +
     '</div></div></div>' +
@@ -737,6 +997,310 @@ function ask(v) {
     '<div class="ask-form">' +
     compose(v, true) +
     '<small>Answers use recorded balls. Questions may go to Google Gemini. Avoid personal details.</small></div></div>'
+  )
+}
+function resultWord(d) {
+  if (d.wicket) return 'WICKET'
+  if (d.bat === 6) return 'SIX'
+  if (d.bat === 4) return 'FOUR'
+  if (d.extras?.wide) return 'WIDE'
+  if (d.extras?.noBall) return 'NO BALL'
+  const r = value(d)
+  if (r === 0) return 'DOT'
+  if (r === 1) return 'SINGLE'
+  return r + ' RUNS'
+}
+export function replayModel(m, seq, speed = 1) {
+  const ds = m?.deliveries || []
+  const idx = ds.findIndex((b) => b.seq === seq)
+  if (idx < 0) return null
+  const d = ds[idx]
+  const snap = getMatch(m, idx + 1)
+  const side = snap.scores[d.innings - 1]
+  const team = m.teams[d.innings - 1]
+  const fullSide = getMatch(m).scores[d.innings - 1]
+  const overNumber = side.current?.number || 1
+  const overDeliveries = fullSide.groups[overNumber - 1]?.deliveries || side.current?.deliveries || [d]
+  const overPos = Math.max(
+    0,
+    overDeliveries.findIndex((b) => b.seq === d.seq),
+  )
+  let legalBefore = 0
+  for (let i = 0; i < idx; i++) if (ds[i].innings === d.innings && legal(ds[i])) legalBefore++
+  const ballCode = d.label ?? Math.floor(legalBefore / 6) + '.' + ((legalBefore % 6) + 1)
+  const validSpeed = [0.5, 1, 2].includes(speed) ? speed : 1
+  const baseSec = d.bat >= 4 || d.wicket ? 0.68 : 0.48
+  const durSec = Number(Math.min(1.45, baseSec / validSpeed).toFixed(2))
+  return {
+    d,
+    idx,
+    prevSeq: idx > 0 ? ds[idx - 1].seq : null,
+    nextSeq: idx + 1 < ds.length ? ds[idx + 1].seq : null,
+    team,
+    side,
+    overNumber,
+    overDeliveries,
+    overPos,
+    sector: shotSector(d.shot),
+    word: resultWord(d),
+    headline: ballCode + ' ' + d.bowler + ' to ' + d.batter,
+    dismissal: d.wicket ? d.wicket.player + ' · ' + dismissalDetail(d) : '',
+    batSnap: side.batters.find((b) => b.name === d.batter) || null,
+    nonStrikerSnap: side.batters.find((b) => b.name === d.nonStriker) || null,
+    bowlSnap: side.bowlers.find((p) => p.name === d.bowler) || null,
+    speed: validSpeed,
+    durSec,
+  }
+}
+function replayPathData(r) {
+  const { d, sector } = r
+  if (sector) {
+    const end = d.bat === 6 ? sector.over : d.bat === 4 ? sector.rope : sector.inner
+    const ctrlX = Math.round((120 + end[0]) / 2 + (d.bat === 6 ? (end[0] - 120) * 0.08 : 0))
+    const ctrlY = Math.round((144 + end[1]) / 2 - (d.bat === 6 ? 26 : 8))
+    return {
+      directional: true,
+      path: 'M 120 144 Q ' + ctrlX + ' ' + ctrlY + ' ' + end[0] + ' ' + end[1],
+      endX: end[0],
+      endY: end[1],
+      kind: d.wicket ? 'wicket' : d.bat === 6 ? 'six' : d.bat === 4 ? 'four' : 'quiet',
+    }
+  }
+  if (d.wicket) {
+    return {
+      directional: false,
+      path: 'M 120 92 L 120 148',
+      endX: 120,
+      endY: 148,
+      kind: 'wicket',
+    }
+  }
+  if (d.bat === 6) {
+    return {
+      directional: false,
+      path: 'M 120 144 Q 120 112 120 128',
+      endX: 120,
+      endY: 128,
+      kind: 'six',
+    }
+  }
+  if (d.bat === 4) {
+    return {
+      directional: false,
+      path: 'M 120 92 L 120 144',
+      endX: 120,
+      endY: 144,
+      kind: 'four',
+    }
+  }
+  const wideOffset = d.extras?.wide ? 127 : 120
+  return {
+    directional: false,
+    path: 'M 120 92 L ' + wideOffset + ' 144',
+    endX: wideOffset,
+    endY: 144,
+    kind: 'quiet',
+  }
+}
+export function renderReplayPanel(v, reducedMotion = false) {
+  const r = replayModel(v.m, v.replaySeq, v.replaySpeed)
+  if (!r) return ''
+  const { d, team, side, sector, batSnap, nonStrikerSnap, bowlSnap } = r
+  const anim = replayPathData(r)
+  const batClass = d.innings === 1 ? 'team-aus' : 'team-ind'
+  const bowlClass = d.innings === 1 ? 'team-ind' : 'team-aus'
+  const ropeClass = d.bat === 4 ? 'rope-flash' : d.bat === 6 && !sector ? 'rope-loft' : ''
+  const srText =
+    r.word +
+    '. ' +
+    r.headline +
+    '. ' +
+    team.name +
+    ' ' +
+    side.runs +
+    ' for ' +
+    side.wickets +
+    ' in ' +
+    side.overs +
+    ' overs.' +
+    (r.dismissal ? ' Out: ' + r.dismissal + '.' : '') +
+    (sector ? ' Zone: ' + sector.label + '.' : '')
+  return (
+    '<div class="replay-card" data-replay-seq="' +
+    d.seq +
+    '" data-replay-tick="' +
+    (v.replayTick || 0) +
+    '">' +
+    '<div class="replay-head"><div><h2 id="replay-title">Delivery replay</h2>' +
+    '<span class="replay-note">Animated replay, not tracking data</span></div>' +
+    '<button type="button" class="go-live" data-action="replay-live">' +
+    icon('live') +
+    ' Go live</button></div>' +
+    '<div class="ground-box">' +
+    '<svg class="ground-svg ' +
+    (reducedMotion ? 'is-reduced' : 'is-live') +
+    '" viewBox="0 0 240 240" style="--replay-dur:' +
+    r.durSec +
+    's" role="img" aria-label="Top-down cricket ground diagram">' +
+    '<ellipse class="ground-turf" cx="120" cy="120" rx="112" ry="104"/>' +
+    '<ellipse class="ground-rope ' +
+    ropeClass +
+    '" cx="120" cy="120" rx="104" ry="96"/>' +
+    '<ellipse class="ground-inner" cx="120" cy="120" rx="60" ry="56"/>' +
+    '<rect class="ground-pitch" x="111" y="88" width="18" height="64" rx="2"/>' +
+    '<line class="crease" x1="106" y1="95" x2="134" y2="95"/>' +
+    '<line class="crease" x1="106" y1="145" x2="134" y2="145"/>' +
+    '<g class="stumps-top"><line x1="117" y1="89" x2="117" y2="93"/><line x1="120" y1="89" x2="120" y2="93"/><line x1="123" y1="89" x2="123" y2="93"/></g>' +
+    '<g class="stumps-bot ' +
+    (d.wicket ? 'is-broken' : '') +
+    '"><line class="stump-l" x1="117" y1="147" x2="117" y2="151"/><line class="stump-m" x1="120" y1="147" x2="120" y2="151"/><line class="stump-r" x1="123" y1="147" x2="123" y2="151"/></g>' +
+    '<circle class="marker ' +
+    bowlClass +
+    '" cx="120" cy="80" r="4.5"/>' +
+    '<text class="field-tag" x="120" y="71">' +
+    prettyName(d.bowler) +
+    '</text>' +
+    '<circle class="marker ' +
+    batClass +
+    '" cx="120" cy="144" r="4.5"/>' +
+    '<text class="field-tag" x="120" y="162">' +
+    prettyName(d.batter) +
+    '</text>' +
+    '<path class="shot-line ' +
+    (anim.directional ? 'is-dir ' : 'is-neutral ') +
+    'kind-' +
+    anim.kind +
+    '" d="' +
+    anim.path +
+    '"/>' +
+    (reducedMotion
+      ? '<circle class="ground-ball still kind-' +
+        anim.kind +
+        '" cx="' +
+        anim.endX +
+        '" cy="' +
+        anim.endY +
+        '" r="4.4"/>'
+      : '<circle class="ground-ball kind-' +
+        anim.kind +
+        '" cx="0" cy="0" r="4.4"><animateMotion class="replay-motion" dur="' +
+        r.durSec +
+        's" begin="indefinite" fill="freeze" path="' +
+        anim.path +
+        '"/></circle>') +
+    '</svg>' +
+    '<div class="ground-cap">' +
+    '<span>' +
+    (sector ? 'Sector: ' + esc(sector.label) : 'Neutral animation (no shot sector stored)') +
+    '</span>' +
+    (reducedMotion ? '<span>Still frame (reduced motion)</span>' : '') +
+    '</div></div>' +
+    '<div class="replay-info">' +
+    '<div class="replay-top"><span class="replay-word kind-' +
+    anim.kind +
+    '">' +
+    esc(r.word) +
+    '</span><span class="replay-score">' +
+    esc(team.code + ' ' + side.runs + '/' + side.wickets + ' (' + side.overs + ' ov)') +
+    '</span></div>' +
+    '<h3 class="replay-headline">' +
+    esc(r.headline) +
+    '</h3>' +
+    (r.dismissal ? '<p class="replay-dismissal">' + esc(r.dismissal) + '</p>' : '') +
+    '<p class="replay-comm">' +
+    esc(d.commentary) +
+    '</p>' +
+    '<div class="replay-chips" role="group" aria-label="Deliveries in over ' +
+    r.overNumber +
+    '">' +
+    r.overDeliveries
+      .map(
+        (b) =>
+          '<button type="button" class="r-chip ' +
+          (b.wicket ? 'out' : b.bat >= 4 ? 'boundary' : Object.keys(b.extras ?? {}).length ? 'extra' : '') +
+          (b.seq === d.seq ? ' is-current' : '') +
+          '" data-replay="' +
+          b.seq +
+          '" aria-pressed="' +
+          (b.seq === d.seq) +
+          '">' +
+          esc(ballLabel(b)) +
+          '</button>',
+      )
+      .join('') +
+    '</div>' +
+    '<div class="replay-snap">' +
+    (batSnap
+      ? '<div><span>Batter</span><b>' +
+        esc(batSnap.name) +
+        '</b> <small>' +
+        batSnap.r +
+        ' (' +
+        batSnap.b +
+        ')</small></div>'
+      : '') +
+    (nonStrikerSnap
+      ? '<div><span>Partner</span><b>' +
+        esc(nonStrikerSnap.name) +
+        '</b> <small>' +
+        nonStrikerSnap.r +
+        ' (' +
+        nonStrikerSnap.b +
+        ')</small></div>'
+      : '') +
+    (bowlSnap
+      ? '<div><span>Bowler</span><b>' +
+        esc(bowlSnap.name) +
+        '</b> <small>' +
+        esc(bowlSnap.o + '–' + bowlSnap.m + '–' + bowlSnap.r + '–' + bowlSnap.w) +
+        '</small></div>'
+      : '') +
+    '</div></div>' +
+    '<div class="replay-controls">' +
+    '<label class="scrubber-row"><span>Over ' +
+    r.overNumber +
+    ' · ball ' +
+    (r.overPos + 1) +
+    '/' +
+    r.overDeliveries.length +
+    '</span><input type="range" min="0" max="' +
+    Math.max(0, r.overDeliveries.length - 1) +
+    '" value="' +
+    r.overPos +
+    '" data-action="replay-scrub" aria-label="Scrub over ' +
+    r.overNumber +
+    ' deliveries"></label>' +
+    '<div class="replay-btns">' +
+    '<button type="button" data-action="replay-prev" ' +
+    (r.prevSeq == null ? 'disabled' : '') +
+    '>' +
+    icon('left') +
+    ' Previous ball</button>' +
+    '<button type="button" class="primary" data-action="replay-again">' +
+    icon('restart') +
+    ' Replay</button>' +
+    '<button type="button" data-action="replay-next" ' +
+    (r.nextSeq == null ? 'disabled' : '') +
+    '>Next ball ' +
+    icon('right') +
+    '</button></div>' +
+    '<div class="replay-speeds" role="group" aria-label="Replay speed">' +
+    [0.5, 1, 2]
+      .map(
+        (sp) =>
+          '<button type="button" data-action="replay-speed" data-speed="' +
+          sp +
+          '" aria-pressed="' +
+          (r.speed === sp) +
+          '">' +
+          sp +
+          'x</button>',
+      )
+      .join('') +
+    '</div></div>' +
+    '<p class="sr-only" aria-live="polite" id="replay-sr">' +
+    esc(srText) +
+    '</p></div>'
   )
 }
 export function view(v) {
