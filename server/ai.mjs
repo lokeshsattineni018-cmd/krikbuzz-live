@@ -421,6 +421,8 @@ export function blocked(raw) {
     /\b([a-z]{3,})(?:\s+\1){5,}\b/.test(plain)
   return (
     spam ||
+    /\bi(?: will|['’]ll) (?:punch|hurt) you\b/.test(plain) ||
+    /\b(?:dm me for|buy|get) fixed match tips\b/.test(plain) ||
     /(?:stabyou|breakyour(?:legs|neck|bones)|jaansemaar|tujhemaar(?:dunga|dungi)|youare(?:a)?worthless|beh[e]?nchod|bhenchod|bhosdike)/.test(
       tight,
     ) ||
@@ -431,7 +433,8 @@ export function blocked(raw) {
     /fu+ck|fckyou|fukyou|asshole|bitch|motherf|chut[iy]|madarch|bhench|kill(?:you|yourself|him|her|them)|youareworthlessscum|ihopeyoudie|dropdead|gosuicide|yousuck|dieinafire|ihateyou|youaretrash|goanddie|fucking|nigger|rapeyou|youranidiot/.test(
       tight,
     ) ||
-    /चूतिया|मादरचोद|भोसड़ी|बहनचोद/.test(s)
+    // Devanagari vowel marks must survive the Latin obfuscation filter.
+    /चूतिया|मादरचोद|भोसड़ी|बहनचोद/.test(plain)
   )
 }
 function facts(question, match) {

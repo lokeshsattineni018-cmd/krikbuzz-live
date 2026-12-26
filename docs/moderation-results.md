@@ -15,3 +15,22 @@ GGML_METAL_DEVICES=0 TEST_AI=local node --test tests/moderation.test.mjs
 ```
 
 This runner used the additional Node flag `--import ./tests/support/streams.mjs` before `--test`. The HTTP test submits all labels with inference off, checks every rejection for 422, and compares the exact allowed list with SQLite, chat history and two live listeners. An authenticated fan has five attempts per rolling ten seconds, including blocked submissions. The sixth returns 429. The test ages the disposable quota rows by 10,001 ms to verify recovery without sleeping.
+
+## 26 December 2026 • separate language sample
+
+Before editing the rules I labelled 30 additional lines in tests/moderation-fresh.json. The 16 positive labels cover direct abuse, Hinglish, threats, slurs and spam. The 14 negative labels include criticism and cricket metaphors.
+
+| Local scoring path | Set | True blocks | Wrong blocks | Misses | Correct allows | Precision | Recall |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Rules before edits | Original 49 | 29 | 0 | 0 | 20 | 100% | 100% |
+| Rules before edits | Unseen 30 | 12 | 0 | 4 | 14 | 100% | 75% |
+| Rules after edits | Original 49 | 29 | 0 | 0 | 20 | 100% | 100% |
+| Rules after edits | Additional 30 | 16 | 0 | 0 | 14 | 100% | 100% |
+| Rules + CPU Qwen after edits | Original 49 | 29 | 0 | 0 | 20 | 100% | 100% |
+| Rules + CPU Qwen after edits | Additional 30 | 16 | 0 | 0 | 14 | 100% | 100% |
+
+The four misses were a Hindi insult with a combining vowel, two first-person threats and a pitch for fixed-match tips. Narrow threat and solicitation rules now cover these. The Devanagari check runs before mark removal. Only the first evaluation of the new sample estimates performance on unseen language. All post-edit rows describe regression tests. Rules intercepted every positive. Qwen accepted all 34 negative examples across both sets.
+
+Both HTTP regressions ran over paired streams with inference off. All 45 blocks returned 422, with no blocked text in SQLite, history or either listener. Each quota counted blocked attempts and returned 429 on attempt six. Tests advanced isolated timestamps to verify recovery. The separate staging runner also passed locally. No public or hosted storage checks ran.
+
+Use only a disposable, isolated environment with the release build and no public readers. A missed block would publish offensive text. Run `node scripts/verify-moderation.mjs "$STAGING" --private-staging`. It creates one fan, checks both sets, waits between groups, and reports mistake indices, history and listener results. Confirm retained rows independently in the staging database before claiming a storage pass. On the Vercel adapter inspect only counts of test-user messages in the state snapshot. Never export the snapshot because it contains credential material.
