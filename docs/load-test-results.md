@@ -32,7 +32,7 @@ npm run test:load -- wss://YOUR-DOMAIN/ws
 
 Fifty independent clients start from the current sequence. The 300-second window begins after all handshakes. At halfway, ten clients disconnect, wait for at least two committed deliveries and reconnect with their own last sequence. The remaining clients stay connected. After the window, the script reads the HTTP history and allows two seconds to drain late arrivals. Every expected delivery must match its sequence, timestamp, score and wicket count. Late live arrivals still count toward the latency threshold.
 
-Live latency is the client receipt timestamp minus the server delivery timestamp. This includes the server write and fan-out. It excludes painting the screen. Percentiles use nearest rank. Messages missed during the intentional interruption count toward integrity and replay recovery, separately from live latency. Recovery is measured from reconnect initiation through the last missed delivery. A recovered client must also receive subsequent live traffic in order. An integrity error, unexpected disconnect, negative latency, maximum live delay of 1,000 ms or more, observed gap above 3,000 ms or insufficient volume fails the command.
+Live latency is the client receipt timestamp minus the server delivery timestamp. This includes the server write and fan-out. It excludes painting the screen. Percentiles use nearest rank. Messages missed during the intentional interruption count toward integrity and replay recovery, separately from live latency. Recovery is measured from reconnect initiation through the last missed delivery. A recovered client must also receive subsequent live traffic in order. An integrity error, unexpected disconnect, negative latency, maximum live delay of 1,000 ms or more, observed gap of 3,000 ms or more or insufficient volume fails the command.
 
 ## Docker and Redis on 25 December 2026
 
@@ -173,6 +173,66 @@ All 5,950 receipts matched the 119 stored deliveries for sequences 231–349. Al
 
 A separate accelerated regression splits 50 connections between two hubs with a shared disposable database. All change hubs twice, each time comparing 135 missed deliveries plus three new deliveries with storage. The local test uses SQLite recovery. Set TEST_REDIS to a dedicated Redis URL to include pub/sub in CI.
 
+## Release rerun • 26 December 2026, 06:22–06:27 UTC
+
+The local Vercel adapter used a disposable memory repository and paired streams because TCP listen returned EPERM. The server and clients shared the Mac clock. This measures JSON, HTTP, WebSocket framing, clock expansion, polling and replay. It excludes TCP, TLS, PostgreSQL, a real proxy and WAN delay. Node 24.24.0, base 287e896 with the stricter load check later committed as a1f0d6a. No function renewal. CPU, RSS and event-loop lag were not sampled.
+
+```sh
+KB_LOAD_STREAMS=1 node --import ./tests/support/streams.mjs scripts/load-cloud-local.mjs
+```
+
+Raw output from the 300-second local measurement follows. Live delay uses the receipt clock minus the server timestamp. The gap is between consecutive delivery timestamps. All 10 deliberately disconnected clients resumed. Replay delay is measured from reconnect initiation.
+
+```text
+50 connected after seq 230. Measuring 300 seconds.
+10 reconnecting through seq 292.
+{
+  "clients": 50,
+  "elapsedMs": 300007,
+  "firstSeq": 231,
+  "lastSeq": 350,
+  "balls": 120,
+  "expected": 6000,
+  "received": 6000,
+  "missing": 0,
+  "duplicates": 0,
+  "outOfOrder": 0,
+  "invalid": 0,
+  "disconnects": 0,
+  "maxGapMs": 2500,
+  "live": {
+    "samples": 5970,
+    "minMs": 0,
+    "p50Ms": 178,
+    "p95Ms": 330,
+    "p99Ms": 347,
+    "maxMs": 350
+  },
+  "dropped": 10,
+  "recovered": 10,
+  "expectedReplay": 30,
+  "replayed": 30,
+  "recovery": {
+    "samples": 10,
+    "minMs": 4,
+    "p50Ms": 4,
+    "p95Ms": 4,
+    "p99Ms": 4,
+    "maxMs": 4
+  }
+}
+```
+
+A separate local cloud-adapter run paused a second reader at open. The observed socket stayed contiguous with 3 pings at 60 seconds (seq 256), 6 at 120 seconds (280) and 6 at 125 seconds (283). The paused connection reported 1006 at cleanup. The client sent no application messages. The server continued sending balls, so this does not measure an entirely idle proxy timeout or prove the slow-reader buffer limit.
+
+One accelerated direct-server run replaced the commentary method with an unresolved promise for the entire measurement. With 22 callbacks pending at teardown, 50 clients received 1,050/1,050 deliveries. The 1,030 live samples had p50/p95/p99/max 2/6/6/6 ms, gap 458 ms, 10/10 recoveries, 20/20 replays and zero integrity failures over 10.005 seconds. This isolates waiting on a provider. It does not simulate model CPU contention.
+
 ## Live HTTPS and WSS
 
-Pending deployment. Record URL, commit, UTC time, regions, clock check, provider mode, duration, client count, sequence range, expected and received counts, live p50/p95/p99/max, maximum ball interval, missing, duplicate, out-of-order, invalid, unexpected disconnects, recovered clients and replay delay here. Retain the raw output including any failed runs.
+| UTC on 26 December | Target | Observation | Public measurement |
+|---|---|---|---|
+| 06:18:35 | wss://krikbuzz-live-ten-sandy.vercel.app/ws | Originless and same-origin attempts returned ENOTFOUND. The load command failed on the first fetch. Browser health displayed an HTML 404 page. | Not run |
+| 06:20:54 | wss://krikbuzz-live-26kwgueek-lokeshsattineni018-cmds-projects.vercel.app/ws | Both WSS attempts returned ENOTFOUND. Load stopped on the first fetch. Anonymous browser health redirected to Vercel login. | Not run |
+| — | Independent direct origin | No separate address supplied | Not run |
+
+No counts, latency, longest gap, public heartbeat, saturation, host metrics, clock difference or proxy cutoff were observed on either target. No second network was available. The [release record](release-checks.md) lists the rerun steps. Save strict and renewal results separately. A renewal cannot qualify a failed uninterrupted run.

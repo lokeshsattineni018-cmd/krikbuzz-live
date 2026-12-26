@@ -1,23 +1,48 @@
-# Krikbuzz Live walkthrough
+# Competition walkthrough
 
-## How does a reconnecting fan get missed balls?
+## 1. How a fan catches up
 
-Suppose the last displayed ball was 230 and the server is at 233. The browser opens `/ws?matchId=demo&since=230`. The hub reads 231, 232 and 233 from SQLite in order. These are the actual persisted balls, including their running scores. The sequence keeps increasing even as a new cycle starts.
+Imagine the phone displayed ball 230 before the train entered a tunnel. On return it opens `/ws?matchId=demo&since=230`. If the room has reached 233, the first three ball events are 231, 232 and 233. A duplicate sequence is ignored. A gap causes another connection from the last contiguous event. The browser keeps the most recent scorecard locally. Reconnect delay starts at 400 ms and doubles to a 6.5-second cap plus up to 180 ms of jitter.
 
-While draining 128-row pages, the socket skips live broadcasts. A ball committed during replay enters the next read. The last read and the switch to live happen in the same JavaScript turn. A Redis notification from another instance or the 350 ms SQLite poll covers a subsequent commit. Per-socket cursors suppress repeated notifications. The browser advances only on the next contiguous ball and reconnects at a gap. Chat and ranks refresh from a separate snapshot.
+The hub sets a replay flag and reads up to 128 deliveries at a time. It yields between full pages. Broadcast skips a socket while that flag is set. A ball committed during the read appears on a later page. The last short read and the switch to live happen synchronously. Per-socket cursors suppress duplicate publishes. A second snapshot refreshes chat, predictions and rankings. The sequence stays monotonic across match loops.
 
-The [five-minute Docker check](load-test-results.md) received 5,930 live messages and all 20 missed messages. All ten disconnected clients caught up within 6 ms of reconnecting. Live p99 was 8 ms and the slowest live message took 31 ms. The containers then restarted against the retained volume and continued from the stored sequence.
+On the direct Node server, SQLite holds committed balls. Redis signals help other hubs catch up and a 350 ms check repairs missed notifications. On this Vercel branch a PostgreSQL snapshot holds a fixture and timestamped segments. They reconstruct each seq, including time with no readers. A forced tick starts another segment. Changes to precomputed commentary can change replay wording.
 
-A separate Redis regression moved 25 clients per hub to the opposite hub twice. Every client matched all 135 missed and three subsequent deliveries against storage on each switch. Public latency remains unmeasured.
+**Proof to show.** [Local 50-client run](load-test-results.md) covered 6,000 receipts, 30 replayed balls and 10 successful resumptions. A separate recorded final checked all 251 deliveries. On the public link, first show health JSON and a 101 upgrade. If either fails, identify the local demonstration explicitly.
 
-## How do you stop AI inventing stats?
+<div style="break-after: page"></div>
 
-A question can pin the visible sequence. The server rejects invalid and stale cursors, takes only that cycle up to the requested ball and recomputes the scorecard. At 156/4 after 17.3, the chase needs 182 − 156 = 26 from 120 − 105 = 15 legal deliveries. The required rate is 26 × 6 ÷ 15 = 10.40. The model can choose a calculation or approved phrasing. It cannot supply a new total or execute a query. Unknown facts and predictions are refused.
+## 2. How the scorebook controls AI answers
 
-Gemini output and cache reads are checked against allowed values. Qwen uses constrained choices. Failures fall back to verified wording or a refusal. A classification can still choose the wrong statistic. The [30-question set](ai-results.md) checks the subject, each numeric token and refusals. Commentary uses just the current delivery and can replace the initial line asynchronously. The next ball never waits for it.
+The phone sends its displayed seq and cycle. The server rejects a stale cycle or future delivery, then calculates the scorecard using only the permitted prefix. At demo position 230 the score is 156/4 after 17.3. The decimal notation means 105 legal balls, so 15 remain. A target of 182 leaves 26 runs. Required rate is 26 × 6 ÷ 15 = 10.40. Current rate is 156 × 6 ÷ 105 = 8.91.
 
-## What breaks first at 100,000 fans?
+Common questions map to a known calculation. An eligible model can choose an operation or permitted wording. The server validates the selected value before using or caching it. The model has no general query tool. Unsupported facts, future outcomes and instruction overrides get a refusal. Classification still risks selecting the wrong valid operation.
 
-Start with socket memory, write queues, network bandwidth and the time needed to loop over connections on one process. With a hypothetical 500-byte event, one update for 100,000 sockets is 50 MB before framing. At 2.5 seconds per update that averages 20 MB/s, with a larger instantaneous burst. A full leaderboard broadcast can cost much more. If every fan reconnects 128 deliveries behind, naive replay reads 12.8 million rows. These are estimates. The local test measured only 50 clients.
+The scorer supplies a line at publication. The direct host can add Qwen wording asynchronously by sequence. The Vercel adapter can reuse a validated Gemini batch. It has no local model and defaults to rule-based moderation. The [40-case Ask set](ai-results.md) checks the answer subject and every numeric token. All 20 supported cases and 20 refusals passed locally. The tests simulated provider failures. No new live Gemini response is available.
 
-Keep one ordered writer per match, publish a durable stream, partition fan-out across gateways and cache recent replay pages. Cap slow clients and jitter reconnects. Use shared transactional storage across hosts, push rank changes and the viewer's position, and isolate inference and notifications from scoring. Measure p99 and maximum delivery delay, queue bytes, CPU, memory, sequence gaps, SQLite contention and reconnect completion before increasing load.
+<div style="break-after: page"></div>
+
+## 3. Where 100,000 fans put pressure on the system
+
+At an assumed 500 bytes per ball, 100,000 sockets require 50 MB per update. At a 2.5-second cadence that is 20 MB/s or 160 Mbit/s on average. Sending it within one second requires 400 Mbit/s before TLS, framing, chat and rankings. At just 32 KiB of resident state per socket the total is about 3.05 GiB. These are estimates. A reconnect storm 128 balls behind creates 12.8 million logical deliveries.
+
+Expect bandwidth, socket memory, queued writes and event-loop time to compete first. The current hub pings every 20 seconds, slows replay above 256 KiB queued and closes a lagging writer above 1 MiB with 1013. A single SQLite writer and local disk limit cross-host operation. The Vercel adapter serializes writes on one room and copies a growing state snapshot. A popular chat can overwhelm that path before delivery bandwidth saturates.
+
+Use one ordered partition per match, durable events, stateless fan-out gateways and cached replay pages. Move fan writes to independently indexed tables. Send ranking deltas and personal rank. Isolate model workers and push queues, add jitter, and measure queue sizes, lag, memory, p99, max and recovery as load grows.
+
+[Phase 3](load-test-results.md) measured only 50 local clients. The current paired run peaked at 350 ms. A prior local PGlite run peaked at 9,347 ms and a repeat at 351 ms. That outlier remains a risk. Public capacity and a 100,000-fan run are unmeasured.
+
+<div style="break-after: page"></div>
+
+## 4. Five-minute demo
+
+The intended site is [the production alias](https://krikbuzz-live-ten-sandy.vercel.app), currently blocked by its API check. Use the exact local links below for rehearsal. Run `AI_MODE=off DB_PATH=data/judge.sqlite npm start` from a clean install. Keep a guest window and a fan window. Use a fresh fan in each rehearsal, such as `krikbuzz.judge.20261226@example.org`, and a private disposable password. Avoid reusing an old account's pick.
+
+| Time | Action | What to show |
+|---|---|---|
+| 0:00–0:35 | Open [health](http://localhost:3000/api/health), [matches](http://localhost:3000/api/matches) and [Live](http://localhost:3000/live) in both windows. | Exact ok JSON, demo seq and live score. |
+| 0:35–1:15 | Disconnect a viewer for ten seconds, restore it and inspect frames on ws://localhost:3000/ws?matchId=demo&since=230 using the actual stored cursor. | Consecutive ball sequences before new events. |
+| 1:15–2:05 | Sign up and [predict](http://localhost:3000/predict) twice for the same next over. | One pick, locked control or 409. Wait for a new cycle if the innings has no next over. |
+| 2:05–2:50 | Send “What a finish!” to [chat](http://localhost:3000/chat) and open [rank](http://localhost:3000/leaderboard). | Guest sees chat. After settlement the fan sees a personal rank. Use test logs for 422 and 429. |
+| 2:50–4:00 | [Ask](http://localhost:3000/ask) for top scorer, current rate and weather. Compare to [scorecard](http://localhost:3000/scorecard). | Match names and figures at that seq, then a number-free refusal. |
+| 4:00–5:00 | Show saved load results, the recorded final and moderation evidence. | Distinguish the simulated match from India 176/7 vs South Africa 169/8. Identify the failed public gate and the scope of local tests. |

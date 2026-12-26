@@ -206,3 +206,4 @@ These suites overlap. The default Mac Ask and moderation regression sets used de
 - [x] M5 local 49+30 label tests, quotas, storage and live subscribers. See docs/moderation-results.md for the four initial misses. No hosted run.
 - [ ] A1, M7 and B1–B3 live acceptance awaits docs/manual-checks.md on real devices.
 - [x] Base CI and registry evidence for 287e896 linked in docs/dependency-audit.md. New local commits still require CI.
+- [x] E3 walkthrough rehearsal, scale calculations and public failure record prepared in docs/walkthrough.md and docs/release-checks.md. Local clock test and 125-second observation are in docs/load-test-results.md.

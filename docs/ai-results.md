@@ -50,3 +50,7 @@ Mocked HTTP 429 and invalid Gemini text both preserved the verified top scorer a
 The Qwen worker reported 1,131,488 KiB peak resident memory, about 1.08 GiB, excluding the Node hub. Start with at least 2 GiB RAM per active worker plus room for the server and OS. Measure on the target architecture. Keep several GB free for npm, native runtime, model and growing SQLite history. Five dependency parts assemble into a 396,705,472-byte Q4_K_M GGUF in writable MODEL_DIR. Allow space for a temporary copy on first start. A trusted, preinstalled GGUF_FILE can replace assembly. Storage is separate from DB_PATH.
 
 With NODE_ENV=production and AI_MODE unset, or with the supplied Compose defaults, scorebook and deterministic chat filtering run without inference. A memory-constrained host can set AI_MODE=off explicitly. This sacrifices model coverage for commentary, Ask, summaries and moderation. For full judging on a suitably sized persistent host use AI_MODE=local, LLM_THREADS=2 and a mounted MODEL_DIR. Use auto only if you intentionally want optional Gemini and local Qwen. Measure the deployed mode again.
+
+### Waiting on commentary
+
+A separate 10.005-second paired-stream run held commentary promises open throughout. All 1,050 expected deliveries arrived, with 6 ms maximum live delay and 22 commentary calls outstanding at teardown. See [load results](load-test-results.md). This tests asynchronous waiting in the direct Node engine. Public delivery and full CPU contention remain unverified.
