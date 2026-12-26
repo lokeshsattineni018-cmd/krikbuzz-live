@@ -192,3 +192,24 @@ export function PlayerJersey({
   CACHE.set(cacheKey, svg)
   return svg
 }
+
+// The live feed supplies team identity but no verified shirt numbers.
+export function stripJersey(player, team) {
+  const kit = resolveKit(team)
+  const india = kit.code === 'IND'
+  const trim = kit.secondary
+  const label = esc(kit.name.toUpperCase())
+  return `<svg class="player-jersey row-jersey" width="64" height="64" viewBox="0 0 58 58"
+    role="img" aria-label="Jersey for ${esc(player)}, ${esc(kit.name)}" fill="${kit.primary}">
+    <path d="M21 3Q29 5 37 3L47 7Q50 8 51 11L57 23 48 28 44 21 45 53Q29 57 13 53L14 21 10 28 1 23 7 11Q8 8 11 7Z"/>
+    <path fill="#081831" opacity=".18" d="M14 21 10 28 1 23 11 22 14 14 16 27 23 31 17 30 19 44 14 52 25 49 19 54 13 53ZM44 21 48 28 57 23 47 22 44 14 42 29 36 37 42 33 41 46 33 50 45 53Z"/>
+    <path fill="#fff" opacity=".17" d="M3 20 10 8 22 4 17 8 11 10ZM37 4 48 8 54 18 47 11 39 9ZM18 14 21 34 17 24ZM23 50 38 40 35 45ZM21 35 28 39 19 37Z"/>
+    <path fill="${trim}" d="M1 23 2.4 20.2 11.6 25.1 10 28ZM57 23 55.6 20.2 46.4 25.1 48 28ZM21 3Q29 5 37 3Q36 10 29 13Q22 10 21 3"/>
+    <path fill="#101828" opacity=".8" d="M23 4Q29 6 35 4Q34 8 29 10Q24 8 23 4"/>
+    <path fill="none" stroke="${trim}" stroke-width="1.6" d="${india ? 'M21 4 10 9 6 16M37 4 48 9 52 16' : 'M21 4 14 16 17 45 14 53M37 4 44 16 41 45 44 53'}"/>
+    <path fill="none" stroke="#fff" stroke-opacity=".45" d="M20 6 12 10 8 16M38 6 46 10 50 16M14 51Q29 54 44 51"/>
+    <path fill="${trim}" d="M34 16h5v3l-2.5 2-2.5-2Z"/>
+    <path fill="${kit.number}" d="M19 18l5-2-1 2-5 2Z"/>
+    <text x="29" y="30" text-anchor="middle" fill="${kit.number}" font-size="${india ? 7 : 4.6}" font-weight="700" textLength="${india ? 21 : 24}" lengthAdjust="spacingAndGlyphs">${label}</text>
+  </svg>`
+}

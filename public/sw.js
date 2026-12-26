@@ -1,4 +1,4 @@
-const version = 'krikbuzz-layout-v17'
+const version = 'krikbuzz-layout-v18'
 const files = [
   '/',
   '/boot.js',

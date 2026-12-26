@@ -278,77 +278,41 @@ function syncStrip() {
 
   const tmp = document.createElement('div')
   tmp.innerHTML = renderStripRow(data)
-  const nextBatters = tmp.querySelector('.strip-batters')
-  const curBatters = rowEl.querySelector('.strip-batters')
-  const nextSlots = [...(nextBatters?.children || [])]
-  const curSlots = [...(curBatters?.children || [])]
-  const sameBatterOrder =
-    curSlots.length === nextSlots.length &&
-    curSlots.every((el, idx) => {
-      const nx = nextSlots[idx]
-      if (el.className.split(' ')[0] !== nx.className.split(' ')[0]) return false
-      if (el.dataset.slot !== nx.dataset.slot) return false
-      return (el.dataset.playerId || '') === (nx.dataset.playerId || '')
-    })
-  if (sameBatterOrder && curBatters && nextBatters) {
-    for (let i = 0; i < curSlots.length; i++) {
-      const el = curSlots[i],
-        nx = nextSlots[i]
-      if (!el.matches('.player-slot')) continue
-      const wasStriker = el.classList.contains('is-striker')
-      const nowStriker = nx.classList.contains('is-striker')
-      if (wasStriker !== nowStriker) {
-        el.classList.toggle('is-striker', nowStriker)
-        el.dataset.role = nx.dataset.role || el.dataset.role
-        const curSr = el.querySelector('.sr-only')
-        if (nowStriker && !curSr) {
-          const sr = document.createElement('span')
-          sr.className = 'sr-only'
-          sr.textContent = 'On strike'
-          el.append(sr)
-        } else if (!nowStriker && curSr) {
-          curSr.remove()
-        }
-      }
-      const rEl = el.querySelector('.slot-runs'),
-        nr = nx.querySelector('.slot-runs')
-      if (rEl && nr && rEl.textContent !== nr.textContent) rEl.textContent = nr.textContent
-      const bEl = el.querySelector('.slot-balls'),
-        nb = nx.querySelector('.slot-balls')
-      if (bEl && nb && bEl.textContent !== nb.textContent) bEl.textContent = nb.textContent
+  const batters = rowEl.querySelector('.strip-batters')
+  for (const selector of ['[data-slot="0"]', '[data-slot="1"]', '.strip-meta-line', '.bowl-slot']) {
+    const current = rowEl.querySelector(selector)
+    const next = tmp.querySelector(selector)
+    if (!next) {
+      current?.remove()
+      continue
     }
-  } else if (curBatters && nextBatters) {
-    curBatters.replaceWith(nextBatters)
-  }
-
-  const nextBowler = tmp.querySelector('.bowl-slot')
-  const curBowler = rowEl.querySelector('.bowl-slot')
-  if (nextBowler && curBowler && curBowler.dataset.playerId === nextBowler.dataset.playerId) {
-    const rEl = curBowler.querySelector('.slot-runs'),
-      nr = nextBowler.querySelector('.slot-runs')
-    if (rEl && nr && rEl.textContent !== nr.textContent) rEl.textContent = nr.textContent
-    const bEl = curBowler.querySelector('.slot-balls'),
-      nb = nextBowler.querySelector('.slot-balls')
-    if (bEl && nb && bEl.textContent !== nb.textContent) bEl.textContent = nb.textContent
-  } else if (nextBowler && curBowler) {
-    curBowler.replaceWith(nextBowler)
-  } else if (nextBowler && !curBowler) {
-    rowEl.append(nextBowler)
-  } else if (!nextBowler && curBowler) {
-    curBowler.remove()
-  }
-
-  const metaEl = $('.strip-meta-line', host)
-  if (metaEl) {
-    metaEl.innerHTML =
-      '<span><b>P’ship:</b> ' +
-      data.stand.runs +
-      ' (' +
-      data.stand.balls +
-      ')</span>' +
-      '<span><b>Last Wkt:</b> ' +
-      esc(data.lastWkt) +
-      '</span>'
+    if (!current || current.dataset.playerId !== next.dataset.playerId) {
+      if (current) current.replaceWith(next)
+      else if (next.dataset.slot === '0') batters.prepend(next)
+      else if (next.dataset.slot === '1') batters.append(next)
+      else rowEl.append(next)
+      if (motion()) next.animate([{ opacity: 0.45, transform: 'translateY(4px)' }, {}], { duration: 200 })
+      continue
+    }
+    if (next.dataset.slot != null) {
+      const striker = next.classList.contains('is-striker')
+      current.classList.toggle('is-striker', striker)
+      if (next.dataset.role) current.dataset.role = next.dataset.role
+      const hint = current.querySelector('.sr-only')
+      if (striker && !hint) current.append(next.querySelector('.sr-only'))
+      else if (!striker) hint?.remove()
+    }
+    for (const field of ['.slot-runs', '.slot-balls', '.slot-rate', '.last-fall strong']) {
+      const node = current.querySelector(field)
+      const value = next.querySelector(field)?.textContent
+      if (!node || value == null || node.textContent === value) continue
+      const scored = field === '.slot-runs' && current.dataset.slot != null && Number(value) > Number(node.textContent)
+      node.textContent = value
+      if (motion()) {
+        node.animate([{ transform: 'translateY(3px)', opacity: 0.7 }, {}], { duration: 200, easing: 'ease-out' })
+        if (scored) node.animate([{ color: '#1447e6' }, {}], { duration: 450 })
+      }
+    }
   }
 
   // Never rebuild already-finished over segments so their DOM nodes and geometry remain locked.

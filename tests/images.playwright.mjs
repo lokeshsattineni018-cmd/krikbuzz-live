@@ -57,7 +57,7 @@ function intersects(a, b) {
 }
 
 test(
-  'Overview hero, helmets, inline 52px/48px jerseys, persistent over strip, Player Sheet, toast & /lab/jerseys hold up at 1x/2x/3x across 320/390/768/1280',
+  'Overview hero, helmets, inline responsive jerseys, persistent over strip, Player Sheet, toast & /lab/jerseys hold up at 1x/2x/3x across 320/390/768/1280',
   { timeout: 60000 },
   async (t) => {
     const app = await start({
@@ -233,14 +233,14 @@ test(
         }
       }
 
-      // Inline player row: 3 borderless slots (2 batters + bowler), 52px desktop/tablet, 48px small phone
+      // Inline player row: 3 borderless slots (2 batters + bowler), responsive sizing
       assert.equal(metrics.slots.length, 3, `Expected 3 inline player slots at ${width}px`)
-      const expectedJersey = width <= 480 ? 48 : 52
+      const expectedJersey = width < 360 ? 38 : width <= 480 ? 44 : width <= 900 ? 46 : 64
       for (const c of metrics.slots) {
         assert.equal(c.svgW, expectedJersey, `Expected ${expectedJersey}px jersey width at ${width}px`)
         assert.equal(c.svgH, expectedJersey, `Expected ${expectedJersey}px jersey height at ${width}px`)
         assert.equal(c.viewBox, '0 0 58 58')
-        assert.match(c.label, /^Jersey for .+, (India|Australia), number \d+$/)
+        assert.match(c.label, /^Jersey for .+, (India|Australia)$/)
       }
       if (width >= 1200) {
         assert.ok(
@@ -248,12 +248,12 @@ test(
           `Desktop inline players must sit on one row at ${width}px`,
         )
         const bowlGap = metrics.bowlBox.left - metrics.battersBox.right
-        assert.ok(bowlGap >= 30 && bowlGap <= 34, `Expected ~32px gap before bowler at ${width}px, got ${bowlGap}`)
+        assert.ok(bowlGap > width * 0.2 && bowlGap < width * 0.3, `Expected partnership before bowler at ${width}px, got ${bowlGap}`)
       } else if (width <= 768) {
         assert.ok(metrics.slots[2].top >= metrics.slots[0].bottom - 4, `Phone/tablet bowler must wrap cleanly below batters at ${width}px`)
       }
-      assert.match(metrics.metaText, /P’ship:[\s\S]*Last Wkt:/)
-      assert.doesNotMatch(metrics.rowText, /Dots|Econ|Last 3|\b4s\b|\b6s\b|\bSR\b/)
+      assert.match(metrics.metaText, /Partnership[\s\S]*Last wicket/)
+      assert.match(metrics.rowText, /SR [\d.]+[\s\S]*ECON [\d.]+/)
 
       // Persistent over strip with accessible list semantics and crisp circular chips
       assert.equal(metrics.trackRole, 'list')
@@ -561,7 +561,7 @@ test(
           assert.equal(s.os, 'none')
           assert.equal(s.bg, 'rgba(0, 0, 0, 0)', 'Inline player slots must have no tinted card background')
         }
-        assert.match(audit.overviewCheck.metaText, /P’ship:[\s\S]*Last Wkt:/)
+        assert.match(audit.overviewCheck.metaText, /Partnership[\s\S]*Last wicket/)
         assert.notEqual(audit.overviewCheck.fourBg, audit.overviewCheck.neutralChipBg)
         assert.notEqual(audit.overviewCheck.sixBg, audit.overviewCheck.neutralChipBg)
         assert.notEqual(audit.overviewCheck.outBg, audit.overviewCheck.neutralChipBg)
@@ -1129,7 +1129,7 @@ test(
           overflow: document.documentElement.scrollWidth - window.innerWidth,
         }
       })
-      assert.ok(offScore.cacheKeys.includes('krikbuzz-layout-v17'), `Expected krikbuzz-layout-v17 in ${offScore.cacheKeys}`)
+      assert.ok(offScore.cacheKeys.includes('krikbuzz-layout-v18'), `Expected krikbuzz-layout-v18 in ${offScore.cacheKeys}`)
       assert.equal(offScore.brokenImgs, 0)
       assert.ok(offScore.fontsLoaded >= 4, `Expected >= 4 loaded Inter WOFF2 faces offline, got ${offScore.fontsLoaded}`)
       assert.ok(offScore.overflow <= 0)

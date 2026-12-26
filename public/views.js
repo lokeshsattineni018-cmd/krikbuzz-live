@@ -1,3 +1,4 @@
+import { stripJersey } from './jersey.js'
 import { icon, flag, PlayerJersey, canonicalPlayerId, playerInitials, jerseyMark } from './icons.js'
 export { PlayerJersey, canonicalPlayerId, playerInitials, jerseyMark }
 import { ballLabel, deriveSlots, getMatch, legal, partnership, striker, value } from './score.mjs'
@@ -266,6 +267,7 @@ export function stripData(s, m = null) {
         id: pid,
         r: stat.r || 0,
         b: stat.b || 0,
+        sr: stat.sr,
         onStrike: name === strike,
         incoming: false,
         teamCode: batCode,
@@ -295,6 +297,7 @@ export function stripData(s, m = null) {
     ? {
         name: rawBowler.name,
         id: canonicalPlayerId(rawBowler.name, bowlCode),
+        econ: rawBowler.econ,
         w: rawBowler.w ?? 0,
         r: rawBowler.r ?? 0,
         o: rawBowler.o ?? '0.0',
@@ -374,15 +377,7 @@ export function renderStripRow(data) {
       '" data-role="' +
       (slot.onStrike ? 'batter (on strike)' : 'batter') +
       '">' +
-      PlayerJersey({
-        id: slot.id,
-        player: slot.name,
-        team: slot.teamCode,
-        real: slot.isReal,
-        size: 52,
-        slot: 'strip-bat-' + slot.slot,
-        className: 'row-jersey',
-      }) +
+      stripJersey(slot.name, slot.teamCode) +
       '<span class="slot-info"><span class="slot-name"><b>' +
       esc(slot.name) +
       '</b><span class="strike-mark" aria-hidden="true">' +
@@ -392,18 +387,20 @@ export function renderStripRow(data) {
       slot.r +
       '</b> <small class="slot-balls">(' +
       slot.b +
-      ')</small></span></span>' +
+      ')</small></span><span class="slot-rate">' +
+      (slot.sr == null ? '' : 'SR ' + esc(slot.sr)) +
+      '</span></span>' +
       (slot.onStrike ? '<span class="sr-only">On strike</span>' : '') +
       '</button>'
     )
   }
-  const hasPair = Boolean(leftSlot && rightSlot)
-  const batHtml =
-    '<div class="strip-batters">' +
-    renderSlot(leftSlot) +
-    (hasPair ? '<span class="strip-plus" aria-hidden="true">+</span>' : '') +
-    renderSlot(rightSlot) +
-    '</div>'
+  const batHtml = '<div class="strip-batters">' + renderSlot(leftSlot) + renderSlot(rightSlot) + '</div>'
+  const partnershipHtml = `<div class="strip-meta-line">
+    <b>Partnership</b>
+    <span class="slot-score"><b class="slot-runs">${data.stand.runs}</b>
+    <small class="slot-balls">off ${data.stand.balls}</small></span>
+    <span class="last-fall">Last wicket <strong>${esc(data.lastWkt)}</strong></span>
+  </div>`
   const bowlHtml = data.bowler
     ? '<button type="button" class="player-slot bowl-slot" data-action="player" data-player-id="' +
       esc(data.bowler.id) +
@@ -414,28 +411,19 @@ export function renderStripRow(data) {
       '" data-team-idx="' +
       data.bowler.teamIdx +
       '" data-role="bowler">' +
-      '<span class="bowl-glyph" aria-hidden="true">' +
-      icon('ball') +
-      '</span>' +
-      PlayerJersey({
-        id: data.bowler.id,
-        player: data.bowler.name,
-        team: data.bowler.teamCode,
-        real: data.bowler.isReal,
-        size: 52,
-        slot: 'strip-bowl',
-        className: 'row-jersey',
-      }) +
+      stripJersey(data.bowler.name, data.bowler.teamCode) +
       '<span class="slot-info"><span class="slot-name"><b>' +
       esc(data.bowler.name) +
-      '</b></span>' +
+      '</b><span class="bowl-glyph" aria-hidden="true">' + icon('ball') + '</span></span>' +
       '<span class="slot-score"><b class="slot-runs">' +
-      esc(data.bowler.w + '–' + data.bowler.r) +
+      esc(data.bowler.w + '/' + data.bowler.r) +
       '</b> <small class="slot-balls">(' +
       esc(data.bowler.o) +
-      ')</small></span></span></button>'
+      ')</small></span><span class="slot-rate">' +
+      (data.bowler.econ == null ? '' : 'ECON ' + esc(data.bowler.econ)) +
+      '</span></span></button>'
     : ''
-  return batHtml + bowlHtml
+  return batHtml + partnershipHtml + bowlHtml
 }
 export function overAriaLabel(ov) {
   if (!ov.deliveries.length) return 'Over ' + ov.number + ': waiting for first ball, total 0'
@@ -501,16 +489,6 @@ export function strip(s, m = null) {
     data.inningsIdx +
     '">' +
     renderStripRow(data) +
-    '</div>' +
-    '<div class="strip-meta-line">' +
-    '<span><b>P’ship:</b> ' +
-    data.stand.runs +
-    ' (' +
-    data.stand.balls +
-    ')</span>' +
-    '<span><b>Last Wkt:</b> ' +
-    esc(data.lastWkt) +
-    '</span>' +
     '</div>' +
     '<div class="strip-overs">' +
     '<div class="over-track" role="list" aria-label="Overs in this innings" tabindex="0">' +
