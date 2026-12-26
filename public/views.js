@@ -30,11 +30,11 @@ const avatar = (user) =>
 export const wave = icon('ask').replace('<svg ', '<svg class="wave" ')
 export function nav(mobile) {
   const names = mobile
-    ? ['Live', 'Scorecard', 'Predict', 'Ranks', 'Chat']
-    : ['Overview', 'Scorecard', 'Predict', 'Leaderboard', 'Fan chat']
-  const glyphs = ['live', 'score', 'bars', 'cup', 'chat']
+    ? ['Live', 'Scorecard', 'Predict', 'Ranks', 'Chat', 'Ask']
+    : ['Live', 'Scorecard', 'Predict', 'Leaderboard', 'Fan chat']
+  const glyphs = ['live', 'score', 'bars', 'cup', 'chat', 'ask']
   return names
-    .map((n, i) => '<a href="' + pages[i] + '">' + (mobile ? icon(glyphs[i]) : '') + n + '</a>')
+    .map((n, i) => '<a href="' + pages[i] + '">' + (mobile ? icon(glyphs[i]) : '') + '<span>' + n + '</span></a>')
     .join('')
 }
 const stat = (name, v) => (v == null ? '' : '<span>' + name + ' ' + esc(v) + '</span>')

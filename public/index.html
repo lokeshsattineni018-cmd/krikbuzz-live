@@ -2,7 +2,7 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,interactive-widget=resizes-content" />
     <meta name="theme-color" content="#f5f6f8" />
     <title>Krikbuzz Live · India v Australia</title>
     <link rel="icon" href="/k.svg" />
@@ -32,35 +32,21 @@
   </head>
   <body>
     <a class="skip" href="#content">Skip to content</a>
-    <div class="nav-slot">
-      <header>
-        <div class="wrap top">
-          <a href="/" class="brand" aria-label="Krikbuzz Live">
-            <span class="brand-tile">k</span><span class="wordmark">krikbuzz</span>
-          </a>
-          <button class="brand mobile-brand" data-action="account" aria-label="Krikbuzz, sign in">
-            <span class="brand-tile">k</span>krikbuzz
-          </button>
-          <nav id="desktop" aria-label="Main"></nav>
-          <div class="compact-score">
-            <i class="match-dot" aria-hidden="true"></i>
-            <strong id="mini-score"></strong>
-            <span id="mini-overs"></span>
-            <span id="mini-chase"></span>
-          </div>
-          <div class="actions">
-            <a href="/ask" class="ask-link" aria-label="Ask the match"><i data-icon="ask"></i><span>Ask the match</span></a>
-            <button data-action="search" aria-label="Search match" class="icon-only">
-              <i data-icon="search"></i>
-            </button>
-            <button data-action="alerts" aria-label="Wicket alerts" class="icon-only">
-              <i data-icon="bell"></i>
-            </button>
-            <button data-action="account" id="account" aria-label="Sign in">Sign in</button>
-          </div>
+    <header class="site-header">
+      <div class="top">
+        <a href="/" class="brand" aria-label="Krikbuzz Live">
+          <img src="/k.svg" alt="" width="34" height="34" />krikbuzz
+        </a>
+        <nav id="desktop" aria-label="Main"></nav>
+        <div class="actions">
+          <a href="/ask" class="ask-link" aria-label="Ask the match"><i data-icon="ask"></i>Ask the match</a>
+          <button data-action="search" aria-label="Search match" class="icon-only"><i data-icon="search"></i></button>
+          <button data-action="alerts" aria-label="Wicket alerts" class="icon-only"><i data-icon="bell"></i></button>
+          <button data-action="account" id="account" aria-label="Sign in">Sign in</button>
+          <div id="profile" role="group" aria-label="Account" inert></div>
         </div>
-      </header>
-    </div>
+      </div>
+    </header>
     <main>
       <section class="sky" aria-label="Live match scoreboard">
         <div class="stadium wrap">

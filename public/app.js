@@ -86,7 +86,26 @@ let last = 0,
   userScrolledOver = false,
   programmaticOverScroll = false
 const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches
-$('#desktop').innerHTML = nav(false)
+const desktop = $('#desktop')
+desktop.innerHTML = nav(false) + '<span class="nav-line" aria-hidden="true"></span>'
+function positionLine(animate = false) {
+  const line = $('.nav-line')
+  const label = $('#desktop [aria-current] span')
+  const old = line.getBoundingClientRect()
+  line.hidden = !label
+  if (!label || !label.offsetWidth) return
+  const rect = label.getBoundingClientRect()
+  line.style.left = rect.left - desktop.getBoundingClientRect().left + 'px'
+  line.style.width = rect.width + 'px'
+  if (animate && motion() && old.width && old.left !== rect.left) {
+    line.animate([{ transform: 'translateX(' + (old.left - rect.left) + 'px)' }, { transform: 'none' }],
+      { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
+  }
+}
+const navResize = new ResizeObserver(() => positionLine())
+navResize.observe(desktop)
+for (const link of desktop.querySelectorAll('a')) navResize.observe(link)
+document.fonts.ready.then(() => positionLine())
 $('#bottom').innerHTML = nav(true)
 for (const i of $$('[data-icon]')) i.innerHTML = icon(i.dataset.icon)
 function toast(s) {
@@ -120,7 +139,14 @@ async function api(endpoint = '', data, method) {
 function account() {
   const b = $('#account')
   b.setAttribute('aria-label', v.user ? 'Account for ' + v.user.name : 'Sign in')
-  $('.mobile-brand').setAttribute('aria-label', 'Krikbuzz, ' + b.getAttribute('aria-label'))
+  if (v.user) {
+    b.setAttribute('aria-controls', 'profile')
+    b.setAttribute('aria-expanded', String(!profile.inert))
+  } else {
+    closeProfile()
+    b.removeAttribute('aria-controls')
+    b.removeAttribute('aria-expanded')
+  }
   b.classList.toggle('avatar', !!v.user)
   b.innerHTML = v.user ? initials(v.user.name) : 'Sign in'
 }
@@ -131,6 +157,7 @@ function shell() {
     if (a.pathname === v.path) a.setAttribute('aria-current', 'page')
     else a.removeAttribute('aria-current')
   }
+  positionLine(true)
   const names = ['Live', 'Scorecard', 'Predict', 'Leaderboard', 'Fan chat', 'Ask the match']
   let pageTitle = idx >= 0 ? names[idx] : 'Live'
   /* dev-lab-start */
@@ -377,24 +404,13 @@ function syncStrip() {
     }
   }
 }
-// Observe the score against the reserved desktop header, independent of bar height.
-const header = $('header')
-const scoreObserver = new IntersectionObserver(([entry]) => {
-  header.classList.toggle('compact', !entry.isIntersecting && entry.boundingClientRect.bottom <= 64)
-}, { rootMargin: '-64px 0px 0px' })
-scoreObserver.observe($('.scoreline'))
-
-function compactScore(replay = null) {
-  if (!v.s) return
-  const s = v.s
-  const fields = hero(s)
-  const team = s.inChase ? s.batting : s.defending
-  const between = document.body.classList.contains('is-between')
-  const result = replay ? 'Replay · ' + replay.word : s.done ? s.chase : between ? 'Innings break' : ''
-  $('.compact-score').classList.toggle('live', online && !result)
-  $('#mini-score').textContent = result || (team.code || team.name) + ' ' + fields.score
-  $('#mini-overs').textContent = result ? '' : s.active.overs + ' ov'
-  $('#mini-chase').textContent = replay || s.done ? '' : fields.chase
+function liveIndicator() {
+  const live = online && v.s && !v.s.done && v.replaySeq == null && !document.body.classList.contains('is-between')
+  for (const link of $$('nav a[href="/"]')) {
+    link.classList.toggle('on-air', Boolean(live))
+    const label = online ? 'Live' : v.s ? 'Live, offline' : 'Live, connecting'
+    if (link.getAttribute('aria-label') !== label) link.setAttribute('aria-label', label)
+  }
 }
 
 function score(animate = false) {
@@ -420,7 +436,7 @@ function score(animate = false) {
     'is-between',
     Boolean(v.s.done || (lastBall?.innings === 1 && lastBall?.inningsEnd)),
   )
-  if (v.replaySeq == null) compactScore()
+  liveIndicator()
   const d = lastBall
   if (animate && motion() && d) {
     if (prev !== fields.score)
@@ -558,7 +574,7 @@ function loadScore() {
 }
 function connection(up, message = '') {
   online = up
-  if (v.replaySeq == null) compactScore()
+  liveIndicator()
   document.body.classList.toggle('disconnected', !up)
   $('#connect').textContent = message
   $('#status').textContent = up ? (v.s?.done ? 'Final' : 'Live') : v.s ? 'Offline' : 'Connecting'
@@ -805,21 +821,45 @@ function signed() {
   auth(false)
   return false
 }
+const profile = $('#profile')
+const accountButton = $('#account')
+function closeProfile(restore = false) {
+  if (profile.inert) return
+  profile.inert = true
+  accountButton.setAttribute('aria-expanded', 'false')
+  if (restore) accountButton.focus({ preventScroll: true })
+}
 function accountModal() {
   if (!signed()) return
-  dialog(
-    v.user.name,
-    '<p>' +
-      esc(v.user.email) +
-      ' · ' +
-      v.user.role +
-      '</p>' +
-      (v.user.role === 'admin'
-        ? '<button class="primary" data-action="simulate">Simulate next ball</button>'
-        : '') +
-      '<button data-action="logout" class="secondary">Sign out</button>',
-  )
+  if (!profile.inert) return closeProfile(true)
+  profile.innerHTML = '<strong>' + esc(v.user.name) + '</strong><p>' + esc(v.user.email) + ' · ' +
+    esc(v.user.role) + '</p>' + (v.user.role === 'admin'
+      ? '<button data-action="simulate">Simulate next ball</button>' : '') +
+    '<button data-action="logout">Sign out</button>'
+  profile.inert = false
+  accountButton.setAttribute('aria-expanded', 'true')
+  profile.querySelector('button').focus({ preventScroll: true })
 }
+function dismissProfile(e) {
+  if (!profile.contains(e.target) && !accountButton.contains(e.target)) closeProfile()
+}
+document.addEventListener('pointerdown', dismissProfile)
+document.addEventListener('focusin', dismissProfile)
+profile.addEventListener('click', e => {
+  if (e.target.closest('button')) closeProfile(true)
+})
+document.addEventListener('keydown', e => {
+  if (profile.inert) return
+  if (e.key === 'Escape') {
+    e.stopImmediatePropagation()
+    closeProfile(true)
+  } else if (['ArrowDown', 'ArrowUp'].includes(e.key)) {
+    e.preventDefault()
+    const items = [...profile.querySelectorAll('button')]
+    const delta = e.key === 'ArrowDown' ? 1 : -1
+    items[(items.indexOf(document.activeElement) + delta + items.length) % items.length].focus()
+  }
+})
 const mobileSheetQuery = matchMedia('(max-width: 900px)')
 const isMobileSheet = () => mobileSheetQuery.matches
 mobileSheetQuery.addEventListener('change', () => {
@@ -835,7 +875,7 @@ function renderReplay(restartAnim = true, focusHost = false, preserveAction = ''
   const key = [r.d.seq, r.speed, v.replayTick, motion(), r.overDeliveries.length].join(':')
   host.hidden = false
   shellEl.classList.add('has-replay')
-  compactScore(r)
+  liveIndicator()
   document.body.classList.add('is-replaying')
   const sheet = isMobileSheet()
   document.body.classList.toggle('sheet-open', sheet)
@@ -881,7 +921,7 @@ function closeReplay(silent = false) {
   const host = $('#replay-host'),
     shellEl = $('#main-shell')
   v.replaySeq = null
-  compactScore()
+  liveIndicator()
   lastReplayKey = ''
   if (host) {
     host.innerHTML = ''
