@@ -660,7 +660,9 @@ function prediction(v, full = false) {
   if (!target) {
     const picked = v.m.predictions?.length || 0
     return (
-      '<div class="predict card"><h2>Predictions closed</h2><p>' +
+      '<div class="predict card' +
+      (full ? ' big' : ' small') +
+      '"><h2>Predictions closed</h2><p>' +
       (v.s.done
         ? 'Match complete. Over 1 picks open with the next match.'
         : 'All overs closed for this round.') +
@@ -860,7 +862,9 @@ function live(v) {
               : '') + ballRow(d, m, overNotes.get(d.seq) || '', v.replaySeq === d.seq, reversed),
         )
         .join('')
-    : '<p class="empty-feed">No ' + (filter === 'boundaries' ? 'boundaries' : 'wickets') + ' recorded yet.</p>'
+    : '<p class="empty-feed">No ' +
+        (filter === 'all' ? 'deliveries' : filter === 'boundaries' ? 'boundaries' : 'wickets') +
+        ' recorded yet.</p>'
   return (
     resultCard(v) +
     '<div class="layout live-grid"><section class="ball-feed"><div class="row head">' +

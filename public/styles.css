@@ -3161,7 +3161,7 @@ dialog p {
   min-height: 0;
   font-size: clamp(14px, 1.05vw, 16px);
 }
-[data-page='0'] #strip:empty {
+:root[data-page='0']:not(.is-loaded) #strip:empty {
   display: block;
   min-height: 184px;
   margin-top: 0;
@@ -3169,7 +3169,7 @@ dialog p {
   background: linear-gradient(transparent 24px, var(--surface-1) 24px) no-repeat;
 }
 @media (max-width: 900px) {
-  [data-page='0'] #strip:empty {
+  :root[data-page='0']:not(.is-loaded) #strip:empty {
     min-height: 300px;
   }
 }
@@ -3882,14 +3882,14 @@ button.player-slot:hover {
     --pad: var(--sp-3);
   }
   .top {
-    gap: var(--sp-2);
+    gap: var(--sp-1);
   }
   .brand {
-    font-size: 17px;
+    font-size: 16.5px;
     gap: var(--sp-1);
   }
   .brand img {
-    width: 24px;
+    width: 22px;
   }
   .actions {
     gap: var(--sp-1);
@@ -3900,14 +3900,15 @@ button.player-slot:hover {
     min-height: 28px;
   }
   .actions .icon-only {
-    min-width: 32px;
+    min-width: 28px;
+    width: 28px;
     min-height: 28px;
     padding: 0;
   }
   #account {
     font-size: 11px;
     min-height: 28px;
-    padding: var(--sp-1) var(--sp-2);
+    padding: var(--sp-1) 6px;
   }
   .slot-name {
     font-size: 12.5px;

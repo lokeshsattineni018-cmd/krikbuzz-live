@@ -525,6 +525,7 @@ function loadScore() {
     v.m = { ...record, chat: [], leaderboard: [], predictions: [], counts: [0, 0], vote: null }
     v.s = getMatch(v.m)
     last = record.deliveries.at(-1).seq
+    document.documentElement.classList.add('is-loaded')
     score()
     redraw(true)
   } catch {
@@ -541,13 +542,15 @@ function connection(up, message = '') {
 }
 function setData(data, reset = false) {
   // A slow snapshot must never displace a newer live delivery.
-  if (!v.m || data.deliveries.at(-1).seq >= last || reset) {
+  const tailSeq = data.deliveries?.at(-1)?.seq || 0
+  if (!v.m || tailSeq >= last || reset) {
     v.m = data
-    last = data.deliveries.at(-1).seq
+    last = tailSeq
   } else if (data.cycle === v.m.cycle) {
     for (const field of ['leaderboard', 'predictions', 'chat', 'counts', 'vote', 'summaries', 'pushKey'])
       v.m[field] = data[field]
   }
+  document.documentElement.classList.add('is-loaded')
   v.user = data.user
   account()
   v.s = getMatch(v.m)

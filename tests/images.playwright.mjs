@@ -634,17 +634,24 @@ test(
     assert.ok(focusedControls.length >= 10, `Expected >= 10 keyboard-focused controls, got ${focusedControls.length}`)
     assert.equal(sawOverTrack, true, 'Over track must be keyboard-focusable with Tab and scrollable via ArrowLeft/End')
 
-    // Forced-colors media query preserves outlines/borders cleanly
+    // Forced-colors media query preserves outlines/borders cleanly and never overflows 320px
+    await page.setViewportSize({ width: 320, height: 760 })
     await page.emulateMedia({ forcedColors: 'active' })
     const forcedCheck = await page.evaluate(() => {
       const slot = getComputedStyle(document.querySelector('#strip .player-slot'))
       const chip = getComputedStyle(document.querySelector('#strip .over-chip'))
       const seg = getComputedStyle(document.querySelector('#strip .over-seg'))
-      return { slotBorder: slot.borderTopWidth, chipBorder: chip.borderTopWidth, segBorder: seg.borderTopWidth }
+      return {
+        slotBorder: slot.borderTopWidth,
+        chipBorder: chip.borderTopWidth,
+        segBorder: seg.borderTopWidth,
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+      }
     })
     assert.equal(forcedCheck.slotBorder, '1px')
     assert.equal(forcedCheck.chipBorder, '1px')
     assert.equal(forcedCheck.segBorder, '1px')
+    assert.ok(forcedCheck.overflow <= 0, `Forced-colors overflow at 320px: ${forcedCheck.overflow}`)
 
     await ctx.close()
   },
@@ -657,7 +664,7 @@ test(
     const browser = await chromium.launch(launchOpts)
     t.after(() => browser.close())
 
-    async function runFortyBalls(book, fixtureLabel) {
+    async function runFortyBalls(book, fixtureLabel, w = 1280, h = 900, dpr = 1) {
       const app = await start({
         port: 0,
         host: '127.0.0.1',
@@ -670,7 +677,7 @@ test(
       })
       t.after(() => app.close())
 
-      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 })
+      const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr })
       const page = await ctx.newPage()
       await page.goto(`http://127.0.0.1:${app.port}/`, { waitUntil: 'networkidle' })
       await page.waitForSelector('#strip .player-slot svg.row-jersey')
@@ -700,7 +707,14 @@ test(
           const activeOver = document.querySelector('#strip .over-seg.is-active')?.dataset.over || null
           const chipCount = document.querySelectorAll('#strip .over-seg .over-chip:not(.is-empty)').length
           const oversHeight = document.querySelector('#strip .strip-overs')?.getBoundingClientRect().height || 0
-          return { slots, doneSegs, activeOver, chipCount, oversHeight }
+          const docOverflow = document.documentElement.scrollWidth - window.innerWidth
+          const rectOf = (sel) => document.querySelector(sel)?.getBoundingClientRect()?.toJSON() || null
+          const header = rectOf('header')
+          const teams = rectOf('#teams')
+          const status = rectOf('.live-status')
+          const score = rectOf('#score')
+          const chase = rectOf('#chase')
+          return { slots, doneSegs, activeOver, chipCount, oversHeight, docOverflow, header, teams, status, score, chase }
         })
 
       let prev = await readState()
@@ -757,6 +771,25 @@ test(
 
         if (cur.activeOver !== prev.activeOver) overChanges++
         assert.ok(
+          cur.docOverflow <= 0,
+          `${fixtureLabel} ball ${i + 1}: horizontal overflow ${cur.docOverflow}px`,
+        )
+        assert.equal(
+          intersects(cur.header, cur.teams),
+          false,
+          `${fixtureLabel} ball ${i + 1}: header overlaps #teams`,
+        )
+        assert.equal(
+          intersects(cur.header, cur.status),
+          false,
+          `${fixtureLabel} ball ${i + 1}: header overlaps .live-status`,
+        )
+        assert.equal(
+          intersects(cur.header, cur.score),
+          false,
+          `${fixtureLabel} ball ${i + 1}: header overlaps #score`,
+        )
+        assert.ok(
           Math.abs(cur.oversHeight - baselineHeight) < 0.6,
           `${fixtureLabel} ball ${i + 1}: over strip height shifted (${baselineHeight} -> ${cur.oversHeight})`,
         )
@@ -797,7 +830,298 @@ test(
       await ctx.close()
     }
 
-    await runFortyBalls({ ...demoFixture, start: 200 }, 'demo')
-    await runFortyBalls(buildReplayBook(75), 'replay-2024')
+    await runFortyBalls({ ...demoFixture, start: 200 }, 'demo-1280', 1280, 900, 1)
+    await runFortyBalls({ ...demoFixture, start: 200 }, 'demo-390', 390, 844, 2)
+    await runFortyBalls(buildReplayBook(75), 'replay-2024', 1280, 900, 1)
+  },
+)
+
+test(
+  'Phase 4 matrix: loading, before-first-ball/empty, error, offline, reconnecting replay, innings-break, tie, chase-finished, 2024 replay, and reduced motion across 320/390/768/1280 at 1x/2x',
+  { timeout: 90000 },
+  async (t) => {
+    const browser = await chromium.launch(launchOpts)
+    t.after(() => browser.close())
+
+    const app = await start({
+      port: 0,
+      host: '127.0.0.1',
+      ai: 'off',
+      interval: 60000,
+      path: ':memory:',
+      seedFans: false,
+      redis: '',
+    })
+    t.after(() => app.close())
+    const baseUrl = `http://127.0.0.1:${app.port}`
+
+    // 1. Loading & Empty / Before-first-ball across all 4 widths x 2 DPRs
+    for (const [w, h, dpr] of [
+      [320, 760, 1],
+      [390, 844, 2],
+      [768, 960, 1],
+      [1280, 900, 2],
+    ]) {
+      const ctx = await browser.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: dpr })
+      const page = await ctx.newPage()
+      const errs = []
+      page.on('pageerror', (e) => errs.push(e.message))
+
+      // Loading hold
+      let releaseLoad
+      const loadGate = new Promise((r) => {
+        releaseLoad = r
+      })
+      await page.routeWebSocket('**/ws*', () => {})
+      await page.route('**/api/matches/demo', async (route) => {
+        await loadGate
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({
+            id: 'demo',
+            cycle: 1,
+            overs: 20,
+            teams: demoFixture.teams,
+            deliveries: [],
+            predictions: [],
+            chat: [],
+            leaderboard: [],
+            summaries: [],
+            counts: [0, 0],
+            vote: null,
+            user: null,
+          }),
+        })
+      })
+      await page.goto(baseUrl + '/', { waitUntil: 'domcontentloaded' })
+      await page.waitForSelector('#chase')
+      const loadingState = await page.evaluate(() => ({
+        chase: document.getElementById('chase').textContent,
+        stripH: document.getElementById('strip').getBoundingClientRect().height,
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+      }))
+      assert.equal(loadingState.chase, 'Loading the score…')
+      assert.ok(loadingState.stripH >= 180, `Expected reserved #strip:empty height during loading at ${w}px`)
+      assert.ok(loadingState.overflow <= 0, `Loading overflow at ${w}px@${dpr}x`)
+
+      // Release -> Empty / Before-first-ball
+      releaseLoad()
+      await page.waitForFunction(() => document.documentElement.classList.contains('is-loaded'))
+      const emptyState = await page.evaluate(() => ({
+        score: document.getElementById('score').textContent,
+        chase: document.getElementById('chase').textContent,
+        feed: document.querySelector('.empty-feed')?.textContent || '',
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+      }))
+      assert.equal(emptyState.score, '0/0')
+      assert.match(emptyState.chase, /Australia batting/)
+      assert.equal(emptyState.feed, 'No deliveries recorded yet.')
+      assert.ok(emptyState.overflow <= 0, `Empty state overflow at ${w}px@${dpr}x`)
+      assert.deepEqual(errs, [], `Page errors on loading/empty at ${w}px: ${errs}`)
+      await ctx.close()
+    }
+
+    // 2. Error state (HTTP 500)
+    {
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })
+      const page = await ctx.newPage()
+      const errs = []
+      page.on('pageerror', (e) => errs.push(e.message))
+      await page.route('**/api/matches/demo', (r) =>
+        r.fulfill({ status: 500, contentType: 'application/json', body: '{"error":"boom"}' }),
+      )
+      await page.goto(baseUrl + '/', { waitUntil: 'networkidle' })
+      await page.waitForSelector('body.disconnected')
+      const errState = await page.evaluate(() => ({
+        connect: document.getElementById('connect').textContent,
+        dotAnim: getComputedStyle(document.getElementById('status'), '::before').animationName,
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+      }))
+      assert.match(errState.connect, /Waiting for a connection/)
+      assert.equal(errState.dotAnim, 'none')
+      assert.ok(errState.overflow <= 0)
+      assert.deepEqual(errs, [])
+      await ctx.close()
+    }
+
+    // 3. Reconnecting replay + Offline + Disconnected
+    {
+      const reconApp = await start({
+        port: 0,
+        host: '127.0.0.1',
+        ai: 'off',
+        interval: 60000,
+        path: ':memory:',
+        seedFans: false,
+        redis: '',
+        book: { ...demoFixture, start: 222 },
+      })
+      t.after(() => reconApp.close())
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 })
+      const page = await ctx.newPage()
+      await page.goto(`http://127.0.0.1:${reconApp.port}/`, { waitUntil: 'networkidle' })
+      await page.waitForSelector('#strip .player-slot')
+
+      await ctx.setOffline(true)
+      await page.evaluate(() => window.dispatchEvent(new Event('offline')))
+      await page.waitForSelector('body.disconnected')
+      const offState = await page.evaluate(() => ({
+        status: document.getElementById('status').textContent,
+        banner: document.getElementById('connect').textContent,
+        dotAnim: getComputedStyle(document.getElementById('status'), '::before').animationName,
+      }))
+      assert.equal(offState.status, 'Offline')
+      assert.match(offState.banner, /Offline/)
+      assert.equal(offState.dotAnim, 'none')
+
+      // Advance 6 balls on server while client offline (seq 223..228 across Over 17 -> Over 18)
+      for (let i = 0; i < 6; i++) reconApp.engine.tick(true)
+      await ctx.setOffline(false)
+      await page.evaluate(() => window.dispatchEvent(new Event('online')))
+      await page.waitForFunction(() => document.getElementById('score')?.textContent === '150/4')
+      await page.waitForFunction(() => !document.body.classList.contains('disconnected'))
+      const replayed = await page.evaluate(() => ({
+        track: document.querySelector('#strip .over-track')?.innerText || '',
+        seqs: [...document.querySelectorAll('.feed-item[data-seq]')].slice(0, 6).map((el) => Number(el.dataset.seq)),
+      }))
+      assert.match(replayed.track, /Over 18/)
+      assert.deepEqual(replayed.seqs, [228, 227, 226, 225, 224, 223])
+      await ctx.close()
+    }
+
+    // 4. Innings break, Tie, Chase-finished/Between-matches, 2024 Replay, and Reduced Motion
+    const inn1Len = demoFixture.deliveries.filter((d) => d.innings === 1).length
+    const tieBook = {
+      id: 'tie-match',
+      overs: 1,
+      teams: [
+        { name: 'India', code: 'IND' },
+        { name: 'Australia', code: 'AUS' },
+      ],
+      start: 12,
+      deliveries: [
+        ...Array.from({ length: 6 }, (_, i) => ({
+          innings: 1,
+          batter: 'A' + ((i % 2) + 1),
+          nonStriker: 'A' + (((i + 1) % 2) + 1),
+          bowler: 'B1',
+          bat: i === 0 ? 4 : 0,
+          extras: {},
+        })),
+        ...Array.from({ length: 6 }, (_, i) => ({
+          innings: 2,
+          batter: 'B' + ((i % 2) + 2),
+          nonStriker: 'B' + (((i + 1) % 2) + 2),
+          bowler: 'A3',
+          bat: i === 0 ? 4 : 0,
+          extras: {},
+        })),
+      ],
+    }
+
+    for (const [label, book, expected] of [
+      ['innings-break', { ...demoFixture, start: inn1Len }, { innings: '2nd innings', cls: 'is-between', anim: 'none', chase: /India need 182 off 120/ }],
+      ['chase-finished', { ...demoFixture, start: demoFixture.deliveries.length }, { innings: 'Result', cls: 'is-final', anim: 'none', chase: /Australia won by 2 runs/ }],
+      ['tie', tieBook, { innings: 'Result', cls: 'is-final', anim: 'none', chase: /Match tied/ }],
+      ['replay-2024', buildReplayBook(195), { innings: '2nd innings', anim: 'pulse', chase: /South Africa need/ }],
+    ]) {
+      const sApp = await start({
+        port: 0,
+        host: '127.0.0.1',
+        ai: 'off',
+        interval: 60000,
+        path: ':memory:',
+        seedFans: false,
+        redis: '',
+        book,
+      })
+      t.after(() => sApp.close())
+      const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 })
+      const page = await ctx.newPage()
+      await page.goto(`http://127.0.0.1:${sApp.port}/`, { waitUntil: 'networkidle' })
+      await page.waitForSelector('#chase')
+      const state = await page.evaluate(() => ({
+        innings: document.getElementById('innings').textContent,
+        chase: document.getElementById('chase').textContent,
+        cls: document.body.className,
+        dotAnim: getComputedStyle(document.getElementById('status'), '::before').animationName,
+        feedText: document.querySelector('.ball-feed')?.innerText || '',
+        overflow: document.documentElement.scrollWidth - window.innerWidth,
+      }))
+      assert.equal(state.innings, expected.innings, `${label} innings mismatch`)
+      assert.match(state.chase, expected.chase, `${label} chase mismatch`)
+      if (expected.cls) assert.match(state.cls, new RegExp(expected.cls), `${label} class mismatch`)
+      assert.equal(state.dotAnim, expected.anim, `${label} live dot animation mismatch`)
+      if (label === 'replay-2024') assert.match(state.feedText, /South Africa need \d+ more\./)
+      assert.ok(state.overflow <= 0, `${label} overflow at 390px`)
+      await ctx.close()
+    }
+
+    // 5. Reduced motion disables dot, transitions, and shows Replay still frame
+    {
+      const ctx = await browser.newContext({
+        viewport: { width: 1280, height: 900 },
+        deviceScaleFactor: 1,
+        reducedMotion: 'reduce',
+      })
+      const page = await ctx.newPage()
+      await page.goto(baseUrl + '/', { waitUntil: 'networkidle' })
+      await page.waitForSelector('#strip .replay')
+      const red = await page.evaluate(() => ({
+        dotAnim: getComputedStyle(document.getElementById('status'), '::before').animationName,
+        btnDur: getComputedStyle(document.querySelector('.filters button')).transitionDuration,
+      }))
+      assert.equal(red.dotAnim, 'none')
+      assert.equal(red.btnDur, '0s')
+      await page.locator('#strip .replay').click()
+      await page.waitForSelector('.replay-dock .ground-cap')
+      assert.match(await page.locator('.replay-dock').innerText(), /Still frame \(reduced motion\)/)
+      await ctx.close()
+    }
+
+    // 6. Local SW offline scorecard reload with new WOFF2 fonts & boot.js
+    {
+      const swCtx = await browser.newContext({
+        viewport: { width: 390, height: 844 },
+        deviceScaleFactor: 2,
+        serviceWorkers: 'allow',
+      })
+      const swPage = await swCtx.newPage()
+      await swPage.goto(baseUrl + '/scorecard', { waitUntil: 'networkidle' })
+      await swPage.evaluate(async () => {
+        await navigator.serviceWorker.ready
+        const reg = await navigator.serviceWorker.getRegistration()
+        if (!reg?.active) {
+          await new Promise((res) => {
+            const w = reg.installing || reg.waiting
+            if (!w) return res()
+            w.addEventListener('statechange', () => {
+              if (w.state === 'activated') res()
+            })
+          })
+        }
+      })
+      await swCtx.setOffline(true)
+      await swPage.reload({ waitUntil: 'load' })
+      await swPage.waitForSelector('.sc-player-btn svg.player-jersey')
+      const offScore = await swPage.evaluate(async () => {
+        await document.fonts.ready
+        const cacheKeys = await caches.keys()
+        const imgs = [...document.querySelectorAll('img')]
+        return {
+          status: document.getElementById('status')?.textContent,
+          cacheKeys,
+          brokenImgs: imgs.filter((i) => i.naturalWidth === 0).length,
+          fontsLoaded: [...document.fonts].filter((f) => f.family === 'Inter' && f.status === 'loaded').length,
+          overflow: document.documentElement.scrollWidth - window.innerWidth,
+        }
+      })
+      assert.ok(offScore.cacheKeys.includes('krikbuzz-layout-v14'), `Expected krikbuzz-layout-v14 in ${offScore.cacheKeys}`)
+      assert.equal(offScore.brokenImgs, 0)
+      assert.ok(offScore.fontsLoaded >= 4, `Expected >= 4 loaded Inter WOFF2 faces offline, got ${offScore.fontsLoaded}`)
+      assert.ok(offScore.overflow <= 0)
+      await swCtx.close()
+    }
   },
 )

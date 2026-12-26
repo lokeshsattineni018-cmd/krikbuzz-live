@@ -162,3 +162,15 @@ Confirmed Overview displays exclusively product-real visuals (pre-rendered `991x
 
 ### Pass 9 · Motion
 Unified all UI state transitions/animations under `--ease` (`cubic-bezier(0.22, 1, 0.36, 1)`) at `<= 180 ms` (`140–180 ms` for strike markers, pill hover, route view, `#score` tint highlight, newest chip reveal, modal open, and moment banner pop), removed decorative `.helmet picture` entry rotation, pointer parallax (`--lean`/`--lift`), and loading gradient shimmer (`#content:empty`), never delayed live score updates, and verified `#status:before` pulses strictly while live (`final`, `between`, `replaying`, `disconnected`, and `prefers-reduced-motion` compute `animationName: "none"`, transition `0s`). Verified `14/14` presentation + Playwright tests (`0` regressions).
+
+---
+
+## Phase 4 · Matrix & Fixes Found During Verification
+
+1. **Honest bugs caught and fixed during Phase 4 matrix testing:**
+   - `public/app.js` (`setData`): `data.deliveries.at(-1).seq` threw a `TypeError` when `deliveries` was empty (`[]`); fixed to `data.deliveries?.at(-1)?.seq || 0` plus `.is-loaded` class so `#strip:empty` reserves space during load/error and collapses cleanly once an empty room finishes loading.
+   - `public/views.js` (`live`, `prediction`): fixed `'No wickets recorded yet.'` shown under empty `All` filter to `'No deliveries recorded yet.'`, and applied `.small` to closed `Predictions closed` cards on Overview so secondary `View leaderboard` stays a quiet accent link across all match states.
+   - `public/styles.css` (`@media (max-width: 380px)`): fixed a `4px` horizontal overflow (`right: 324px` at `320px` width) triggered when `forced-colors: active` added `1px ButtonBorder` outlines around `.ask-link`, `.icon-only`, and `#account`.
+2. **40-ball & 76-cell matrix results (`320`, `390`, `768`, `1280` at `1x` & `2x`):**
+   - `tests/images.playwright.mjs` (`4/4` pass): 40 consecutive live deliveries across `demo` (`1280x900 @ 1x` and `390x844 @ 2x`) and 2024 Cricsheet (`India v South Africa` at `1280x900 @ 1x`) passed with fixed batter slot DOM order (replacing only on wicket), immutable finished over segment coordinates, per-ball `docOverflow <= 0`, header non-overlap, SW offline `/scorecard` reload (`krikbuzz-layout-v14` cache + all 4 `Inter` WOFF2 weights loaded), keyboard navigation (`Tab`, `ArrowLeft`, `End`, `Escape`), forced-colors (`320px` & `1280px`), and reduced-motion replay.
+   - Standalone `76`-cell cross-viewport matrix (`mid-innings`, `innings-break`, `chase-finished`, `tie`, `replay-2024`, `wicket`, `wide`, `loading`, `before-first-ball`, `error`, `forced-colors-reduced`, `offline` across `320/390/768/1280 @ 1x/2x`): **`76/76` passed (`0` failures)**; final Overview captures at [`final-1280-1x.png`](unslop-audit/final-1280-1x.png), [`final-1280-2x.png`](unslop-audit/final-1280-2x.png), [`final-390-1x.png`](unslop-audit/final-390-1x.png), [`final-390-2x.png`](unslop-audit/final-390-2x.png).
