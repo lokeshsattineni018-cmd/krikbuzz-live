@@ -1,4 +1,22 @@
-# AI verification on 25 December 2026
+# AI verification • 26 December 2026
+
+## Current evidence
+
+The generated Vercel URL required sign-in. The terminal could not resolve it. Hosted mode, memory, 100-ball coverage, 40 Ask calls, Gemini and concurrent live delivery under slow inference were **not run**. This branch's cloud adapter uses a deterministic clock, optional precomputed Gemini lines and optional Gemini Ask. It loads no local GGUF. Cloud chat and summaries use rules. An untimed precomputed line has no measurable per-ball generation latency.
+
+On the Mac with Node 24.24.0, CPU Qwen and no cloud key, `npm run measure:ai -- --local 100` validated sequences 1–100. All 100 had Qwen choices, with zero fallbacks, invalid or untimed results. The worker peaked at 1,186,192 KiB (1.13 GiB). The runtime reported that swap information was unavailable. No host memory limit was measured.
+
+| Final path | Samples | p50 ms | p95 ms | p99 ms | Max ms |
+|---|---:|---:|---:|---:|---:|
+| Backfill | 1 | 193.622 | 193.622 | 193.622 | 193.622 |
+| Async | 73 | 161.507 | 330.184 | 353.653 | 353.653 |
+| Cache | 26 | 0.016 | 0.024 | 0.030 | 0.030 |
+
+The original 16 supported and 14 unsupported prompts passed. Four valid new questions initially returned refusals in deterministic mode. Anchored handling for two Hinglish phrases and two misspellings restored all four. Six additional compound, unsupported or manipulative prompts received number-free refusals. The local Qwen suite recorded 12 original and two new model choices. All 40 also passed through the scorebook HTTP handler over paired streams. Tests check subjects and numeric tokens against the scorer at ball 230, including both directions of membership. Mocked rate limits and invalid Gemini output passed. New examples are now regression cases.
+
+Run `node scripts/verify-ask.mjs "$SITE"` after the public gate. It waits for the fixture's 230th delivery, pins its absolute sequence, verifies the same scorebook and respects the guest limit. Allow multiple cycles. A 409 or 429 waits for another window. It fails after 45 minutes. Run `npm run measure:ai -- "$SITE" 100` separately. Record the deployment revision and UTC timestamps. Do not infer model activation from a nonempty line.
+
+## Historical AI verification on 25 December 2026
 
 Run from the root with Node 24. The measurement script uses a public read-only HTTP snapshot, or a disposable in-memory database for the two isolated modes. The local check runs the installed Qwen model. It needs no provider account. No real Gemini request was made.
 

@@ -228,6 +228,12 @@ export function createAI(mode = 'local', { db, gemini, worker = true } = {}) {
     )
       return { source: 'refusal', answer: 'I can’t answer that from the recorded deliveries.' }
 
+    // Whole-question aliases only. Preserve refusal checks for mixed requests.
+    question = question
+      .replace(/^abhi (score|run rate) kya hai$/i, '$1')
+      .replace(/^how many sixs$/i, 'how many sixes')
+      .replace(/^who is the top scorrer$/i, 'who is the top scorer')
+
     const scoreQuery =
       /^(?:(?:what is|what's|show me|show|tell me) )?(?:the )?(?:current |live |match )?(?:score|scoreboard|crr|run rate)(?: right now| now| so far)?$/i
 

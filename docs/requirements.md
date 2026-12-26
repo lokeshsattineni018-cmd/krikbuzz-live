@@ -202,3 +202,4 @@ These suites overlap. The default Mac Ask and moderation regression sets used de
 
 - [x] Local C1–C14 release probe and strict <3,000 ms threshold. Paired streams passed tests/live-check.test.mjs and tests/load.test.mjs including the redirect guard and three personal ranks.
 - [~] Public HTTP and WSS. The supplied generated address opened Vercel login. The previous domain rendered a 404 page for health. Terminal probes stopped at DNS. Neither host passed anonymous access.
+- [x] Local M6 extended gate. See docs/ai-results.md for 100 CPU commentary lines and 40 pinned Ask cases. Public provider checks remain unrun.
