@@ -2,11 +2,15 @@
 
 A live T20 match centre with a looping India v Australia demo, recorded delivery history, fan accounts, predictions, moderated chat, Gemini and a local Qwen backup. The six screens use the approved blue and yellow helmet artwork. The match and player names are simulated.
 
-**Free Vercel release** — [GitHub and Neon instructions](docs/vercel-free.md). The production switch and public checks are pending. The public match ID is `demo`.
+**Release on hold • 26 December 2026.** The [intended production alias](https://krikbuzz-live-ten-sandy.vercel.app) displayed an HTML 404 page for health. The [supplied Vercel deployment](https://krikbuzz-live-26kwgueek-lokeshsattineni018-cmds-projects.vercel.app) redirected anonymous visitors to login. No public URL has passed. Match ID is `demo`.
+
+Use the [release record and exact owner commands](docs/release-checks.md), [submission draft](SUBMISSION.md), [GitHub and Neon instructions](docs/vercel-free.md) and [device checklist](docs/manual-checks.md). This branch uses a root Vercel function with a PostgreSQL snapshot, rule-based chat and optional Gemini. The direct Node server uses SQLite and can load Qwen. The proposed fan in the draft has not been created.
+
+On a clean checkout use Node 24, `npm ci` and `npm ci --prefix cloud --ignore-scripts`. Run `npm test`, `npm run test:contract` and `npm run build`. After confirming the public production domain, set SITE to its HTTPS origin. Run `node scripts/live-check.mjs "$SITE" --watch` for anonymous checks. The optional --fan flag creates real test data. Run `npm run test:load -- "$SITE"` for the strict five-minute test or append --quick for 60 seconds. Keep the two measurements separate.
 
 Start with [requirements](docs/requirements.md), [walkthrough](docs/walkthrough.md), [load results](docs/load-test-results.md), [AI verification](docs/ai-results.md), [moderation](docs/moderation-results.md) and [the tar dependency review](docs/dependency-audit.md). The earlier [competition audit](docs/competition-audit.md) is historical. Its estimates and commands predate this release.
 
-The [project report](docs/Krikbuzz-Live-Project-Report.pdf) includes local verification and space for live results. Run `npm run test:replay` to verify all 251 deliveries of the recorded 2024 India–South Africa T20 World Cup final against HTTP history and WebSocket replay. The [Cricsheet fixture and attribution](tests/fixtures/README.md) are for this regression only. The public demo remains the simulated India–Australia match.
+The [project report](docs/Krikbuzz-Live-Project-Report.pdf) includes local verification and the failed anonymous acceptance record. Run `npm run test:replay` to verify all 251 deliveries of the recorded 2024 India–South Africa T20 World Cup final against HTTP history and WebSocket replay. The [Cricsheet fixture and attribution](tests/fixtures/README.md) are for this regression only. The public demo remains the simulated India–Australia match.
 
 ## Judge quick start and test accounts
 
