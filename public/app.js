@@ -392,16 +392,22 @@ function score(animate = false) {
   if (replayFocused) $('#strip .replay')?.focus({ preventScroll: true })
   $('#status').title = 'Simulated T20 · demo'
   $('#status').textContent = online ? (v.s.done ? 'Final' : 'Live') : 'Offline'
-  if (animate && motion()) {
+  const lastBall = v.m?.deliveries?.at(-1)
+  document.body.classList.toggle('is-final', Boolean(v.s.done))
+  document.body.classList.toggle(
+    'is-between',
+    Boolean(v.s.done || (lastBall?.innings === 1 && lastBall?.inningsEnd)),
+  )
+  const d = lastBall
+  if (animate && motion() && d) {
     if (prev !== fields.score)
       $('#score').animate(
         [
-          { color: '#0050e9', transform: 'translateY(5px) scale(.97)' },
-          { color: '#081731', transform: 'none' },
+          { color: '#004dde', transform: 'translateY(5px) scale(.97)' },
+          { color: '#0f172a', transform: 'none' },
         ],
         { duration: 380, easing: 'ease-out' },
       )
-    const d = v.m.deliveries.at(-1)
     const chips = $$('#strip .over-chip:not(.is-empty)')
     chips[chips.length - 1]?.animate(
       [
@@ -420,8 +426,6 @@ function score(animate = false) {
         arc.querySelector('animateMotion')?.beginElement?.()
       })
     }
-    if (d.bat >= 4 || d.wicket)
-      $('.stadium').animate([{ filter: 'brightness(1.07)' }, { filter: 'none' }], { duration: 440 })
   }
 }
 // Keep the actual composer node (and IME, caret and mobile keyboard) across live refreshes.
@@ -807,6 +811,7 @@ function renderReplay(restartAnim = true, focusHost = false, preserveAction = ''
   const key = [r.d.seq, r.speed, v.replayTick, motion(), r.overDeliveries.length].join(':')
   host.hidden = false
   shellEl.classList.add('has-replay')
+  document.body.classList.add('is-replaying')
   const sheet = isMobileSheet()
   document.body.classList.toggle('sheet-open', sheet)
   host.setAttribute('aria-labelledby', 'replay-title')
@@ -860,7 +865,7 @@ function closeReplay(silent = false) {
     host.setAttribute('role', 'complementary')
   }
   shellEl?.classList.remove('has-replay')
-  document.body.classList.remove('sheet-open')
+  document.body.classList.remove('sheet-open', 'is-replaying')
   syncReplayFeedState(null)
   if (!silent && replayTrigger?.isConnected) replayTrigger.focus({ preventScroll: true })
   replayTrigger = null

@@ -138,3 +138,6 @@ Currently `public/fonts/` ships unsubsetted `Inter_400Regular.ttf` (`334 KB`) + 
 
 ### Pass 1 · Spacing
 Snapped `--pad` (`48px` / `16px`), `--gap` (`32px` / `24px`), `--head-h` (`64px` / `56px`), and card/feed/strip/footer rhythm onto `4px` tokens using `round(nearest, clamp(...), 4px)`. Unified `.predict.card` and `.summary` to matching `20px` desktop / `16px` mobile padding while preserving `32px` bowler slot separation. Verified with `tests/presentation.test.mjs`, `tests/images.playwright.mjs`, and `390px`/`1280px` captures (`0` regressions).
+
+### Pass 2 · Color
+Replaced the `.sky` blue wash and helmet radial halo with calm `--surface-1` (`#f5f6f8`, zero edge artifacts across `1x`/`2x`/`3x` crops), unified the single accent (`#004dde`), softened neutral pills (`#5d6c80`), removed `.stadium` brightness flash and `.is-current` scale/halo, and converted `.result-pill` and `.predict.small` CTA links to quiet ink/accent text. Gated `#status:before` pulse so `is-final`, `is-between`, `is-replaying`, and `disconnected` render a static dot. Verified `13/13` presentation + Playwright AA/control contrast tests and `390px`/`1280px` (`1x`/`2x`) captures.
