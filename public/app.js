@@ -125,7 +125,7 @@ function account() {
 }
 function shell() {
   const idx = pages.indexOf(v.path)
-  document.body.dataset.page = idx >= 0 ? String(idx) : 'lab'
+  document.documentElement.dataset.page = document.body.dataset.page = idx >= 0 ? String(idx) : 'lab'
   for (const a of $$('nav a, .ask-link')) {
     if (a.pathname === v.path) a.setAttribute('aria-current', 'page')
     else a.removeAttribute('aria-current')

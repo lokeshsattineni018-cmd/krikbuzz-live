@@ -2,7 +2,7 @@
 
 ## 1. How a reconnecting fan gets missed balls
 
-Suppose the browser applied `seq 230` before losing signal. On reconnect it opens `wss://krikbuzz-live-ten-sandy.vercel.app/ws?matchId=demo&since=230` (exponential backoff starts at `400 ms`, doubles up to `6.5 s` plus up to `180 ms` jitter). The browser also keeps the latest scorecard in `localStorage` (`kb-score-v1`) and static assets in service worker cache `krikbuzz-type-v13`.
+Suppose the browser applied `seq 230` before losing signal. On reconnect it opens `wss://krikbuzz-live-ten-sandy.vercel.app/ws?matchId=demo&since=230` (exponential backoff starts at `400 ms`, doubles up to `6.5 s` plus up to `180 ms` jitter). The browser also keeps the latest scorecard in `localStorage` (`kb-score-v1`) and static assets in service worker cache `krikbuzz-layout-v14`.
 
 On the server (`cloud/server.mjs` and `server/hub.mjs`), the socket starts with `replaying = true` so ordinary live broadcasts skip it while catch-up runs. The server reads committed rows with `seq > since` in ascending pages of `128` deliveries, yields between full pages so the event loop stays responsive, and on the final short page clears the replay flag and switches to live fan-out in the same synchronous turn—eliminating any race window between the backlog tail and live deliveries. The client ignores duplicates (`msg.seq <= last`) and reconnects from `last` on any gap (`> 1`), with `GET /api/matches/demo/balls?since=<seq>` backed by the exact same store. A secondary snapshot refresh catches up `chat`, `predictions`, `leaderboard`, and `summaries` for the active `cycle`, while `seq` itself increments forever across match loops.
 

@@ -133,6 +133,7 @@ test(
         const status = rectOf('.live-status')
         const score = rectOf('#score')
         const chase = rectOf('#chase')
+        const meta = rectOf('#meta')
         const indiaH = rectOf('.helmet.india img')
         const ausH = rectOf('.helmet.australia img')
         const battersBox = rectOf('#strip .strip-batters')
@@ -184,6 +185,7 @@ test(
           status,
           score,
           chase,
+          meta,
           indiaH,
           ausH,
           battersBox,
@@ -217,9 +219,9 @@ test(
       assert.ok(!intersects(metrics.header, metrics.score), `Header overlaps #score at ${width}px`)
       assert.ok(!intersects(metrics.headerAfter, metrics.teamsAfter), `Header overlaps #teams after anchor scroll at ${width}px`)
 
-      // Helmets must never overlap title, score, status, or chase
+      // Helmets must never overlap title, score, status, chase, or meta
       for (const h of [metrics.indiaH, metrics.ausH]) {
-        for (const t of [metrics.teams, metrics.score, metrics.status, metrics.chase]) {
+        for (const t of [metrics.teams, metrics.score, metrics.status, metrics.chase, metrics.meta]) {
           assert.equal(intersects(h, t), false, `Helmet overlaps hero text at ${width}px`)
         }
       }
