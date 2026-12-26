@@ -197,3 +197,8 @@ These suites overlap. The default Mac Ask and moderation regression sets used de
 - [x] Fresh and repeated local @vercel/node builds packaged the Node 24 function. The packaged entry returned health and demo data, replayed two balls and delivered a live tick. The portable install also passed the local post-deploy smoke test.
 - [~] Local five-minute tests and limitations appear in [load results](load-test-results.md). Verify the live service and record strict and Hobby renewal results separately.
 - [ ] Hosted CI, Vercel routing, Neon persistence and quotas, domain assignment, real Gemini responses and HTTPS device checks remain unverified. No production change was made.
+
+### Public release review • 26 December 2026
+
+- [x] Local C1–C14 release probe and strict <3,000 ms threshold. Paired streams passed tests/live-check.test.mjs and tests/load.test.mjs including the redirect guard and three personal ranks.
+- [~] Public HTTP and WSS. The supplied generated address opened Vercel login. The previous domain rendered a 404 page for health. Terminal probes stopped at DNS. Neither host passed anonymous access.

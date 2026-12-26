@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { targets, observe, stats, measure } from '../scripts/load-test.mjs'
+import { targets, observe, stats, measure, withinCadence } from '../scripts/load-test.mjs'
 import { setup } from './support/app.mjs'
 
 test('Load targets, nearest-rank latency and separate error counters', () => {
@@ -46,4 +46,10 @@ test('50 clients reconcile their window including ten deliberate disconnects', a
   assert.equal(result.recovered, 10)
   assert.ok(result.replayed >= 20)
   assert.equal(result.expected, result.received)
+})
+
+test('The release gate rejects a gap of exactly three seconds', () => {
+  assert.equal(withinCadence(2999), true)
+  assert.equal(withinCadence(3000), false)
+  assert.equal(withinCadence(3001), false)
 })

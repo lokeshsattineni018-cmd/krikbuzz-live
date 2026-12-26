@@ -15,6 +15,10 @@ export function targets(input) {
   url.searchParams.set('matchId', 'demo')
   return { base, stream: url }
 }
+export function withinCadence(ms) {
+  return ms > 0 && ms < 3000
+}
+
 export function stats(values) {
   const sorted = values.toSorted((a, b) => a - b)
   const pct = (p) => sorted[Math.ceil(sorted.length * p) - 1] ?? null
@@ -236,7 +240,7 @@ export async function measure(input, report = console.log, durationMs = 300000, 
       !times.length ||
       live.minMs < 0 ||
       live.maxMs >= 1000 ||
-      maxGapMs > 3000 ||
+      !withinCadence(maxGapMs) ||
       balls.length < Math.floor(durationMs / 3000)
     )
       throw Error('Clock, latency or cadence outside target.')
@@ -247,7 +251,11 @@ export async function measure(input, report = console.log, durationMs = 300000, 
 }
 if (import.meta.main) {
   try {
-    await measure(process.argv[2] || 'ws://127.0.0.1:3000/ws')
+    await measure(
+      process.argv[2] || 'ws://127.0.0.1:3000/ws',
+      console.log,
+      process.argv.includes('--quick') ? 60000 : 300000,
+    )
   } catch (e) {
     console.error(e.message)
     process.exitCode = 1
