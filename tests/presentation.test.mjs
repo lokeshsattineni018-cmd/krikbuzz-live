@@ -69,7 +69,10 @@ test('All six page routes and offline assets are locally served', async (t) => {
   const get = (p) => fetch('http://127.0.0.1:' + app.port + p)
   assert.equal(pages.length, 6)
   for (const p of pages) {
-    assert.ok(nav(true).includes('href="' + p + '"'))
+    for (const mobile of [true, false]) {
+      assert.equal(nav(mobile).includes('href="' + p + '"'), p !== '/ask')
+    }
+    if (p === '/ask') assert.match(file('index.html'), /href="\/ask" class="ask-link"/)
     assert.equal(await (await get(p)).text(), file('index.html'))
   }
   assert.equal(await (await get('/lab/jerseys')).text(), file('index.html'))

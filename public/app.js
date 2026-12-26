@@ -120,6 +120,7 @@ async function api(endpoint = '', data, method) {
 function account() {
   const b = $('#account')
   b.setAttribute('aria-label', v.user ? 'Account for ' + v.user.name : 'Sign in')
+  $('.mobile-brand').setAttribute('aria-label', 'Krikbuzz, ' + b.getAttribute('aria-label'))
   b.classList.toggle('avatar', !!v.user)
   b.innerHTML = v.user ? initials(v.user.name) : 'Sign in'
 }
@@ -376,6 +377,25 @@ function syncStrip() {
     }
   }
 }
+// Observe the score against the reserved desktop header, independent of bar height.
+const header = $('header')
+const scoreObserver = new IntersectionObserver(([entry]) => {
+  header.classList.toggle('compact', !entry.isIntersecting && entry.boundingClientRect.bottom <= 64)
+}, { rootMargin: '-64px 0px 0px' })
+scoreObserver.observe($('.scoreline'))
+
+function compactScore(replay = null) {
+  if (!v.s) return
+  const s = v.s
+  const team = s.inChase ? s.batting : s.defending
+  const between = document.body.classList.contains('is-between')
+  const result = replay ? 'Replay · ' + replay.word : s.done ? s.chase : between ? 'Innings break' : ''
+  $('.compact-score').classList.toggle('live', online && !result)
+  $('#mini-score').textContent = result || (team.code || team.name) + ' ' + s.active.runs + '/' + s.active.wickets
+  $('#mini-overs').textContent = result ? '' : s.active.overs + ' ov'
+  $('#mini-chase').textContent = replay || s.done ? '' : hero(s).chase
+}
+
 function score(animate = false) {
   const fields = hero(v.s)
   const prev = $('#score').textContent
@@ -399,6 +419,7 @@ function score(animate = false) {
     'is-between',
     Boolean(v.s.done || (lastBall?.innings === 1 && lastBall?.inningsEnd)),
   )
+  if (v.replaySeq == null) compactScore()
   const d = lastBall
   if (animate && motion() && d) {
     if (prev !== fields.score)
@@ -536,6 +557,7 @@ function loadScore() {
 }
 function connection(up, message = '') {
   online = up
+  if (v.replaySeq == null) compactScore()
   document.body.classList.toggle('disconnected', !up)
   $('#connect').textContent = message
   $('#status').textContent = up ? (v.s?.done ? 'Final' : 'Live') : v.s ? 'Offline' : 'Connecting'
@@ -812,6 +834,7 @@ function renderReplay(restartAnim = true, focusHost = false, preserveAction = ''
   const key = [r.d.seq, r.speed, v.replayTick, motion(), r.overDeliveries.length].join(':')
   host.hidden = false
   shellEl.classList.add('has-replay')
+  compactScore(r)
   document.body.classList.add('is-replaying')
   const sheet = isMobileSheet()
   document.body.classList.toggle('sheet-open', sheet)
@@ -857,6 +880,7 @@ function closeReplay(silent = false) {
   const host = $('#replay-host'),
     shellEl = $('#main-shell')
   v.replaySeq = null
+  compactScore()
   lastReplayKey = ''
   if (host) {
     host.innerHTML = ''

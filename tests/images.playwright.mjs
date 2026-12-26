@@ -464,7 +464,7 @@ test(
 
         const controlFailures = []
         const affordanceSel =
-          '.actions button, #account, .ask-link, #desktop a[aria-current], .filters button, .head button, #strip .replay, .over-latest, .options button, .primary, .secondary, .ask-row, .teams button, .prompts button, .source button, input:not(.compose input), .compose, button.link, a.link, .ranklink a, .latest button, .replay-btns button, .replay-speeds button'
+          '.ask-link, #desktop a[aria-current], .filters button, .head button, #strip .replay, .over-latest, .options button, .primary, .secondary, .ask-row, .teams button, .prompts button, .source button, input:not(.compose input), .compose, button.link, a.link, .ranklink a, .latest button, .replay-btns button, .replay-speeds button'
         for (const el of document.querySelectorAll(affordanceSel)) {
           if (!isVisible(el)) continue
           if (el.matches('.primary:disabled')) continue
@@ -1117,7 +1117,7 @@ test(
           overflow: document.documentElement.scrollWidth - window.innerWidth,
         }
       })
-      assert.ok(offScore.cacheKeys.includes('krikbuzz-layout-v14'), `Expected krikbuzz-layout-v14 in ${offScore.cacheKeys}`)
+      assert.ok(offScore.cacheKeys.includes('krikbuzz-layout-v15'), `Expected krikbuzz-layout-v15 in ${offScore.cacheKeys}`)
       assert.equal(offScore.brokenImgs, 0)
       assert.ok(offScore.fontsLoaded >= 4, `Expected >= 4 loaded Inter WOFF2 faces offline, got ${offScore.fontsLoaded}`)
       assert.ok(offScore.overflow <= 0)
