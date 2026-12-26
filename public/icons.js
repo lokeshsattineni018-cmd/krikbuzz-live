@@ -76,4 +76,4 @@ const flag = (ind = true) =>
           .join('')}`
   }</svg>`
 export { flag, icon }
-export { PlayerAvatar, avatarPlayerId as canonicalPlayerId, avatarInitials as playerInitials } from './avatar.js'
+export { PlayerJersey, jerseyPlayerId as canonicalPlayerId, playerInitials, jerseyMark, resolveKit, pickNumberColor, contrastRatio } from './jersey.js'

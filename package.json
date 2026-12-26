@@ -37,9 +37,6 @@
     "ws": "^8.23.4"
   },
   "devDependencies": {
-    "@dicebear/big-ears": "^9.4.3",
-    "@dicebear/big-smile": "^9.4.3",
-    "@dicebear/core": "^9.4.3",
     "prettier": "^3.10.3"
   },
   "overrides": {
