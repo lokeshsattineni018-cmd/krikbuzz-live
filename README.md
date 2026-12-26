@@ -1,27 +1,30 @@
 # Krikbuzz Live
 
-A live T20 match centre with a looping India v Australia demo, recorded delivery history, fan accounts, predictions, moderated chat, Gemini and a local Qwen backup. The six screens use the approved blue and yellow helmet artwork. The match and player names are simulated.
+A live T20 match centre with a repeating India v Australia simulation (`demo`, `BALL_MS=2000`), recorded delivery history, fan accounts, over predictions, moderated fan chat, and grounded Gemini commentary/Q&A (with a local Qwen3 0.6B backup for self-hosted Node).
 
-**Release on hold • 26 December 2026.** The [intended production alias](https://krikbuzz-live-ten-sandy.vercel.app) displayed an HTML 404 page for health. The [supplied Vercel deployment](https://krikbuzz-live-26kwgueek-lokeshsattineni018-cmds-projects.vercel.app) redirected anonymous visitors to login. No public URL has passed. Match ID is `demo`.
+**Live Production URL (Vercel Hobby + Neon PostgreSQL, branch `vercel-free`):** https://krikbuzz-live-ten-sandy.vercel.app (deployed commit `9325682`).
 
-Use the [release record and exact owner commands](docs/release-checks.md), [submission draft](SUBMISSION.md), [GitHub and Neon instructions](docs/vercel-free.md) and [device checklist](docs/manual-checks.md). This branch uses a root Vercel function with a PostgreSQL snapshot, rule-based chat and optional Gemini. The direct Node server uses SQLite and can load Qwen. The proposed fan in the draft has not been created.
+- **Live judge fan login:** `judge@gmail.com` (**password supplied only in the private submission form — never committed**). Public `/signup` also creates a `fan`. Admin simulation (`POST /api/matches/demo/simulate`) uses a privately seeded admin account.
+- **Honest platform note:** Vercel Hobby enforces a `300 s` WebSocket ceiling. `cloud/server.mjs` issues staggered `1012` reconnects at `270–288 s` so browsers and reconnecting clients resume seamlessly with `?since=LAST` (Run 5: `7,500/7,500` receipts, max `617 ms`, `10/10` recovered); a non-reconnecting plain socket closes cleanly with `1012` at `273.9 s`. An always-on Docker Compose alternative ([deploy/compose.yaml](deploy/compose.yaml)) is also provided and CI-tested (`5,950/5,950`, max `31 ms`).
 
-On a clean checkout use Node 24, `npm ci` and `npm ci --prefix cloud --ignore-scripts`. Run `npm test`, `npm run test:contract` and `npm run build`. After confirming the public production domain, set SITE to its HTTPS origin. Run `node scripts/live-check.mjs "$SITE" --watch` for anonymous checks. The optional --fan flag creates real test data. Run `npm run test:load -- "$SITE"` for the strict five-minute test or append --quick for 60 seconds. Keep the two measurements separate.
+See [SUBMISSION.md](SUBMISSION.md), [walkthrough](docs/walkthrough.md), [requirements](docs/requirements.md), [load results](docs/load-test-results.md), [live checks](docs/live-check-results.md), [AI verification](docs/ai-results.md), [moderation results](docs/moderation-results.md), [device checklist](docs/manual-checks.md), [dependency audit](docs/dependency-audit.md), and the [project report PDF](docs/Krikbuzz-Live-Project-Report.pdf).
 
-Start with [requirements](docs/requirements.md), [walkthrough](docs/walkthrough.md), [load results](docs/load-test-results.md), [AI verification](docs/ai-results.md), [moderation](docs/moderation-results.md) and [the tar dependency review](docs/dependency-audit.md). The earlier [competition audit](docs/competition-audit.md) is historical. Its estimates and commands predate this release.
-
-The [project report](docs/Krikbuzz-Live-Project-Report.pdf) includes local verification and the failed anonymous acceptance record. Run `npm run test:replay` to verify all 251 deliveries of the recorded 2024 India–South Africa T20 World Cup final against HTTP history and WebSocket replay. The [Cricsheet fixture and attribution](tests/fixtures/README.md) are for this regression only. The public demo remains the simulated India–Australia match.
+On a clean checkout with Node 24, run `npm ci` and `npm ci --prefix cloud --ignore-scripts`, then `npm test`, `npm run test:contract`, `npm run test:ai`, and `npm run build`. Run `node scripts/live-check.mjs https://krikbuzz-live-ten-sandy.vercel.app --watch` for anonymous live verification, `npm run test:load -- wss://krikbuzz-live-ten-sandy.vercel.app/ws` for the 50-client 5-minute load test (`--quick` for 60 s), `npm run measure:ai -- https://krikbuzz-live-ten-sandy.vercel.app 100` for commentary coverage, and `npm run test:replay` for the 251-delivery 2024 T20 World Cup final Cricsheet check.
 
 ## Judge quick start and test accounts
 
-Use a fresh checkout with no private .env. The following commands create a separate local database. With Node 24 installed, run one command per line.
+### Option A — Live Production site
+Open **https://krikbuzz-live-ten-sandy.vercel.app** (`demo` match, no local setup required). Sign in as `judge@gmail.com` (using the password from the submission form) or create any new fan account via **Sign in → Create a fan account**.
+
+### Option B — Local clean Node 24 run
+With Node 24 installed, run one command per line against an isolated SQLite database:
 
 ```sh
 npm ci
 AI_MODE=off DB_PATH=data/judge.sqlite npm start
 ```
 
-Open http://localhost:3000. Sign up with a new test email and a password of at least eight characters. No shared login or administrator credentials are shipped. Try Predict, submit one chat line and open Leaderboard after the chosen over ends. Sign up creates a fan and simulation returns 403. [Seed a private administrator](#seed-a-private-administrator) against the same DB_PATH to demonstrate simulation. For real model coverage, restart the same command with AI_MODE=local. On a memory-constrained host, off keeps the scorebook and moderation rules.
+Open http://localhost:3000. Sign up with a new email and an 8+ character password (always creates a `fan`; `/simulate` returns `403`). [Seed a private administrator](#seed-a-private-administrator) against the same `DB_PATH` to demonstrate admin simulation. Restart with `AI_MODE=local` for local Qwen3 0.6B inference (`~1.13 GiB` RAM), or configure `GEMINI_API_KEY` for cloud inference.
 
 ## Run on a Mac or Linux
 
@@ -191,9 +194,9 @@ The score stream never waits for either model. If both fail, the scorer still su
 
 ### What would break first at 100,000 fans
 
-Socket buffers, per-process broadcast work and outbound bandwidth are the immediate limits. A 500-byte event to 100,000 fans is about 50 MB per delivery before protocol overhead. Simultaneous reconnects amplify reads. Full leaderboard broadcasts grow with the player count. The single SQLite writer and local inference queue also limit chat and prediction throughput.
+At the deployed `BALL_MS=2000` cadence (`2.0 s`), a `500`-byte ball to `100,000` fans is `50 MB` per delivery (`25 MB/s` = `200 Mbit/s` average, `400 Mbit/s`+ inside a `1 s` burst before TLS/WS overhead), plus `~3.05 GiB` RAM at `32 KiB`/socket and `12.8 M` reads during a 128-ball reconnect storm. On the deployed Vercel + Neon architecture, the single-room `kb_demo_v1` JSONB `FOR UPDATE` write lock (`POST /chat`, `POST /predictions`) and serverless socket concurrency / `270–288 s` renewal handshakes saturate before egress bandwidth; on a single Node/SQLite host, outbound bandwidth, socket fan-out, and the single SQLite writer lock contend first.
 
-For a national-scale deployment, shard WebSocket gateways by match, cache replay windows and immutable score snapshots, use a durable event log and partitioned database, and send top ranks plus each viewer's own position. Bound slow clients and batch push work in separate workers. Monitor commit-to-client p99, event-loop lag, reconnect gaps, queued bytes and model timeouts. The included two-process demonstration deliberately uses one local disk.
+For a national-scale deployment, shard WebSocket gateways by match, cache replay windows and immutable score snapshots, use partitioned transactional tables + Redis/Kafka event fan-out, send top ranks plus each viewer's own position, bound slow clients, and isolate AI and Web Push workers.
 
 ## Running two instances and deployment
 

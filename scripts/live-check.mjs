@@ -72,7 +72,9 @@ function socket(
     const timers = []
     function end(error) {
       timers.forEach(clearTimeout)
-      if (ws.readyState === 1) ws.terminate()
+      if (ws.readyState === 1 || ws.readyState === 0) {
+        try { ws.terminate() } catch {}
+      }
       if (error) reject(error)
       else resolve(last)
     }
@@ -80,6 +82,7 @@ function socket(
     ws.on('close', () => end(Error('Stream closed early')))
     ws.on('unexpected-response', (_, r) => {
       r.resume()
+      r.destroy()
       end(r.statusCode === status ? null : Error('Upgrade HTTP ' + r.statusCode))
     })
     ws.on('ping', () => pings++)

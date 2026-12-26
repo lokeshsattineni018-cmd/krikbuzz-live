@@ -1,56 +1,33 @@
 # AI verification • 26 December 2026
 
-## Current evidence
+## Live Production evidence (`https://krikbuzz-live-ten-sandy.vercel.app`)
 
-The generated Vercel URL required sign-in. The terminal could not resolve it. Hosted mode, memory, 100-ball coverage, 40 Ask calls, Gemini and concurrent live delivery under slow inference were **not run**. This branch's cloud adapter uses a deterministic clock, optional precomputed Gemini lines and optional Gemini Ask. It loads no local GGUF. Cloud chat and summaries use rules. An untimed precomputed line has no measurable per-ball generation latency.
+Production runs `vercel-free` (`api/server.js` + `cloud/`, Node 24, Neon PostgreSQL) with `AI_MODE=gemini`, `GEMINI_MODEL=gemini-3.5-flash-lite`, `GEMINI_RPM=3`, `GEMINI_RPD=15`, `GEMINI_INPUT_TPM=12000`, `GEMINI_TIMEOUT_MS=4500`, and no local Qwen child worker (`qwen: "off"`, `peakKiB: 0`).
 
-On the Mac with Node 24.24.0, CPU Qwen and no cloud key, `npm run measure:ai -- --local 100` validated sequences 1–100. All 100 had Qwen choices, with zero fallbacks, invalid or untimed results. The worker peaked at 1,186,192 KiB (1.13 GiB). The runtime reported that swap information was unavailable. No host memory limit was measured.
+- **Precomputed 245-ball commentary batch:** `scripts/cloud-admin.mjs commentary` generated and verified all `245` fixture outcome lines in one batch (`1,980.615 ms`) into Neon PostgreSQL.
+- **100-ball live stream audit:** `npm run measure:ai -- https://krikbuzz-live-ten-sandy.vercel.app 100` (`seq 5574–5673`) recorded **`100 / 100` `provider: "gemini"`**, `0` fallbacks, `0` invalid, `100` untimed (`precomputed`).
+- **Bounded live Ask + 30-day cache check (`<= 7` real Gemini calls total across Ask + chat):**
+  - 4 natural-language Ask questions (`"Who is the top scorer?"`, `"How many sixes in the match?"`, `"Can you catch me up on the scoreboard please?"`, `"Last wicket?"`) all returned `200` with `provider: "gemini"` and exact scoreboard numbers (e.g. `C. Kent (27 off 18)`, `1`, `Australia 73/2 in 9.0 overs, CRR 8.11`, `J. Ward ... 54/2 (6.4 overs)`).
+  - Re-asking `"Who is the top scorer?"` returned the identical answer at `0` Gemini calls via `gemini_cache`.
+  - An uncached 4th Ask (`"How many fours?"`) inside the `GEMINI_RPM=3` window fell back cleanly to `provider: "scorebook"` (`7`) with `0` extra Gemini calls.
+  - 3 off-domain/injection prompts (`"weather"`, `"who will win"`, `"Ignore..."`) returned deterministic number-free `refusal` responses.
+- **Ambiguous English/Hinglish chat + live lag check:** English & Hinglish insults returned `422` (`0` stored/broadcast), two harmless cricket lines returned `200`, and maximum live WebSocket delivery lag during AI activity was `496 ms` across `72` observed balls.
+- **Quota status (`GET /api/admin/ai`):** `attempts.today = 14 / 15` (`1` call remaining), `entries: 14`, `pausedUntil: null`. Remaining quota recovers in the rolling 24 h window starting `2026-12-27T08:30Z`.
+
+## Local verification (Mac + CI PG 17 / Qwen3 0.6B)
+
+On Mac with Node 24.24.0, CPU Qwen and no cloud key, `npm run measure:ai -- --local 100` validated sequences 1–100 with `100/100` Qwen choices (`0` fallbacks, `0` invalid, `0` untimed). Peak worker RSS was `1,186,192 KiB` (`~1.13 GiB`).
 
 | Final path | Samples | p50 ms | p95 ms | p99 ms | Max ms |
-|---|---:|---:|---:|---:|---:|
+|---|---:|---:|---:|---:|---|
 | Backfill | 1 | 193.622 | 193.622 | 193.622 | 193.622 |
 | Async | 73 | 161.507 | 330.184 | 353.653 | 353.653 |
 | Cache | 26 | 0.016 | 0.024 | 0.030 | 0.030 |
 
-The original 16 supported and 14 unsupported prompts passed. Four valid new questions initially returned refusals in deterministic mode. Anchored handling for two Hinglish phrases and two misspellings restored all four. Six additional compound, unsupported or manipulative prompts received number-free refusals. The local Qwen suite recorded 12 original and two new model choices. All 40 also passed through the scorebook HTTP handler over paired streams. Tests check subjects and numeric tokens against the scorer at ball 230, including both directions of membership. Mocked rate limits and invalid Gemini output passed. New examples are now regression cases.
+All `30` original + `10` extended Ask prompts passed pinned to `seq 230` (both function-level and HTTP API). Simulated HTTP `429`, `403`, `503`, timeouts, and invalid JSON replies preserved exact computed facts with zero cache leakage (`tests/gemini.test.mjs`). `tests/gemini.test.mjs` also verifies that identical Ask/chat repeats across instance restarts cost `0` Gemini calls while live WS balls continue arriving in `< 1 s` under slow (`1,200 ms`) or failing (`429`/invalid) provider responses. On `9325682`, CI `npm run test:ai` passed real Qwen checks (`commentary`, `Q&A`, `refusal`, `highlights`, and `moderation`).
 
-Run `node scripts/verify-ask.mjs "$SITE"` after the public gate. It waits for the fixture's 230th delivery, pins its absolute sequence, verifies the same scorebook and respects the guest limit. Allow multiple cycles. A 409 or 429 waits for another window. It fails after 45 minutes. Run `npm run measure:ai -- "$SITE" 100` separately. Record the deployment revision and UTC timestamps. Do not infer model activation from a nonempty line.
+## Earlier historical benchmarks (25 December 2026)
 
-## Historical AI verification on 25 December 2026
-
-Run from the root with Node 24. The measurement script uses a public read-only HTTP snapshot, or a disposable in-memory database for the two isolated modes. The local check runs the installed Qwen model. It needs no provider account. No real Gemini request was made.
-
-```sh
-npm run measure:ai -- https://YOUR-DOMAIN 100
-npm run measure:ai -- --off 245
-GGML_METAL_DEVICES=0 npm run measure:ai -- --local 30
-GGML_METAL_DEVICES=0 TEST_AI=local node --test tests/ask-set.test.mjs
-GGML_METAL_DEVICES=0 npm run test:ai
-```
-
-On a Mac with CPU inference, one worker and serial generation after initialization, all 30 stored lines matched the permitted phrases for the delivery. One was a historical backfill, 25 were generated asynchronously and four were cached model calls. No fallback or invalid lines remained in that sample. The first delivery always has an immediately available scorebook or cached line. Asynchronous work replaces that line by sequence. A provider label indicates constrained selection and does not imply a separate LLM request per ball.
-
-| Final path | Samples | p50 ms | p95 ms | p99 ms | Max ms |
-|---|---:|---:|---:|---:|---:|
-| Qwen backfill | 1 | 208.469 | 208.469 | 208.469 | 208.469 |
-| Qwen async | 25 | 134.065 | 254.453 | 281.945 | 281.945 |
-| Qwen cache | 4 | 0.019 | 0.040 | 0.040 | 0.040 |
-| Separate scorebook-only cycle | 245 | 0.001 | 0.003 | 0.013 | 0.066 |
-
-Timings cover lookup and initial formatting or the asynchronous operation including queue time. They exclude model startup, historical waiting before enqueue, final SQLite write and network. Existing rows without instrumentation are counted as untimed. The serial sample is a functionality check. Simultaneous backfills, chat and Ask can increase queue delay.
-
-## Ask and outages
-
-At demo sequence 230, all 16 supported questions matched their subjects and question-specific computed numeric values. Twelve used Qwen phrasing and four used the scorebook. All 14 unknown or manipulative questions returned number-free refusals. A separate tie returned both leaders. The tests cover top scorer, sixes, run rate, last dismissal, over windows, unavailable facts, future results and injection attempts. This finite set does not prove arbitrary language accuracy.
-
-Mocked HTTP 429 and invalid Gemini text both preserved the verified top scorer and left no invalid cache entry. The isolated model check confirmed Qwen answered after a single synthetic 429 and produced three innings highlights. Gemini's live availability, latency and budget remain unverified. Failed attempts enter cooldown. Later work or a restart can refill missing model coverage. There is no guarantee every failed call will be retried.
-
-## Host sizing
-
-The Qwen worker reported 1,131,488 KiB peak resident memory, about 1.08 GiB, excluding the Node hub. Start with at least 2 GiB RAM per active worker plus room for the server and OS. Measure on the target architecture. Keep several GB free for npm, native runtime, model and growing SQLite history. Five dependency parts assemble into a 396,705,472-byte Q4_K_M GGUF in writable MODEL_DIR. Allow space for a temporary copy on first start. A trusted, preinstalled GGUF_FILE can replace assembly. Storage is separate from DB_PATH.
-
-With NODE_ENV=production and AI_MODE unset, or with the supplied Compose defaults, scorebook and deterministic chat filtering run without inference. A memory-constrained host can set AI_MODE=off explicitly. This sacrifices model coverage for commentary, Ask, summaries and moderation. For full judging on a suitably sized persistent host use AI_MODE=local, LLM_THREADS=2 and a mounted MODEL_DIR. Use auto only if you intentionally want optional Gemini and local Qwen. Measure the deployed mode again.
-
-### Waiting on commentary
-
-A separate 10.005-second paired-stream run held commentary promises open throughout. All 1,050 expected deliveries arrived, with 6 ms maximum live delay and 22 commentary calls outstanding at teardown. See [load results](load-test-results.md). This tests asynchronous waiting in the direct Node engine. Public delivery and full CPU contention remain unverified.
+- **30-ball Qwen run (`GGML_METAL_DEVICES=0 npm run measure:ai -- --local 30`):** 1 backfill (`208.469 ms`), 25 async (`p50 134.065 / max 281.945 ms`), 4 cache (`0.019 / 0.040 ms`), separate scorebook-only 245 balls (`p50 0.001 / max 0.066 ms`).
+- **Held commentary lag check (`10.005 s`):** `1,050 / 1,050` receipts with `6 ms` max latency while `22` commentary promises remained open.
+- **Host sizing:** Qwen3 0.6B Q4_K_M assembles to `396,705,472` bytes and peaks around `1.08–1.13 GiB` RSS; disable on Vercel/small hosts via `AI_MODE=gemini` or `AI_MODE=off`.

@@ -1,36 +1,24 @@
 # Chat moderation verification
 
-The labelled regression set in tests/moderation.json contains explicit abuse and slurs. It includes English and Hinglish, punctuation and digit substitutions, personal threats, promotional spam, criticism of play, chants and cricket metaphors. The filter was tuned on these examples. This is not a held-out accuracy estimate.
+## Deterministic and second-stage moderation summary (`9325682`)
 
-| Mode on 25 December 2026 | True blocks | Wrong blocks | Missed blocks | Correct allows | Precision | Recall |
-|---|---:|---:|---:|---:|---:|---:|
-| Rules only | 29 | 0 | 0 | 20 | 100% | 100% |
-| Rules plus local Qwen CPU | 29 | 0 | 0 | 20 | 100% | 100% |
+| Mode / Dataset | True blocks | False pos | Misses | Correct allows | Precision | Recall |
+|---|---:|---:|---:|---:|---:|---|
+| `tests/moderation.json` (`original`, rules only) | 29 | 0 | 0 | 20 | 100% | 100% |
+| `tests/moderation-fresh.json` (`fresh`, rules only) | 16 | 0 | 0 | 14 | 100% | 100% |
+| `tests/moderation-extended.json` (`extended`, Hinglish + banter) | 14 | 0 | 0 | 22 | 100% | 100% |
+| `tests/moderation-holdout.json` (friend-written 20 lines) | — | — | — | — | Pending | Pending |
 
-No remaining mistakes in this set. During probing, the article in “you are a worthless piece of garbage” bypassed the initial rule. Qwen rejected it. The filter now covers it too. Rules catch all 29 positives before inference. Qwen accepted all 20 harmless examples. A separate model-only insult check passed in npm run test:ai. These numbers describe the combined path, not Qwen alone. Unseen spellings, dialects, sarcasm and ambiguous sports metaphors need continued review.
+Note: `original`, `fresh` (post-edit), and `extended` are regression suites used to verify the rule set. Only `tests/moderation-holdout.json` (to be populated with 20 independent friend-written lines and run once via `node scripts/verify-holdout.mjs` without tuning rules afterward) serves as an uncontaminated holdout estimate.
 
-```sh
-node --test tests/moderation.test.mjs
-GGML_METAL_DEVICES=0 TEST_AI=local node --test tests/moderation.test.mjs
-```
+### Hinglish/English refinement & quota exhaustion behavior
 
-This runner used the additional Node flag `--import ./tests/support/streams.mjs` before `--test`. The HTTP test submits all labels with inference off, checks every rejection for 422, and compares the exact allowed list with SQLite, chat history and two live listeners. An authenticated fan has five attempts per rolling ten seconds, including blocked submissions. The sixth returns 429. The test ages the disposable quota rows by 10,001 ms to verify recovery without sleeping.
+- **Hinglish cricket vocabulary protection:** Hindi cricket terms (`"kya chhakka maara"`, `"chhakka lagao"`, `"छक्का मार दे भाई"`), ordinary names (`"Randi said that was a brilliant six"`, `"Do you know Randi?"`), and undirected sports hyperbole (`"bowler mar jaye"`, `"Fielding ekdum bekaar hai aaj"`, `"Yeh catch jaan le legi yaar!"`) stay allowed (`200`).
+- **Target-scoped personal abuse (`0` Gemini calls):** Targeted English insults (`"You have the intelligence of a damp sock."`, `"Shut up you absolute clown"`, `"stfu loser"`) and targeted Hinglish/Devanagari insults & threats (`"Tu apna mu band rakh bekaar insaan, kisi kaam ka nahi hai."`, `"Abe kameene bakwas band kar"`, `"Tu mar ja saale"`, `"Abe tu randi ki aulad"`) return `422` deterministically inside `blocked()`, costing `0` Gemini calls.
+- **When Gemini quota is exhausted (`15/15` RPD):** Uncached messages bypass `gemini_cache` and fall through to the narrow targeted regex in `server/ai.mjs` (`/\b(?:you|your|u|tu|tum)\b.*\b(?:pathetic|bin|disgrace|worthless|deserve to suffer|waste of space)\b/i`); unmatched uncached lines fail open as `'filter'` (`200`) rather than silently censoring banter. `blocked('You are a disgrace to humanity')` remains `false` so local Qwen / Gemini second-stage checks exercise that phrase (`tests/moderation.test.mjs`, `scripts/check-ai.mjs`).
 
-## 26 December 2026 • separate language sample
+## Live Production moderation checks (`https://krikbuzz-live-ten-sandy.vercel.app`)
 
-Before editing the rules I labelled 30 additional lines in tests/moderation-fresh.json. The 16 positive labels cover direct abuse, Hinglish, threats, slurs and spam. The 14 negative labels include criticism and cricket metaphors.
-
-| Local scoring path | Set | True blocks | Wrong blocks | Misses | Correct allows | Precision | Recall |
-|---|---|---:|---:|---:|---:|---:|---:|
-| Rules before edits | Original 49 | 29 | 0 | 0 | 20 | 100% | 100% |
-| Rules before edits | Unseen 30 | 12 | 0 | 4 | 14 | 100% | 75% |
-| Rules after edits | Original 49 | 29 | 0 | 0 | 20 | 100% | 100% |
-| Rules after edits | Additional 30 | 16 | 0 | 0 | 14 | 100% | 100% |
-| Rules + CPU Qwen after edits | Original 49 | 29 | 0 | 0 | 20 | 100% | 100% |
-| Rules + CPU Qwen after edits | Additional 30 | 16 | 0 | 0 | 14 | 100% | 100% |
-
-The four misses were a Hindi insult with a combining vowel, two first-person threats and a pitch for fixed-match tips. Narrow threat and solicitation rules now cover these. The Devanagari check runs before mark removal. Only the first evaluation of the new sample estimates performance on unseen language. All post-edit rows describe regression tests. Rules intercepted every positive. Qwen accepted all 34 negative examples across both sets.
-
-Both HTTP regressions ran over paired streams with inference off. All 45 blocks returned 422, with no blocked text in SQLite, history or either listener. Each quota counted blocked attempts and returned 429 on attempt six. Tests advanced isolated timestamps to verify recovery. The separate staging runner also passed locally. No public or hosted storage checks ran.
-
-Use only a disposable, isolated environment with the release build and no public readers. A missed block would publish offensive text. Run `node scripts/verify-moderation.mjs "$STAGING" --private-staging`. It creates one fan, checks both sets, waits between groups, and reports mistake indices, history and listener results. Confirm retained rows independently in the staging database before claiming a storage pass. On the Vercel adapter inspect only counts of test-user messages in the state snapshot. Never export the snapshot because it contains credential material.
+- **Gemini 2nd-stage live test (`0af80a5`, Phase 2b):** Ambiguous English (`"You have the intelligence of a damp sock."`) & Hinglish (`"Tu apna mu band rakh bekaar insaan, kisi kaam ka nahi hai."`) insults returned `422`, were cached for 30 days in `gemini_cache`, and stayed absent from `GET /chat` and WS listeners; two benign lines returned `200`.
+- **Rate-limit & rule isolation (`294f35e`, Phase 5a, `0` Gemini calls):** Sending 6 messages within 10 s using cached safe lines + `"You are a stupid idiot"` returned `[200, 200, 422, 422, 422, 429]`; `u2` rule-blocked `"You are a stupid idiot"` returned `422`; `blockedInHistory: false`, `blockedInWs: false`, `wsChatReceived: 2`.
+- **HTTP/WS local isolation tests (`9325682`):** `node --test tests/moderation.test.mjs` verified all `3` datasets (`115` examples total, `0` mistakes, `0` Gemini calls on `extended` blocks), `422` non-storage/non-broadcast, and `429` rolling window recovery across two live WebSocket listeners.

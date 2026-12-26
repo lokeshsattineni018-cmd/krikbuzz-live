@@ -1,7 +1,7 @@
 # Krikbuzz Live: Requirements Checklist
 
 Derived from `docs/problem.md`. If this file conflicts with problem.md, problem.md wins.
-[x] tested in the named scope, [~] partial, [ ] not run. Evidence defaults to local checks. The [release gate](release-checks.md) is blocked for both public addresses. No local pass certifies hosted behavior. Test filenames are relative to tests/.
+[x] tested and passing in the cited scope, [~] partial (live desktop/automated verified; physical device, holdout, or post-recovery quota remaining), [ ] not run. Test filenames are relative to `tests/`. Production evidence reflects `https://krikbuzz-live-ten-sandy.vercel.app` (`vercel-free`, `0af80a5` / `294f35e` / `9325682`).
 
 ## Decisions (change only with a note in docs/decisions.md)
 - Demo match: 20 overs per innings, two innings, loops forever with the same `matchId` `demo`.
@@ -33,10 +33,10 @@ Derived from `docs/problem.md`. If this file conflicts with problem.md, problem.
 | [~] A1 | Mobile-first client: scoreboard, ball feed, predictions, leaderboard, chat, Ask | all six work on phone and desktop · manual-checks.md |
 | [x] A4 | Ball simulator built by us | valid cricket state over many balls · match.test.mjs |
 | [x] A5 | `demo` match starts automatically and runs forever | no user action needed · journey.test.mjs and cloud.contract.test.mjs |
-| [x] A6 | At least one ball every 3 seconds (target about 2.5s) | measure gaps, none over 3s · load-test-results.md |
-| [x] A7 | Demo loops after finishing, history kept, seq continues | several loops plus a server restart · http.test.mjs and journey.test.mjs |
-| [x] A8 | Persist users, balls, predictions, chat | restart, data remains · http.test.mjs and backup.test.mjs |
-| [~] A9 | LLM used for commentary, Q&A, moderation | real calls, timeouts, failure handling · ai-results.md and moderation-results.md |
+| [x] A6 | At least one ball every 3 seconds (target about 2.5s) | `BALL_MS=2000` in Prod Run 5: max stored gap `2,000 ms`, max arrival gap `2,401 ms` · load-test-results.md |
+| [x] A7 | Demo loops after finishing, history kept, seq continues | verified across cycles (`26–31`) and deploys (`0af80a5 → 294f35e → 9325682`) · live-check-results.md |
+| [x] A8 | Persist users, balls, predictions, chat | pre-deploy accounts, 245 commentary, picks & chat persisted in Neon `kb_demo_v1` · http.test.mjs & cloud |
+| [~] A9 | LLM used for commentary, Q&A, moderation | 245 batch (`100/100`), Ask `4/4`, Hinglish `422` live; `14/15` RPD exhausted until `2026-12-27T08:30Z`; holdout & post-recovery probe open |
 
 ## M1 Auth and roles (10)
 | ID | Requirement | Test |
@@ -54,16 +54,16 @@ Derived from `docs/problem.md`. If this file conflicts with problem.md, problem.
 | [x] M2.3 | Wickets correct | wicket and non-wicket balls, innings end · match.test.mjs and real-match.test.mjs |
 | [x] M2.4 | Overs count legal balls only | wide/no-ball do not advance the over · match.test.mjs and real-match.test.mjs |
 | [x] M2.5 | Run rate = runs x 6 / legal balls, zero-ball safe | 36 from 24 = 9.00 · match.test.mjs and real-match.test.mjs |
-| [~] M2.6 | Ball and scoreboard saved atomically before broadcast | compare to independent calculation · http.test.mjs and real-match.test.mjs, direct SQLite only |
+| [x] M2.6 | Ball and scoreboard saved atomically before broadcast | Neon `FOR UPDATE` row lock / SQLite `BEGIN IMMEDIATE` · http.test.mjs, cloud.contract.test.mjs & real-match.test.mjs |
 | [x] M2.7 | Replay returns every ball after a given seq | compare with full history · match.test.mjs and real-match.test.mjs |
 
 ## M3 Realtime (20)
 | ID | Requirement | Test |
 |---|---|---|
 | [~] M3.1 | Fan-out to every client of a match, isolated per match | clients on two matches · reconnect.test.mjs and load-test-results.md |
-| [~] M3.2 | Every ball reaches every client in under 1 second | 31 ms local Docker, 350 ms paired adapter, public WSS pending · reconnect.test.mjs and load-test-results.md |
-| [ ] M3.3 | 50 simultaneous clients on the deployed link | load script against live URL · release-checks.md, failed anonymous gate |
-| [~] M3.4 | Client remembers last seq and reconnects with `since` | disconnect at 50, expect since=50 · public/app.js and ws.contract.test.mjs, device run open |
+| [x] M3.2 | Every ball reaches every client in under 1 second | Prod Run 5 max `617 ms` (`p95 397 ms`), Docker max `31 ms` · load-test-results.md |
+| [x] M3.3 | 50 simultaneous clients on the deployed link | Prod Run 5 (`0af80a5`): `7,500/7,500`, `10/10` recovered, `270–288 s` `1012` renewals (non-reconnecting plain client drops at `273.9 s`) · load-test-results.md |
+| [~] M3.4 | Client remembers last seq and reconnects with `since` | browser & load client verified (`10/10`); physical phone airplane-mode test open · manual-checks.md |
 | [x] M3.5 | Missed balls all delivered | compare with DB · reconnect.test.mjs and load-test-results.md |
 | [x] M3.6 | Missed balls arrive in order before live ones | balls generated during replay · reconnect.test.mjs and load-test-results.md |
 | [x] M3.7 | No gaps or duplicates after reconnect | repeated disconnects · reconnect.test.mjs and load-test-results.md |
@@ -92,14 +92,14 @@ Extras count toward over runs. An over cut short by innings end voids its predic
 | [x] M5.1 | Realtime chat per match | two clients · moderation.test.mjs and http.test.mjs |
 | [~] M5.2 | Isolation between matches | other match gets nothing · http.contract.test.mjs, only demo is served |
 | [x] M5.3 | 5 messages per 10 seconds per user per match | 6th rejected with 429, recovers · moderation.test.mjs and http.test.mjs |
-| [~] M5.4 | AI moderation blocks abuse before storing or broadcasting | abusive, harmless, ambiguous · moderation-results.md, Qwen local only |
+| [~] M5.4 | AI moderation blocks abuse before storing or broadcasting | 115 regression cases `100%/100%`, live `422`/`200` OK; holdout (`20` lines) & post-recovery `<=2` call check open · moderation-results.md |
 | [x] M5.5 | Abuse returns HTTP 422 | assert status · moderation.test.mjs and http.test.mjs |
 | [x] M5.6 | Approved messages persisted | restart · moderation.test.mjs and http.test.mjs |
 
 ## M6 AI (18)
 | ID | Requirement | Test |
 |---|---|---|
-| [~] M6.1 | One commentary line per ball | one per seq after processing · ai-results.md, model coverage sampled |
+| [x] M6.1 | One commentary line per ball | `245` Gemini batch (`1,980.6 ms`); Prod `100/100` `gemini`, local Qwen `100/100` · ai-results.md |
 | [x] M6.2 | Generated from that ball's data only | no invented facts · ask-set.test.mjs and ai-results.md |
 | [x] M6.3 | Never blocks the live feed | slow LLM, latency still under 1s · load-test-results.md, 22 pending callbacks |
 | [x] M6.4 | Ask answers from stored data | known-answer questions · ask-set.test.mjs and ai-results.md |
@@ -119,7 +119,7 @@ Extras count toward over runs. An over cut short by innings end voids its predic
 | [~] M7.6 | Screen-reader basics | labels, live regions, automated checks · presentation.test.mjs and manual-checks.md |
 | [x] E1 | Contract tests for every endpoint and the WebSocket | run suite · dependency-audit.md and *.contract.test.mjs |
 | [x] E2 | Unit tests: scoring, legal balls, buckets, locking, seq, moderation, AI validation | run suite · match.test.mjs, predictions.test.mjs, moderation.test.mjs and ask-set.test.mjs |
-| [~] E3 | Docs: install, env vars, architecture, API, tests, deploy | follow from a clean machine · README.md and release-checks.md, production steps pending |
+| [x] E3 | Docs: install, env vars, architecture, API, tests, deploy | updated README, SUBMISSION, walkthrough, report PDF, manual-checks · CI 51939878218 green |
 | [x] E4 | Meaningful small commits | review history · git log and release-checks.md |
 
 ## Good to have
@@ -208,3 +208,11 @@ These suites overlap. The default Mac Ask and moderation regression sets used de
 - [x] Base CI and registry evidence for 287e896 linked in docs/dependency-audit.md. New local commits still require CI.
 - [x] E3 walkthrough script, scale calculations and public failure record prepared in docs/walkthrough.md and docs/release-checks.md. Local clock test and 125-second observation are in docs/load-test-results.md.
 - [x] Release report updated on pages 2, 14–16 and 18–19. Verified 19 pages and rendered all six revisions. SUBMISSION.md identifies both failed URLs and the outstanding test fan.
+
+### Production completion record • 26 December 2026 (`vercel-free`)
+
+- [x] Deployed `0af80a5` (`BALL_MS=2000`), `294f35e` (PostgreSQL `sslmode=verify-full` normalization), and `9325682` (refined English/Hinglish moderation rules + `verify-holdout.mjs` + `cleanup --ids` + updated `docs/manual-checks.md`) cleanly to `https://krikbuzz-live-ten-sandy.vercel.app`.
+- [x] Production Run 5 (`0af80a5`, 50 clients, 300 s, 10 offline 30 s drops): `7,500/7,500` receipts, `0` missing/duplicate/unordered/invalid, live latency `min 48 / p50 239 / p95 397 / p99 417 / max 617 ms`, max stored gap `2,000 ms`, max arrival gap `2,401 ms`, `10/10` recovered (`150/150` replayed, `max 611 ms`), `40/40` staggered `1012` closes (`270–288 s`). Non-reconnecting plain 330 s `ws` client closed with `1012` at `273.926 s` and missed `28` balls (`seq 4868–4895`).
+- [x] Production AI & Roles: `245`-line Gemini batch (`1,980.6 ms`) verified `100/100` `gemini` lines (`0` fallback/invalid); 4/4 Ask + cache reuse + RPM fallback + 3 refusals + ambiguous English/Hinglish `422`/`200`; `14/15` RPD used (rolling recovery starts `2026-12-27T08:30Z`); admin `lokeshs@gmail.com` (`200` on `/simulate`), `judge@gmail.com` (`403` on `/simulate`), anonymous `401`, and `role: "admin"` signup ignored (`403`).
+- [x] Phase 5a/5b & Chrome Offline PWA: 10-parallel-picks race `1/10`, `10/3/0` settlement, bots-off leaderboard, `5/10 s` `429` rate limit + `422` isolation, cross-deploy persistence of pre-`294f35e` accounts, and live headless Chrome `/scorecard` SW offline reload + `Offline` label verified.
+- [~] Open before final submission sign-off: Phase 5c `--dry-run` & `--apply` cleanup (first `qa-fan-*`, then explicit `ids 1,2,3` after final check), post-recovery `<= 2` Gemini moderation probe (`>= 2026-12-27T08:30Z`), friend-written 20-line [moderation-holdout.json](../tests/moderation-holdout.json) single-pass check, and physical phone mobile-data tests in [manual-checks.md](manual-checks.md).
