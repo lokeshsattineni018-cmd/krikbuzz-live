@@ -4,9 +4,34 @@ import { bucket, tally } from '../public/score.mjs'
 import { createAI, phrases } from '../server/ai.mjs'
 import { store } from '../server/store.mjs'
 
+// Clamp BALL_MS identically to the direct server while allowing explicit test intervals.
+export function ballInterval(raw = process.env.BALL_MS) {
+  const n = Number(raw)
+  return Math.max(1000, Math.min(2750, Number.isFinite(n) && n > 0 ? Math.round(n) : 2500))
+}
+
+export function activeInterval(state) {
+  return state.segments.at(-1)?.interval ?? state.interval
+}
+
+export function retune(state, now, next) {
+  if (activeInterval(state) === next) return false
+  for (const s of state.segments) s.interval ??= state.interval
+  const current = timeline(state, now).head()
+  if (now - current.ts >= next) {
+    state.segments.push({ seq: current.seq + 1, ts: now, interval: next })
+  } else if (state.segments.at(-1).seq === current.seq) {
+    state.segments.at(-1).interval = next
+  } else {
+    state.segments.push({ seq: current.seq, ts: current.ts, interval: next })
+  }
+  state.interval = next
+  return true
+}
+
 // PostgreSQL holds the immutable delivery template once and an append-only list of
 // clock segments. An admin tick starts a new segment. Idle periods cost no writes.
-export function initial(now, interval = 2500) {
+export function initial(now, interval = ballInterval()) {
   const db = store(':memory:')
   const keys = db.keys
   db.close()
@@ -25,7 +50,7 @@ export function initial(now, interval = 2500) {
   return {
     balls,
     interval,
-    segments: [{ seq: 1, ts: now - (demo.start - 1) * interval }],
+    segments: [{ seq: 1, ts: now - (demo.start - 1) * interval, interval }],
     keys,
     tables: {},
     events: [],
@@ -35,11 +60,12 @@ export function initial(now, interval = 2500) {
 
 export function timeline(state, now) {
   const { balls, segments, interval } = state
+  const stepOf = (segment) => segment.interval ?? interval
   const last = segments.at(-1)
-  let end = last.seq + Math.max(0, Math.floor((now - last.ts) / interval))
+  let end = last.seq + Math.max(0, Math.floor((now - last.ts) / stepOf(last)))
   function at(seq) {
     const anchor = segments.findLast((s) => s.seq <= seq)
-    const ts = anchor.ts + (seq - anchor.seq) * interval
+    const ts = anchor.ts + (seq - anchor.seq) * stepOf(anchor)
     return {
       ...balls[(seq - 1) % balls.length],
       cycle: Math.ceil(seq / balls.length),
@@ -64,7 +90,7 @@ export function timeline(state, now) {
     }
   }
   function tick() {
-    segments.push({ seq: ++end, ts: now })
+    segments.push({ seq: ++end, ts: now, interval: stepOf(segments.at(-1)) })
     return head()
   }
   return { head, match, history, tick }

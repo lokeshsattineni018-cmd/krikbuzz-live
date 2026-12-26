@@ -8,12 +8,12 @@ import { client, account, pick } from './support/api.mjs'
 import { listen } from './support/app.mjs'
 import { check } from '../scripts/post-deploy.mjs'
 import { measure } from '../scripts/load-test.mjs'
-import { project } from '../cloud/match.mjs'
+import { ballInterval, initial, project, retune, timeline } from '../cloud/match.mjs'
 import { seedAdmin } from '../scripts/seed-admin.mjs'
 import { connect } from '../cloud/postgres.mjs'
 
-async function launch(t, repo, gemini, renewal) {
-  const a = application(repo, gemini, renewal)
+async function launch(t, repo, gemini, renewal, interval) {
+  const a = application(repo, gemini, renewal, interval)
   await new Promise((r) => a.server.listen(0, '127.0.0.1', r))
   t.after(() => a.close())
   const host = '127.0.0.1:' + a.server.address().port
@@ -96,7 +96,7 @@ test('Cloud manual tick appends an immutable clock segment and admin roles survi
 test('Cloud API and 50 sockets on a time-based match', async (t) => {
   const a = await launch(t, memory())
   await check(a.url, () => {})
-  const load = await launch(t, memory(Date.now, 150))
+  const load = await launch(t, memory(Date.now, 150), null, undefined, 150)
   const r = await measure(load.url, () => {}, 4400, { renew: true })
   assert.equal(r.renewed, 40)
   assert.equal(r.received, r.expected)
@@ -206,4 +206,93 @@ test('Cloud deadline closes after a live ball, never during replay, and preserve
   const resumed = await listen(app, seqs(stream).at(-1))
   await resumed.until((rows) => rows.some((d) => d.seq === 233))
   assert.deepEqual(seqs(resumed), [232, 233])
+})
+
+test('BALL_MS clamps cleanly, defaults to 2500 when unset, and retunes 2500 to 2000 without shifting history', async (t) => {
+  assert.equal(ballInterval(undefined), 2500)
+  assert.equal(ballInterval(''), 2500)
+  assert.equal(ballInterval('0'), 2500)
+  assert.equal(ballInterval('abc'), 2500)
+  assert.equal(ballInterval('500'), 1000)
+  assert.equal(ballInterval('2000'), 2000)
+  assert.equal(ballInterval('5000'), 2750)
+
+  const prior = process.env.BALL_MS
+  delete process.env.BALL_MS
+  t.after(() => {
+    if (prior === undefined) delete process.env.BALL_MS
+    else process.env.BALL_MS = prior
+  })
+
+  let now = Date.UTC(2026, 11, 26, 10, 0, 0)
+  const freshDefault = initial(now)
+  assert.equal(freshDefault.interval, 2500)
+  assert.equal(timeline(freshDefault, now).head().seq, 230)
+  assert.equal(timeline(freshDefault, now + 2000).head().seq, 230)
+  assert.equal(timeline(freshDefault, now + 2500).head().seq, 231)
+
+  // Simulate an existing persisted Neon state whose segments predate per-segment interval fields.
+  const repo = memory(() => now, 2500)
+  await repo.write((state) => {
+    for (const s of state.segments) delete s.interval
+    state.segments.push({ seq: 231, ts: now + 1500 })
+  })
+  now += 4000 // 232 fired at now_initial + 4000 (2500 ms after 231).
+  const before = (await repo.read()).state
+  const priorBalls = timeline(before, now).history(0, 500)
+  assert.equal(priorBalls.length, 232)
+  assert.equal(priorBalls.at(-1).ts, now)
+
+  // When BALL_MS is unset, an existing 2500 ms room stays at 2500 ms.
+  const unchanged = client(await launch(t, repo))
+  assert.equal((await unchanged('/balls?since=231')).balls.length, 1)
+  now += 2000
+  assert.equal((await unchanged('/balls?since=232')).balls.length, 0)
+  now += 500
+  assert.equal((await unchanged('/balls?since=232')).balls[0].seq, 233)
+
+  // Transition 2500 -> 2000 mid-interval (1200 ms after seq 233): end does not jump and history stays fixed.
+  const historyBefore = (await unchanged('/balls?since=0')).balls
+  assert.equal(historyBefore.length, 233)
+  now += 1200
+  process.env.BALL_MS = '2000'
+  const app = await launch(t, repo),
+    api = client(app)
+  const stream = await listen(app, 229)
+  t.after(() => stream.socket.terminate())
+  await stream.until((rows) => rows.filter((d) => d.type === 'ball').length === 4)
+
+  const afterRetune = (await api('/balls?since=0')).balls
+  assert.equal(afterRetune.length, 233)
+  assert.deepEqual(afterRetune, historyBefore)
+
+  now += 799 // 1999 ms after seq 233
+  assert.equal((await api('/balls?since=233')).balls.length, 0)
+  now += 1 // 2000 ms after seq 233
+  await stream.until((rows) => rows.some((d) => d.seq === 234))
+  now += 2000
+  await stream.until((rows) => rows.some((d) => d.seq === 235))
+
+  const boundaryHttp = (await api('/balls?since=229')).balls
+  const boundaryWs = stream.messages.filter((d) => d.type === 'ball')
+  assert.deepEqual(boundaryWs, boundaryHttp)
+  assert.deepEqual(
+    boundaryHttp.map((d) => d.seq),
+    [230, 231, 232, 233, 234, 235],
+  )
+  assert.equal(boundaryHttp[3].ts - boundaryHttp[2].ts, 2500)
+  assert.equal(boundaryHttp[4].ts - boundaryHttp[3].ts, 2000)
+  assert.equal(boundaryHttp[5].ts - boundaryHttp[4].ts, 2000)
+
+  // If >= new interval elapsed under the old 2500 ms clock, retune preserves all past seqs and advances one step.
+  let lateNow = Date.UTC(2026, 11, 26, 11, 0, 0)
+  const lateState = initial(lateNow, 2500)
+  const lateBefore = timeline(lateState, lateNow).history(0, 500)
+  lateNow += 2200
+  assert.equal(retune(lateState, lateNow, 2000), true)
+  const lateAfter = timeline(lateState, lateNow).history(0, 500)
+  assert.deepEqual(lateAfter.slice(0, 230), lateBefore)
+  assert.equal(lateAfter.length, 231)
+  assert.equal(lateAfter[230].ts, lateNow)
+  assert.equal(timeline(lateState, lateNow + 2000).head().seq, 232)
 })

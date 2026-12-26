@@ -3,7 +3,7 @@ import { sendNotification } from 'web-push'
 import { clientAddress, createApi, httpHandler, jsonBody } from '../server/index.mjs'
 import { createHub } from '../server/hub.mjs'
 import { fail } from '../server/store.mjs'
-import { project, timeline } from './match.mjs'
+import { activeInterval, ballInterval, project, retune, timeline } from './match.mjs'
 
 // Handle both original URLs and function URLs forwarded by a platform rewrite.
 export function route(req) {
@@ -36,13 +36,25 @@ async function notify(repo, state, d) {
 }
 
 // Stagger retries ahead of the 300 s Vercel cutoff, leaving time for a live ball.
-export function application(repo, gemini, renewal = () => 270000 + Math.random() * 18000) {
-  let snapshot
+export function application(repo, gemini, renewal = () => 270000 + Math.random() * 18000, interval) {
+  const target = interval ?? (process.env.BALL_MS?.trim() ? ballInterval(process.env.BALL_MS) : null)
+  let snapshot, retuning
+  async function syncInterval(state) {
+    if (target === null || activeInterval(state) === target) return null
+    await (retuning ??= repo.write((s, ms) => retune(s, ms, target)).finally(() => (retuning = null)))
+    return repo.read()
+  }
   async function read() {
     const row = await repo.read(snapshot?.revision)
     if (row.state && (!snapshot || row.revision > snapshot.revision)) snapshot = row
-    if (!row.state && snapshot?.revision !== row.revision) return repo.read()
-    return { state: row.state || snapshot.state, now: row.now }
+    const active = !row.state && snapshot?.revision !== row.revision ? await repo.read() : row
+    if (active.state && (!snapshot || active.revision > snapshot.revision)) snapshot = active
+    const updated = await syncInterval(active.state || snapshot.state)
+    if (updated) {
+      if (updated.state && (!snapshot || updated.revision > snapshot.revision)) snapshot = updated
+      return { state: updated.state, now: updated.now }
+    }
+    return { state: active.state || snapshot.state, now: active.now }
   }
   const handle = httpHandler(async (req, res, url) => {
     // Read untrusted request bytes before acquiring a shared database lock.
@@ -63,6 +75,7 @@ export function application(repo, gemini, renewal = () => 270000 + Math.random()
       }
     }
     async function run(state, now) {
+      if (post && target !== null && activeInterval(state) !== target) retune(state, now, target)
       const room = project(state, now, gemini)
       try {
         if (!post && ['/api/matches/demo', '/api/matches/demo/summaries'].includes(url.pathname))
@@ -115,9 +128,14 @@ export function application(repo, gemini, renewal = () => 270000 + Math.random()
     event = 0
   const stream = { head: () => clock.head(), history: (since, limit) => clock.history(since, limit) }
   async function refresh() {
-    const next = await repo.read(revision)
+    let next = await repo.read(revision)
     const prior = clock?.head().seq
     if (next.state) state = next.state
+    const updated = await syncInterval(state)
+    if (updated) {
+      next = updated
+      if (next.state) state = next.state
+    }
     revision = next.revision
     clock = timeline(state, next.now)
     const messages = prior === undefined ? [] : state.events.filter((e) => e.id > event).map((e) => e.msg)
