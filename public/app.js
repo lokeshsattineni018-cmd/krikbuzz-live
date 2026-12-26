@@ -155,10 +155,10 @@ function route(p, replace = false) {
   if (motion())
     container.animate(
       [
-        { opacity: 0.55, transform: 'translateY(5px)' },
+        { opacity: 0.65, transform: 'translateY(4px)' },
         { opacity: 1, transform: 'none' },
       ],
-      { duration: 205, easing: 'ease-out' },
+      { duration: 160, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
     )
   askExample()
 }
@@ -403,19 +403,16 @@ function score(animate = false) {
   if (animate && motion() && d) {
     if (prev !== fields.score)
       $('#score').animate(
-        [
-          { color: '#004dde', transform: 'translateY(5px) scale(.97)' },
-          { color: '#0f172a', transform: 'none' },
-        ],
-        { duration: 380, easing: 'ease-out' },
+        [{ color: '#004dde' }, { color: '#0f172a' }],
+        { duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
       )
     const chips = $$('#strip .over-chip:not(.is-empty)')
     chips[chips.length - 1]?.animate(
       [
-        { transform: 'translateY(3px) scale(.8)', opacity: 0.5 },
+        { transform: 'scale(0.92)', opacity: 0.55 },
         { transform: 'none', opacity: 1 },
       ],
-      { duration: 210, easing: 'ease-out' },
+      { duration: 160, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
     )
     if (d.bat === 6) {
       const arc = $('.arc')
@@ -1328,15 +1325,3 @@ for (const img of $$('.helmet picture img')) {
     img.addEventListener('error', fallback, { once: true })
   }
 }
-// Keep the score still while the illustrated helmets follow a fine pointer at integer pixels.
-const field = $('.stadium')
-field.addEventListener('pointermove', (e) => {
-  if (e.pointerType !== 'mouse' || !motion()) return
-  const r = field.getBoundingClientRect()
-  field.style.setProperty('--lean', Math.round(((e.clientX - r.left) / r.width - 0.5) * 12) + 'px')
-  field.style.setProperty('--lift', Math.round(((e.clientY - r.top) / r.height - 0.5) * 6) + 'px')
-})
-field.addEventListener('pointerleave', () => {
-  field.style.removeProperty('--lean')
-  field.style.removeProperty('--lift')
-})

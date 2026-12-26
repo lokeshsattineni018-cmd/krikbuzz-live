@@ -159,3 +159,6 @@ Aligned sticky `.live-side` offset to `calc(var(--head-h) + var(--sp-4))` (`80px
 
 ### Pass 8 · Visuals
 Confirmed Overview displays exclusively product-real visuals (pre-rendered `991x793` AVIF/WebP team helmets on `--surface-1` `#f5f6f8`, inline `PlayerJersey` vectors with team kits and deterministic/initial lettering, and the live persistent over strip) with zero generated, stock, or decorative filler graphics; nothing needed changing in Overview visuals. Verified `14/14` presentation + Playwright checks (`0` broken `<img>`, clean `1x`/`2x`/`3x` edges).
+
+### Pass 9 · Motion
+Unified all UI state transitions/animations under `--ease` (`cubic-bezier(0.22, 1, 0.36, 1)`) at `<= 180 ms` (`140–180 ms` for strike markers, pill hover, route view, `#score` tint highlight, newest chip reveal, modal open, and moment banner pop), removed decorative `.helmet picture` entry rotation, pointer parallax (`--lean`/`--lift`), and loading gradient shimmer (`#content:empty`), never delayed live score updates, and verified `#status:before` pulses strictly while live (`final`, `between`, `replaying`, `disconnected`, and `prefers-reduced-motion` compute `animationName: "none"`, transition `0s`). Verified `14/14` presentation + Playwright tests (`0` regressions).

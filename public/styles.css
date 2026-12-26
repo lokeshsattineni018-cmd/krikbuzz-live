@@ -90,6 +90,9 @@
   --icon-sm: 14px;
   --icon-md: 16px;
   --icon-lg: 18px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-fast: 140ms;
+  --dur-ui: 160ms;
 }
 * {
   box-sizing: border-box;
@@ -169,10 +172,9 @@ button {
   color: inherit;
   touch-action: manipulation;
   transition:
-    color 0.15s,
-    background 0.2s,
-    transform 0.15s,
-    box-shadow 0.2s;
+    color var(--dur-ui) var(--ease),
+    background-color var(--dur-ui) var(--ease),
+    transform var(--dur-ui) var(--ease);
 }
 button:hover,
 a:hover {
@@ -303,7 +305,9 @@ nav a {
   padding: var(--sp-2) var(--sp-3);
   border-radius: 999px;
   white-space: nowrap;
-  transition: background-color 0.16s ease, color 0.16s ease;
+  transition:
+    background-color var(--dur-ui) var(--ease),
+    color var(--dur-ui) var(--ease);
 }
 nav a:hover {
   background: var(--surface-2);
@@ -453,7 +457,6 @@ nav a[aria-current] {
   width: 100%;
   height: 100%;
   background: none;
-  animation: arrive 0.68s cubic-bezier(0.19, 0.8, 0.19, 1) backwards;
 }
 .helmet.australia picture {
   background: none;
@@ -484,16 +487,6 @@ nav a[aria-current] {
   bottom: -2%;
   left: calc(14% + 17% * var(--dir));
   background: radial-gradient(ellipse at center, rgba(15, 23, 42, 0.18), transparent 69%);
-}
-@keyframes arrive {
-  from {
-    opacity: 0;
-    transform: translateX(calc(-8% * var(--dir))) rotate(calc(-5deg * var(--dir))) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: none;
-  }
 }
 .live-status,
 .live-status span,
@@ -801,13 +794,8 @@ nav a[aria-current] {
 }
 #content:empty {
   min-height: 700px;
-  background: linear-gradient(112deg, transparent, var(--surface-1) 50%, transparent) 0 0/200% 100%;
-  animation: load 1.3s linear infinite;
-}
-@keyframes load {
-  to {
-    background-position: 200% 0;
-  }
+  background: var(--surface-1);
+  border-radius: 16px;
 }
 [data-page='1'] .sky:after,
 [data-page='3'] .sky:after,
@@ -1695,7 +1683,7 @@ tbody tr:last-child th {
   height: 100%;
   background: var(--hi);
   border-radius: 100px;
-  transition: width 0.35s;
+  transition: width var(--dur-ui) var(--ease);
 }
 .poll button[data-vote='0'] i {
   background: #f2bc28;
@@ -1951,7 +1939,7 @@ dialog {
   overscroll-behavior: contain;
 }
 dialog[open] {
-  animation: appear 0.16s ease-out;
+  animation: appear var(--dur-ui) var(--ease);
 }
 @keyframes appear {
   from {
@@ -3015,10 +3003,6 @@ dialog p {
     scroll-behavior: auto !important;
   }
 }
-.helmet picture {
-  translate: var(--lean, 0px) var(--lift, 0px);
-  transition: translate 0.38s ease-out;
-}
 .over strong {
   white-space: nowrap;
 }
@@ -3071,7 +3055,7 @@ dialog p {
   border: 0;
   background: var(--surface-1);
   color: var(--ink);
-  animation: moment-pop 0.28s ease-out;
+  animation: moment-pop 0.18s var(--ease);
 }
 .moment-badge {
   display: inline-grid;
@@ -3270,7 +3254,9 @@ button.player-slot:hover {
   color: var(--accent);
   opacity: 0;
   transform: scale(0.7);
-  transition: opacity 0.13s ease, transform 0.13s ease;
+  transition:
+    opacity var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
 }
 .player-slot.is-striker .strike-mark {
   opacity: 1;
