@@ -609,6 +609,23 @@ function renderReplay(restartAnim = true, focusHost = false, preserveAction = ''
     ($('[data-action="replay-again"]', host) || host).focus({ preventScroll: true })
   }
 }
+function syncReplayFeedState(activeSeq) {
+  for (const el of $$('.feed-item[data-seq]')) {
+    const active = activeSeq != null && +el.dataset.seq === activeSeq
+    el.setAttribute('aria-pressed', String(active))
+    const copy = el.querySelector('.feed-copy')
+    if (!copy) continue
+    let tag = copy.querySelector('.replay-tag')
+    if (active && !tag) {
+      tag = document.createElement('em')
+      tag.className = 'replay-tag'
+      tag.textContent = 'Replaying'
+      copy.querySelector('b')?.after(tag)
+    } else if (!active && tag) {
+      tag.remove()
+    }
+  }
+}
 function closeReplay(silent = false) {
   const host = $('#replay-host'),
     shellEl = $('#main-shell')
@@ -623,7 +640,7 @@ function closeReplay(silent = false) {
   }
   shellEl?.classList.remove('has-replay')
   document.body.classList.remove('sheet-open')
-  for (const el of $$('.feed-item[aria-pressed="true"]')) el.setAttribute('aria-pressed', 'false')
+  syncReplayFeedState(null)
   if (!silent && replayTrigger?.isConnected) replayTrigger.focus({ preventScroll: true })
   replayTrigger = null
 }
@@ -637,10 +654,7 @@ function replay(seq, trigger = null) {
   renderReplay(true, fromOutside)
   if (trigger?.classList?.contains('r-chip'))
     $('#replay-host .r-chip[data-replay="' + seq + '"]')?.focus({ preventScroll: true })
-  if (v.path === '/') {
-    for (const el of $$('.feed-item[data-seq]'))
-      el.setAttribute('aria-pressed', String(+el.dataset.seq === seq))
-  }
+  if (v.path === '/') syncReplayFeedState(seq)
 }
 function playerSheet(data) {
   dialog(

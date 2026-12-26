@@ -235,8 +235,9 @@ test('Feed renders over summaries, filters, wicket card, strip bowler, between-m
   assert.match(stripHtml, /Last Wkt:/)
   assert.match(stripHtml, /Last ball/)
 
-  const recentRao = batterRecentBalls(sLive.active.groups.flatMap((g) => g.deliveries), 'D. Rao', 6)
-  assert.ok(recentRao.length > 0 && recentRao.length <= 6)
+  const recentRao = batterRecentBalls(sLive.active.groups.flatMap((g) => g.deliveries), 'D. Rao')
+  assert.ok(recentRao.length > 0 && recentRao.length <= 3)
+  assert.match(stripHtml, /Last 3/)
   assert.ok(recentRao.every((d) => d.batter === 'D. Rao' && !d.extras?.wide))
   const hartOver = bowlerOverStats(sLive.active.current, 'J. Hart')
   assert.ok(hartOver.balls > 0)

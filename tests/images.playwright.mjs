@@ -305,3 +305,226 @@ test(
     await labCtx.close()
   },
 )
+
+test(
+  'Borderless surfaces, Last 3 chips, WCAG text/control contrast, keyboard focus rings, and forced-colors mode',
+  { timeout: 60000 },
+  async (t) => {
+    const app = await start({
+      port: 0,
+      host: '127.0.0.1',
+      ai: 'off',
+      interval: 60000,
+      path: ':memory:',
+      seedFans: false,
+      redis: '',
+    })
+    t.after(() => app.close())
+    const baseUrl = `http://127.0.0.1:${app.port}`
+    const browser = await chromium.launch(launchOpts)
+    t.after(() => browser.close())
+
+    const ctx = await browser.newContext({ viewport: { width: 1280, height: 960 }, deviceScaleFactor: 2 })
+    const page = await ctx.newPage()
+
+    for (const route of ['/', '/scorecard', '/predict', '/leaderboard', '/chat', '/ask']) {
+      await page.goto(baseUrl + route, { waitUntil: 'networkidle' })
+      await page.evaluate(() => document.fonts.ready)
+
+      const audit = await page.evaluate(() => {
+        const parseColor = (str) => {
+          const m = str?.match(/rgba?\((\d+),\s*(\d+),\s*(\d+)(?:,\s*([.\d]+))?\)/)
+          if (!m) return null
+          return [Number(m[1]), Number(m[2]), Number(m[3]), m[4] == null ? 1 : Number(m[4])]
+        }
+        const blend = (fg, bg) => {
+          const a = fg[3] ?? 1
+          return [
+            fg[0] * a + bg[0] * (1 - a),
+            fg[1] * a + bg[1] * (1 - a),
+            fg[2] * a + bg[2] * (1 - a),
+            1,
+          ]
+        }
+        const lum = ([r, g, b]) => {
+          const c = [r, g, b].map((v) => {
+            const s = v / 255
+            return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+          })
+          return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+        }
+        const ratio = (c1, c2) => {
+          const l1 = lum(c1),
+            l2 = lum(c2)
+          return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05)
+        }
+        const getEffectiveBg = (el, skipSelf = false) => {
+          const layers = []
+          let cur = skipSelf ? el.parentElement : el
+          while (cur) {
+            const cs = getComputedStyle(cur)
+            const bg = parseColor(cs.backgroundColor)
+            if (bg && bg[3] > 0) layers.push(bg)
+            cur = cur.parentElement
+          }
+          let acc = [255, 255, 255, 1]
+          for (let i = layers.length - 1; i >= 0; i--) acc = blend(layers[i], acc)
+          return acc
+        }
+        const isVisible = (el) => {
+          const cs = getComputedStyle(el)
+          if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0) return false
+          const r = el.getBoundingClientRect()
+          return r.width >= 4 && r.height >= 4
+        }
+
+        const textFailures = []
+        for (const el of document.querySelectorAll('h1, h2, h3, p, b, strong, small, a, button, th, td, em, .chip, .r-chip')) {
+          if (!isVisible(el)) continue
+          const txt = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join('')
+          if (!txt) continue
+          const cs = getComputedStyle(el)
+          const fg = parseColor(cs.color)
+          const bg = getEffectiveBg(el, false)
+          if (!fg) continue
+          const blendedFg = fg[3] < 1 ? blend(fg, bg) : fg
+          const cr = ratio(blendedFg, bg)
+          const fs = parseFloat(cs.fontSize)
+          const fw = parseInt(cs.fontWeight, 10) || 400
+          const minCr = fs >= 24 || (fs >= 18.66 && fw >= 700) ? 3.0 : 4.5
+          if (cr < minCr) {
+            textFailures.push({
+              tag: el.tagName.toLowerCase(),
+              cls: el.className,
+              text: txt.slice(0, 30),
+              cr: +cr.toFixed(2),
+              minCr,
+            })
+          }
+        }
+
+        const controlFailures = []
+        const affordanceSel =
+          '.actions button, #account, .ask-link, #desktop a[aria-current], .filters button, .head button, #strip .replay, .options button, .primary, .secondary, .ask-row, .teams button, .prompts button, .source button, input:not(.compose input), .compose, button.link, a.link, .ranklink a, .latest button, .replay-btns button, .replay-speeds button'
+        for (const el of document.querySelectorAll(affordanceSel)) {
+          if (!isVisible(el)) continue
+          if (el.matches('.primary:disabled')) continue
+          const cs = getComputedStyle(el)
+          const outerBg = getEffectiveBg(el, true)
+          const selfBg = parseColor(cs.backgroundColor)
+          const fill = selfBg && selfBg[3] > 0 ? blend(selfBg, outerBg) : outerBg
+          const fillCr = ratio(fill, outerBg)
+          const bw = parseFloat(cs.borderBottomWidth) || 0
+          const bc = parseColor(cs.borderBottomColor)
+          const lineCr = bw >= 1.5 && bc && bc[3] > 0 ? ratio(blend(bc, outerBg), outerBg) : 0
+          const best = Math.max(fillCr, lineCr)
+          if (best < 3.0) {
+            controlFailures.push({
+              tag: el.tagName.toLowerCase(),
+              cls: el.className,
+              text: (el.innerText || el.getAttribute('aria-label') || '').trim().slice(0, 30),
+              fillCr: +fillCr.toFixed(2),
+              lineCr: +lineCr.toFixed(2),
+            })
+          }
+        }
+
+        let overviewCheck = null
+        if (location.pathname === '/') {
+          const cards = [...document.querySelectorAll('#strip .player-card')].map((el) => {
+            const cs = getComputedStyle(el)
+            return {
+              cls: el.className,
+              bt: cs.borderTopWidth,
+              br: cs.borderRightWidth,
+              bb: cs.borderBottomWidth,
+              bl: cs.borderLeftWidth,
+              ow: cs.outlineStyle === 'none' ? '0px' : cs.outlineWidth,
+              os: cs.outlineStyle,
+              bg: cs.backgroundColor,
+              radius: cs.borderRadius,
+            }
+          })
+          const futureDots = [...document.querySelectorAll('#strip .over .chip.empty')].map((el) => {
+            const cs = getComputedStyle(el)
+            return { bt: cs.borderTopWidth, bs: cs.borderTopStyle, bgImg: cs.backgroundImage }
+          })
+          const miniChips = document.querySelectorAll('#strip .batter-chips .mini-chip').length
+          const lastLabel = document.querySelector('#strip .batter-chips em')?.textContent || ''
+          const headerBorder = getComputedStyle(document.querySelector('header')).borderBottomWidth
+          const stripBorder = getComputedStyle(document.querySelector('#strip')).borderTopWidth
+          overviewCheck = { cards, futureDots, miniChips, lastLabel, headerBorder, stripBorder }
+        }
+
+        return { route: location.pathname, textFailures, controlFailures, overviewCheck }
+      })
+
+      assert.deepEqual(audit.textFailures, [], `AA text contrast failures on ${route}: ${JSON.stringify(audit.textFailures)}`)
+      assert.deepEqual(audit.controlFailures, [], `3:1 control contrast failures on ${route}: ${JSON.stringify(audit.controlFailures)}`)
+
+      if (audit.overviewCheck) {
+        assert.equal(audit.overviewCheck.headerBorder, '0px')
+        assert.equal(audit.overviewCheck.stripBorder, '0px')
+        assert.equal(audit.overviewCheck.cards.length, 3)
+        for (const c of audit.overviewCheck.cards) {
+          assert.equal(c.bt, '0px')
+          assert.equal(c.br, '0px')
+          assert.equal(c.bb, '0px')
+          assert.equal(c.bl, '0px')
+          assert.equal(c.ow, '0px')
+          assert.equal(c.os, 'none')
+          assert.equal(c.radius, '16px')
+        }
+        assert.notEqual(audit.overviewCheck.cards[0].bg, audit.overviewCheck.cards[1].bg, 'Striker tint must differ from non-striker neutral surface')
+        assert.notEqual(audit.overviewCheck.cards[2].bg, audit.overviewCheck.cards[1].bg, 'Bowler tint must differ from non-striker neutral surface')
+        assert.ok(audit.overviewCheck.miniChips > 0 && audit.overviewCheck.miniChips <= 3)
+        assert.equal(audit.overviewCheck.lastLabel, 'Last 3')
+        for (const d of audit.overviewCheck.futureDots) {
+          assert.equal(d.bt, '0px', 'Future dots must have no dashed outline/border')
+          assert.match(d.bgImg, /radial-gradient/, 'Future dots must be filled soft dots')
+        }
+      }
+    }
+
+    // Keyboard-only Tab walkthrough verifying visible 2px offset focus rings
+    await page.goto(baseUrl + '/', { waitUntil: 'networkidle' })
+    await page.waitForSelector('.player-card svg.player-jersey')
+    const focusedControls = []
+    for (let i = 0; i < 16; i++) {
+      await page.keyboard.press('Tab')
+      const state = await page.evaluate(() => {
+        const el = document.activeElement
+        if (!el || el === document.body) return null
+        const cs = getComputedStyle(el)
+        return {
+          tag: el.tagName.toLowerCase(),
+          cls: el.className,
+          matchesFocusVisible: el.matches(':focus-visible'),
+          outlineStyle: cs.outlineStyle,
+          outlineWidth: cs.outlineWidth,
+          outlineOffset: cs.outlineOffset,
+        }
+      })
+      if (state && !state.cls.includes('skip')) {
+        assert.equal(state.matchesFocusVisible, true)
+        assert.equal(state.outlineStyle, 'solid', `Missing focus ring on ${state.tag}.${state.cls}`)
+        assert.equal(state.outlineWidth, '2px', `Expected 2px focus ring on ${state.tag}.${state.cls}`)
+        assert.equal(state.outlineOffset, '2px', `Expected 2px offset on ${state.tag}.${state.cls}`)
+        focusedControls.push(state)
+      }
+    }
+    assert.ok(focusedControls.length >= 10, `Expected >= 10 keyboard-focused controls, got ${focusedControls.length}`)
+
+    // Forced-colors media query preserves outlines/borders cleanly
+    await page.emulateMedia({ forcedColors: 'active' })
+    const forcedCheck = await page.evaluate(() => {
+      const card = getComputedStyle(document.querySelector('#strip .player-card'))
+      const chip = getComputedStyle(document.querySelector('#strip .over .chip'))
+      return { cardBorder: card.borderTopWidth, chipBorder: chip.borderTopWidth }
+    })
+    assert.equal(forcedCheck.cardBorder, '1px')
+    assert.equal(forcedCheck.chipBorder, '1px')
+
+    await ctx.close()
+  },
+)

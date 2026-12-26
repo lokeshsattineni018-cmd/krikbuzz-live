@@ -205,7 +205,7 @@ function replayButton(d, short = false) {
     '</button>'
   )
 }
-export function batterRecentBalls(deliveries, name, limit = 6) {
+export function batterRecentBalls(deliveries, name, limit = 3) {
   return (deliveries || []).filter((d) => d.batter === name && !d.extras?.wide).slice(-limit)
 }
 export function bowlerOverStats(overGroup, bowlerName) {
@@ -246,7 +246,7 @@ export function strip(s, m = null) {
         const onStrike = b.name === strike && !s.done
         const pid = canonicalPlayerId(b.name, batCode)
         const mark = jerseyMark({ id: pid, player: b.name, team: batCode, real: isReal })
-        const recent = onStrike ? batterRecentBalls(inningsDeliveries, b.name, 6) : []
+        const recent = onStrike ? batterRecentBalls(inningsDeliveries, b.name, 3) : []
         return (
           '<button type="button" class="striker player-card team-' +
           esc(batCode.toLowerCase()) +
@@ -277,7 +277,9 @@ export function strip(s, m = null) {
           '</b>' +
           (mark.isNumber ? '<span class="kit-num">#' + esc(mark.text) + '</span>' : '') +
           (onStrike
-            ? '<span class="strike-pill">' + icon('bat') + 'On strike</span>'
+            ? '<span class="strike-pill"><span class="strike-dot" aria-hidden="true"></span>' +
+              icon('bat') +
+              'On strike</span>'
             : '') +
           '</span><span class="player-score"><strong>' +
           b.r +
@@ -558,6 +560,7 @@ function prediction(v, full = false) {
           '" ' +
           (saved ? 'disabled' : '') +
           '>' +
+          (choice === b ? '<span class="pick-check">' + icon('check') + '</span>' : '') +
           label(b) +
           '</button>',
       )
@@ -671,6 +674,7 @@ function ballRow(d, m, overNote = '', active = false, reversed = false) {
       '</span>'
     : ''
   const summaryRow = overNote ? '<div class="over-summary">' + esc(overNote) + '</div>' : ''
+  const rBadge = active ? '<em class="replay-tag">Replaying</em>' : ''
   const rowHtml =
     '<button data-replay="' +
     d.seq +
@@ -687,6 +691,7 @@ function ballRow(d, m, overNote = '', active = false, reversed = false) {
     '<span class="feed-body"><span class="feed-copy"><b>' +
     who(d) +
     '</b>' +
+    rBadge +
     wBadge +
     '<small>' +
     esc(d.commentary) +
@@ -735,6 +740,7 @@ function live(v) {
           '" aria-pressed="' +
           (filter === k) +
           '">' +
+          (filter === k ? '<span class="tab-check">' + icon('check') + '</span>' : '') +
           name +
           '</button>',
       )
@@ -811,6 +817,7 @@ function scorecard(v) {
         '" aria-pressed="' +
         (idx === i) +
         '">' +
+        (idx === i ? '<span class="tab-check">' + icon('check') + '</span>' : '') +
         flag(i) +
         '<span class="wide">' +
         t.name +
@@ -1628,6 +1635,7 @@ export function renderReplayPanel(v, reducedMotion = false) {
           '" aria-pressed="' +
           (r.speed === sp) +
           '">' +
+          (r.speed === sp ? '<span class="tab-check">' + icon('check') + '</span>' : '') +
           sp +
           'x</button>',
       )
