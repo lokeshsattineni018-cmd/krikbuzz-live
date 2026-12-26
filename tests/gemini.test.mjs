@@ -263,3 +263,32 @@ test('End-to-end Gemini wiring uses two startup requests, batches 14 outcomes, a
   }
   assert.equal(records.length, 3)
 })
+
+test('Cloud chat applies rules before Gemini and blocks uncertain targeted abuse on provider failure', async (t) => {
+  const { project, initial } = await import('../cloud/match.mjs')
+  const now = Date.now()
+  let calls = 0
+  const room = project(initial(now), now, {
+    env,
+    fetchImpl: async (_, req) => {
+      calls++
+      const input = JSON.parse(req.body).contents[0].parts[0].text
+      if (input.includes('pathetic')) return valid(req.body)
+      if (input.includes('timing'))
+        return Response.json({
+          candidates: [
+            { finishReason: 'STOP', content: { parts: [{ text: JSON.stringify({ verdict: 'safe' }) }] } },
+          ],
+        })
+      return Response.json({}, { status: 503 })
+    },
+  })
+  t.after(() => room.close())
+  assert.equal(await room.ai.moderate('You are an idiot'), 'blocked')
+  assert.equal(calls, 0)
+  assert.equal(await room.ai.moderate('Your play is pathetic'), 'blocked')
+  assert.equal(await room.ai.moderate('How about that timing?'), 'model')
+  assert.equal(await room.ai.moderate('You belong in the bin'), 'blocked')
+  assert.equal(calls, 3)
+  assert.equal(await room.ai.moderate('Good shot!'), 'filter')
+})
