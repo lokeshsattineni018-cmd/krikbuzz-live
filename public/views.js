@@ -27,7 +27,7 @@ const avatar = (user) =>
   '">' +
   initials(user.name) +
   '</span>'
-export const wave = '<span class="wave" aria-hidden="true"></span>'
+export const wave = icon('ask').replace('<svg ', '<svg class="wave" ')
 export function nav(mobile) {
   const names = mobile
     ? ['Live', 'Scorecard', 'Predict', 'Ranks', 'Chat', 'Ask']
@@ -660,9 +660,7 @@ function prediction(v, full = false) {
   if (!target) {
     const picked = v.m.predictions?.length || 0
     return (
-      '<div class="predict card"><h2>' +
-      icon('bars') +
-      'Predictions closed</h2><p>' +
+      '<div class="predict card"><h2>Predictions closed</h2><p>' +
       (v.s.done
         ? 'Match complete. Over 1 picks open with the next match.'
         : 'All overs closed for this round.') +
@@ -677,9 +675,7 @@ function prediction(v, full = false) {
     (full ? 'big' : 'small') +
     '">' +
     (full ? '<div class="object stumps"></div>' : '') +
-    '<h2>' +
-    icon('bars') +
-    'Predict over ' +
+    '<h2>Predict over ' +
     target.over +
     '</h2><p>How many runs will ' +
     team +

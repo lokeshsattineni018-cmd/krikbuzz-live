@@ -141,3 +141,6 @@ Snapped `--pad` (`48px` / `16px`), `--gap` (`32px` / `24px`), `--head-h` (`64px`
 
 ### Pass 2 · Color
 Replaced the `.sky` blue wash and helmet radial halo with calm `--surface-1` (`#f5f6f8`, zero edge artifacts across `1x`/`2x`/`3x` crops), unified the single accent (`#004dde`), softened neutral pills (`#5d6c80`), removed `.stadium` brightness flash and `.is-current` scale/halo, and converted `.result-pill` and `.predict.small` CTA links to quiet ink/accent text. Gated `#status:before` pulse so `is-final`, `is-between`, `is-replaying`, and `disconnected` render a static dot. Verified `13/13` presentation + Playwright AA/control contrast tests and `390px`/`1280px` (`1x`/`2x`) captures.
+
+### Pass 3 · Icons
+Standardized UI icons in `public/icons.js` to uniform `stroke-width="1.6"`, retired the duplicate CSS `clip-path` `.wave` rule in favor of one shared `icon('ask')` SVG across header and Ask views, dropped the redundant decorative `h2` bars icon on `Predict over N`, and collapsed icon dimensions onto three tokens (`14px` micro markers, `16px` actions, `18px` header icon buttons) via zero-specificity `:where(...)`. Verified `13/13` presentation + Playwright checks (`0` regressions) and confirmed `Ask` (`20px`/`18px`) + `Overview` captures.
