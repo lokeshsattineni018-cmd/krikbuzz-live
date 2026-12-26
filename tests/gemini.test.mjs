@@ -305,3 +305,168 @@ test('AI_MODE=gemini uses Gemini without starting a Qwen child worker', async (t
   assert.equal(ai.diagnostics().qwen, 'off')
   assert.equal(await ai.moderate('Your play is pathetic'), 'blocked')
 })
+
+test('Cloud Ask and chat repeats cost zero Gemini calls, and slow/failing Gemini never delays live WS balls', async (t) => {
+  const { application } = await import('../cloud/server.mjs')
+  const { memory } = await import('./support/room.mjs')
+  let now = Date.now(),
+    calls = 0,
+    delayMs = 0,
+    mode = 'valid'
+  const repo = memory(() => now, 250)
+  const gemini = {
+    now: () => now,
+    env: { ...env, GEMINI_RPM: '20', GEMINI_RPD: '20', GEMINI_TIMEOUT_MS: '800' },
+    fetchImpl: async (_, req) => {
+      calls++
+      if (delayMs) await wait(delayMs, undefined, { signal: req.signal })
+      if (mode === '429') return Response.json({ error: { code: 429 } }, { status: 429 })
+      if (mode === 'invalid')
+        return Response.json({
+          candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"line":"fake 999"}' }] } }],
+        })
+      const body = JSON.parse(req.body)
+      if (body.contents[0].parts[0].text.includes('damp sock'))
+        return Response.json({
+          candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"verdict":"toxic"}' }] } }],
+        })
+      if (body.contents[0].parts[0].text.includes('nice timing'))
+        return Response.json({
+          candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"verdict":"safe"}' }] } }],
+        })
+      return valid(req.body)
+    },
+  }
+  const launch = async () => {
+    const app = application(repo, gemini)
+    await new Promise((r) => app.server.listen(0, '127.0.0.1', r))
+    t.after(() => app.close())
+    return 'http://127.0.0.1:' + app.server.address().port
+  }
+  const url1 = await launch()
+  const post = (base, path, body, token) =>
+    fetch(base + '/api' + path, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
+      body: JSON.stringify(body),
+    })
+  const signup = await (
+    await post(url1, '/auth/signup', { name: 'Fan', email: 'cache@example.org', password: 'match-pass-123' })
+  ).json()
+  assert.ok(signup.token)
+
+  // First Ask (facts) + unfamiliar phrasing (intent): 1 Gemini call each.
+  const a1 = await (await post(url1, '/matches/demo/ask', { question: 'Who is the top scorer?' })).json()
+  assert.equal(a1.provider, 'gemini')
+  const callsAfterFirstAsk = calls
+  const a2 = await (await post(url1, '/matches/demo/ask', { question: 'Who is the top scorer?' })).json()
+  assert.equal(a2.answer, a1.answer)
+  assert.equal(calls, callsAfterFirstAsk)
+
+  const i1 = await (
+    await post(url1, '/matches/demo/ask', { question: 'Can you catch me up on the scoreboard please?' })
+  ).json()
+  const callsAfterIntent = calls
+  assert.ok(callsAfterIntent > callsAfterFirstAsk)
+
+  // Repeat across a fresh function instance on the next ball: 0 extra Gemini calls, while stats reflect the new delivery!
+  now += 250
+  const url2 = await launch()
+  const i2 = await (
+    await post(url2, '/matches/demo/ask', { question: 'Can you catch me up on the scoreboard please?' })
+  ).json()
+  assert.match(i1.answer, /156\/4 after 17\.3/)
+  assert.match(i2.answer, /156\/5 after 17\.4/)
+  assert.equal(i2.provider, i1.provider)
+  assert.equal(calls, callsAfterIntent)
+
+  // First safe and toxic chat lines hit Gemini once; repeats cost 0 even across 422 rejection and instance restart.
+  assert.equal(
+    (await post(url2, '/matches/demo/chat', { text: 'That was nice timing!' }, signup.token)).status,
+    200,
+  )
+  assert.equal(
+    (
+      await post(
+        url2,
+        '/matches/demo/chat',
+        { text: 'You have the intelligence of a damp sock.' },
+        signup.token,
+      )
+    ).status,
+    422,
+  )
+  const callsAfterChat = calls
+  assert.equal(callsAfterChat, callsAfterIntent + 2)
+  assert.equal(
+    (await post(url1, '/matches/demo/chat', { text: 'That was nice timing!' }, signup.token)).status,
+    200,
+  )
+  assert.equal(
+    (
+      await post(
+        url1,
+        '/matches/demo/chat',
+        { text: 'You have the intelligence of a damp sock.' },
+        signup.token,
+      )
+    ).status,
+    422,
+  )
+  assert.equal(calls, callsAfterChat)
+
+  // While Gemini hangs on an uncached Ask, live WebSocket balls still arrive under 1 second.
+  const { WebSocket } = await import('ws')
+  const { once } = await import('node:events')
+  const ws = new WebSocket(url2.replace('http:', 'ws:') + '/ws?matchId=demo&since=231')
+  const balls = []
+  ws.on('message', (raw) => {
+    const d = JSON.parse(raw)
+    if (d.type === 'ball') balls.push({ seq: d.seq, lag: Date.now() - d.ts })
+  })
+  t.after(() => ws.terminate())
+  await once(ws, 'open')
+
+  delayMs = 1200
+  const beforeSlowCalls = calls
+  const slowAsk = post(url2, '/matches/demo/ask', {
+    question: 'Who is the top scorer for Australia?',
+  })
+  const ticker = setInterval(() => {
+    now += 250
+  }, 250)
+  try {
+    const deadline = Date.now() + 2000
+    while (balls.length < 4 && Date.now() < deadline) await wait(20)
+  } finally {
+    clearInterval(ticker)
+  }
+  const slowResp = await (await slowAsk).json()
+  assert.equal(calls, beforeSlowCalls + 1)
+  assert.ok(slowResp.answer)
+  assert.ok(balls.length >= 4)
+  assert.ok(Math.max(...balls.map((b) => b.lag)) < 1000)
+
+  // 429 and invalid outputs fall back to scorebook/refusal cleanly without poisoning cache.
+  delayMs = 0
+  now += 61000
+  mode = '429'
+  const r429 = await (
+    await post(url2, '/matches/demo/ask', { question: 'How many sixes in the match?' })
+  ).json()
+  assert.match(r429.answer, /sixes/i)
+  assert.equal(r429.provider, 'scorebook')
+
+  now += 61000
+  mode = 'invalid'
+  const rInv = await (await post(url2, '/matches/demo/ask', { question: 'How many fours?' })).json()
+  assert.match(rInv.answer, /fours/i)
+  assert.equal(rInv.provider, 'scorebook')
+
+  // Once Gemini recovers, the unpoisoned fact query can now be answered by Gemini.
+  now += 61000
+  mode = 'valid'
+  const rRec = await (await post(url2, '/matches/demo/ask', { question: 'How many fours?' })).json()
+  assert.match(rRec.answer, /fours/i)
+  assert.equal(rRec.provider, 'gemini')
+})
