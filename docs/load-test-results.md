@@ -1,6 +1,48 @@
 # Realtime delivery checks
 
-**Local Docker result — passed on 25 December 2026.** Over 300.011 seconds, all 50 clients received all 119 balls. Maximum live latency was 31 ms, all ten interrupted clients recovered, and the match continued after the containers were recreated. Public HTTPS and WSS results remain pending.
+**Local Docker result — passed on 25 December 2026.** Over 300.011 seconds, all 50 clients received all 119 balls. Maximum live latency was 31 ms, all ten interrupted clients recovered, and the match continued after the containers were recreated. See [Production](#production) for the later public measurements.
+
+## Production
+
+26 December 2026 · Mac on Wi-Fi (en0) · Node 24.24.0 · Vercel sin1 · `wss://krikbuzz-live-ten-sandy.vercel.app/ws?matchId=demo`. All times UTC, all durations in milliseconds unless noted. No second physical network was available. Each run used 50 clients for 300 seconds, including ten offline from 150 to 180 seconds. No client-side proactive renewal flag was used. The first pair exercised Vercel's natural cutoff. The second pair tests server-initiated reconnects before that cutoff.
+
+| Run | Commit | Start UTC | Elapsed | Sequence | Expected / received | Missing / duplicate / unordered / invalid | Live p50 / p95 / p99 / max | Max stored / arrival gap | Result |
+|---|---|---|---:|---|---|---|---|---|---|
+| 1 | 3c39bf5 | 07:40:08.131Z | 300001 | 1354–1473 | 6000 / 6000 | 0 / 0 / 0 / 0 | 243 / 399 / 444 / 5926 | 2500 / 8355 | **Fail** |
+| 2 | 3c39bf5 | 07:45:37.716Z | 300001 | 1486–1605 | 6000 / 6000 | 0 / 0 / 0 / 0 | 246 / 402 / 453 / 5810 | 2500 / 8051 | **Fail** |
+| 3 | 41332d8 | 07:51:58.778Z | 300000 | 1638–1757 | 6000 / 6000 | 0 / 0 / 0 / 0 | 242 / 397 / 424 / 823 | 2500 / 2953 | Pass |
+| 4 | 41332d8 | 07:57:09.195Z | 299999 | 1762–1882 | 6050 / 6050 | 0 / 0 / 0 / 0 | 244 / 400 / 435 / 605 | 2500 / 2933 | Pass |
+
+| Run | Offline | Clients recovered | Replayed / expected | Planned recovery p50 / p95 / p99 / max | Auto reconnects / closes | Close code and age range | Close to first ball p50 / p95 / p99 / max | 101 / HTTP 4xx / 5xx |
+|---|---:|---|---|---|---|---|---|---|
+| 1 | 30002 | 10/10 | 120 / 120 | 324 / 495 / 495 / 495 | 40 / 40 | 1006 at 299843–305007 | 1648 / 1837 / 1853 / 1853 | 100 / 0 / 0 |
+| 2 | 30004 | 10/10 | 120 / 120 | 399 / 700 / 700 / 700 | 40 / 40 | 1006 at 300014–305003 | 625 / 2080 / 2161 / 2161 | 100 / 0 / 0 |
+| 3 | 30003 | 10/10 | 120 / 120 | 408 / 446 / 446 / 446 | 40 / 40 | 1012 at 270899–288415 | 2434 / 2714 / 2776 / 2776 | 100 / 0 / 0 |
+| 4 | 30003 | 10/10 | 120 / 120 | 258 / 403 / 403 / 403 | 40 / 40 | 1012 at 270491–288203 | 2477 / 2688 / 2719 / 2719 | 100 / 0 / 0 |
+
+The arrival gap is the maximum between consecutive live receipts on any client. Only the deliberate offline replay breaks the interval calculation. Automatic reconnect delays inside the measured window count toward live latency. The script waits for the next ball after the measured window to verify continuity. That extra ball is outside the latency percentiles. Automatic recovery includes waiting for the next scheduled ball. It is distinct from the time to receive a ball already generated.
+
+Runs 1 and 2 · maximum latency changed by -116 ms and maximum live interval changed by -304 ms. The live sample counts were 5,880 and 5,880.
+
+Runs 3 and 4 · maximum latency changed by -218 ms and maximum live interval changed by -20 ms. The live sample counts were 5,880 and 5,930.
+
+The Mac measured latency as receipt time minus delivery timestamp with no correction. Two uncached delivery transitions near the first run bounded server minus Mac time to −160…+106 ms if offset was stable. Two post-fix transitions during run 3 gave −167…+92 ms under the same assumption. The clock samples in [live checks](live-check-results.md) give the bounds, not an exact synchronization measurement.
+
+Natural cutoff build · `3c39bf54af62889a1f46e9f3cdee3e9c01084aac`
+
+Staggered reconnect build · `41332d89d652a10adb5d7f4fc8d51ab5b111c783`
+
+Both post-fix runs met the delivery and timing thresholds. Run 4's timer fired at 299,999 ms for the requested 300,000 ms window. The sockets stayed active through the final HTTP read and the next delivery. The sequence window is bounded by two server reads, so the second post-fix sample included one more ball per client. The narrowest margin was 47 ms below the arrival-gap threshold. These results describe the measured Wi-Fi connection and do not guarantee equivalent latency on other networks.
+
+### What changed
+
+The two natural-cutoff runs failed both timing thresholds. The server kept publishing at 2,500 ms intervals, but the client sometimes waited approximately five extra seconds to learn a socket had closed. In run 1, three clients resumed at 1472 and recovered the last measured ball, 1473. In run 2, 25 resumed at 1604. Timing diagnostics traced the 5,810 ms maximum to receipt of seq 1605 immediately after reconnect. Chrome independently saw a 305,073 ms socket lifetime and recovered two missed deliveries. These are delivery successes and timing failures.
+
+The fix staggers a server close after the first live batch following a per-socket threshold between 270 and 288 seconds. Code 1012 asks the client to reconnect before the 300-second function limit. The client resumes using its last sequence. This tests continuous delivery across a change of connection. It does **not** demonstrate that one transport can stay open indefinitely. Browser and load clients must support replay. Baseline results remain separate from the post-fix runs.
+
+### Usage
+
+The four scheduled windows represent 58,800 connected client-seconds (50 × 300 − 10 × 30 per run), excluding setup, recovery delays, drain and browser probes. This is a workload estimate, not billed compute. No dashboard figures were supplied. In Vercel Usage, filter to krikbuzz-live, Production, 26 December 2026, from 07:40 UTC through the last run. Compare function invocations, active CPU, provisioned memory, duration, data transfer, errors and remaining plan allowance against the preceding quiet interval. Check function logs for timeouts and 5xx responses. Shared instances make socket counts an unreliable billing proxy.
 
 ## Vercel branch tested locally on 26 December 2026
 
@@ -16,11 +58,6 @@ The repeat covered sequences 231 to 350 with zero invalid messages or unexpected
 
 An earlier interrupted in-memory attempt ran beyond 522 seconds without completing recovery and is excluded from the completed runs. The first TCP run exceeded the one-second target despite complete delivery. The cause was not isolated. PGlite runs PostgreSQL locally in WebAssembly. These runs exclude cloud network delays, database cold starts and the hosted function duration limit.
 
-| Public check | Result |
-|---|---|
-| Vercel Hobby with planned connection renewal | Pending |
-| Strict public test without renewal of the other 40 sockets | Pending |
-
 ## Procedure
 
 Run against your own already running server from a second terminal. Use synchronized clocks on both machines. The same script accepts an HTTP(S) origin or a WS(S) URL, including a custom WebSocket path on the same host as the API.
@@ -30,9 +67,9 @@ npm run test:load -- ws://127.0.0.1:3000/ws
 npm run test:load -- wss://YOUR-DOMAIN/ws
 ```
 
-Fifty independent clients start from the current sequence. The 300-second window begins after all handshakes. At halfway, ten clients disconnect, wait for at least two committed deliveries and reconnect with their own last sequence. The remaining clients stay connected. After the window, the script reads the HTTP history and allows two seconds to drain late arrivals. Every expected delivery must match its sequence, timestamp, score and wicket count. Late live arrivals still count toward the latency threshold.
+Fifty independent clients start from the current sequence. The 300-second window begins after all handshakes. At halfway, ten clients disconnect, wait 30 seconds and reconnect with their own last sequence. All clients reconnect on close. After the window, the script reads HTTP history and waits up to ten seconds to verify continuation. Every expected delivery must match its sequence, timestamp, score and wicket count. Late live arrivals still count toward the latency threshold.
 
-Live latency is the client receipt timestamp minus the server delivery timestamp. This includes the server write and fan-out. It excludes painting the screen. Percentiles use nearest rank. Messages missed during the intentional interruption count toward integrity and replay recovery, separately from live latency. Recovery is measured from reconnect initiation through the last missed delivery. A recovered client must also receive subsequent live traffic in order. An integrity error, unexpected disconnect, negative latency, maximum live delay of 1,000 ms or more, observed gap of 3,000 ms or more or insufficient volume fails the command.
+Live latency is the client receipt timestamp minus the server delivery timestamp. This includes the server write and fan-out. It excludes painting the screen. Percentiles use nearest rank. Messages missed during the intentional interruption count toward integrity and replay recovery, separately from live latency. Recovery is measured from reconnect initiation through the last missed delivery. A recovered client must also receive subsequent live traffic in order. An integrity error, unrecovered disconnect, negative latency, maximum live delay of 1,000 ms or more, observed gap of 3,000 ms or more or insufficient volume fails the command.
 
 ## Docker and Redis on 25 December 2026
 
@@ -227,7 +264,7 @@ A separate local cloud-adapter run paused a second reader at open. The observed 
 
 One accelerated direct-server run replaced the commentary method with an unresolved promise for the entire measurement. With 22 callbacks pending at teardown, 50 clients received 1,050/1,050 deliveries. The 1,030 live samples had p50/p95/p99/max 2/6/6/6 ms, gap 458 ms, 10/10 recoveries, 20/20 replays and zero integrity failures over 10.005 seconds. This isolates waiting on a provider. It does not simulate model CPU contention.
 
-## Live HTTPS and WSS
+## Earlier HTTPS and WSS attempts
 
 | UTC on 26 December | Target | Observation | Public measurement |
 |---|---|---|---|
@@ -235,4 +272,4 @@ One accelerated direct-server run replaced the commentary method with an unresol
 | 06:20:54 | wss://krikbuzz-live-26kwgueek-lokeshsattineni018-cmds-projects.vercel.app/ws | Both WSS attempts returned ENOTFOUND. Load stopped on the first fetch. Anonymous browser health redirected to Vercel login. | Not run |
 | — | Independent direct origin | No separate address supplied | Not run |
 
-No counts, latency, longest gap, public heartbeat, saturation, host metrics, clock difference or proxy cutoff were observed on either target. No second network was available. The [release record](release-checks.md) lists the rerun steps. Save strict and renewal results separately. A renewal cannot qualify a failed uninterrupted run.
+Those earlier attempts yielded no public measurements. No second network was available. The [release record](release-checks.md) lists the rerun steps. Save strict and renewal results separately. A renewal cannot qualify a failed uninterrupted run.
