@@ -1,4 +1,6 @@
-# Vercel release guide
+# Vercel with a separate Docker origin
+
+For **vercel-free**, use [the GitHub and Neon guide](vercel-free.md) instead. This page documents the alternative two-host architecture.
 
 **Status** — prepared locally. No Vercel project, server, domain, cloud key or live result is assumed.
 

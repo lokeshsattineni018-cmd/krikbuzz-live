@@ -1,6 +1,6 @@
 {
   "framework": null,
-  "installCommand": "node scripts/install-cloud.mjs",
+  "installCommand": "if [ ! -f scripts/install-cloud.mjs ]; then cd ..; fi; node scripts/install-cloud.mjs",
   "buildCommand": null,
   "outputDirectory": "public",
   "functions": {

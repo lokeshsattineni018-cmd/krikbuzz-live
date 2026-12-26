@@ -2,6 +2,7 @@
 // the desktop model weights or changing the developer's package manifest.
 import { execFileSync } from 'node:child_process'
 import { mkdtempSync, writeFileSync, cpSync, rmSync } from 'node:fs'
+import { resolve } from 'node:path'
 import pkg from '../package.json' with { type: 'json' }
 const stage = mkdtempSync('.kb-build-')
 try {
@@ -14,7 +15,13 @@ try {
     cwd: stage,
     stdio: 'inherit',
   })
-  cpSync(stage + '/node_modules', 'node_modules', { recursive: true })
+  // Cached builds may already contain CLI links pointing at a previous stage.
+  // The function imports packages directly and needs no command shims.
+  cpSync(resolve(stage, 'node_modules'), resolve('node_modules'), {
+    recursive: true,
+    verbatimSymlinks: true,
+    filter: path => !path.endsWith('/.bin'),
+  })
 } finally {
   rmSync(stage, { recursive: true, force: true })
 }

@@ -2,6 +2,25 @@
 
 **Local Docker result — passed on 25 December 2026.** Over 300.011 seconds, all 50 clients received all 119 balls. Maximum live latency was 31 ms, all ten interrupted clients recovered, and the match continued after the containers were recreated. Public HTTPS and WSS results remain pending.
 
+## Vercel branch tested locally on 26 December 2026
+
+These strict runs used local WebSockets, the cloud match clock and ten deliberate disconnects. No hosted Vercel or Neon traffic was measured. Each completed run delivered 5,970 live messages and 30 replay messages. All ten interrupted clients recovered. Latencies below are in milliseconds.
+
+| Local run | Seconds | Received | Missing / duplicate / out of order | p50 | p95 | p99 | Max | Result |
+|---|---:|---:|---|---:|---:|---:|---:|---|
+| In-memory test adapter | 300.007 | 6,000/6,000 | 0 / 0 / 0 | 182 | 333 | 342 | 353 | Pass |
+| PGlite over TCP, first run | 300.012 | 6,000/6,000 | 0 / 0 / 0 | 180 | 346 | 6,847 | 9,347 | Failed latency |
+| PGlite over TCP, repeat | 300.012 | 6,000/6,000 | 0 / 0 / 0 | 177 | 344 | 350 | 351 | Pass |
+
+The repeat covered sequences 231 to 350 with zero invalid messages or unexpected disconnects. The largest delivery gap was 2,500 ms. Recovery p50 was 4 ms and p95, p99 and maximum were 5 ms. To reproduce locally run `node scripts/load-cloud-local.mjs` with KB_TEST_POSTGRES set to a disposable loopback PostgreSQL database. Leave the variable unset for the memory adapter.
+
+An earlier interrupted in-memory attempt ran beyond 522 seconds without completing recovery and is excluded from the completed runs. The first TCP run exceeded the one-second target despite complete delivery. The cause was not isolated. PGlite runs PostgreSQL locally in WebAssembly. These runs exclude cloud network delays, database cold starts and the hosted function duration limit.
+
+| Public check | Result |
+|---|---|
+| Vercel Hobby with planned connection renewal | Pending |
+| Strict public test without renewal of the other 40 sockets | Pending |
+
 ## Procedure
 
 Run against your own already running server from a second terminal. Use synchronized clocks on both machines. The same script accepts an HTTP(S) origin or a WS(S) URL, including a custom WebSocket path on the same host as the API.

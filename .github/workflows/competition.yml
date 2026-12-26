@@ -40,6 +40,14 @@ jobs:
       - run: npm run test:ai
       - run: npm run build
       - run: node --test tests/docker-context.check.mjs
+      - name: Test the clean Vercel install against PostgreSQL
+        env:
+          KB_TEST_POSTGRES: postgresql://postgres@127.0.0.1:5432/postgres
+        run: |
+          cd dist
+          node scripts/install-cloud.mjs
+          node scripts/install-cloud.mjs
+          node --test tests/cloud-entry.check.mjs
       - run: npm run test:docker
 
   dependency-review:

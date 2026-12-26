@@ -188,3 +188,12 @@ These suites overlap. The default Mac Ask and moderation regression sets used de
 [x] The cached Docker test measured 50 clients for 300.011 seconds over local TCP. The two container hubs shared a SQLite volume. Both resumed after recreation, the sequence advanced and the script cleaned up its disposable volumes. This verifies local persistence.
 
 [~] The full image build on 86a91e8 lost its npm connection before startup. The [cached build](deployment.md#docker-build-recovery) succeeded with 24 JavaScript packages and AI off. The full production image and public WSS still need verification.
+
+### vercel-free branch, 26 December 2026
+
+- [x] The root Vercel function serves the shared HTTP handlers and WebSocket protocol. The public UI matches 3b4f117 byte for byte. This release uses the [GitHub and Neon instructions](vercel-free.md).
+- [x] Time-based delivery history, persisted manual ticks, administrator seed, session and subscription state, simultaneous pick rejection, cross-instance chat, moderation quotas, leaderboard settlement and optional Gemini commentary batch tested locally.
+- [x] Node 24.24.0 full suite 80/80, contracts 11/11, recorded replay 1/1, real local Qwen, Docker context checks 2/2 and build passed. Counts overlap. Both dependency audits found zero vulnerabilities. A local Redis server and PGlite over TCP exercised the database driver and rollback. Native PostgreSQL initialization was blocked by shared-memory permissions. CI includes PostgreSQL 17. The Docker Engine was unavailable on this rerun.
+- [x] Fresh and repeated local @vercel/node builds packaged the Node 24 function. The packaged entry returned health and demo data, replayed two balls and delivered a live tick. The portable install also passed the local post-deploy smoke test.
+- [~] Local five-minute tests and limitations appear in [load results](load-test-results.md). Verify the live service and record strict and Hobby renewal results separately.
+- [ ] Hosted CI, Vercel routing, Neon persistence and quotas, domain assignment, real Gemini responses and HTTPS device checks remain unverified. No production change was made.
