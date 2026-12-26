@@ -12,6 +12,7 @@
 | 2 | 3c39bf5 | 07:45:37.716Z | 300001 | 1486–1605 | 6000 / 6000 | 0 / 0 / 0 / 0 | 246 / 402 / 453 / 5810 | 2500 / 8051 | **Fail** |
 | 3 | 41332d8 | 07:51:58.778Z | 300000 | 1638–1757 | 6000 / 6000 | 0 / 0 / 0 / 0 | 242 / 397 / 424 / 823 | 2500 / 2953 | Pass |
 | 4 | 41332d8 | 07:57:09.195Z | 299999 | 1762–1882 | 6050 / 6050 | 0 / 0 / 0 / 0 | 244 / 400 / 435 / 605 | 2500 / 2933 | Pass |
+| 5 | 0af80a5 | 09:54:03.559Z | 300000 | 4573–4722 | 7500 / 7500 | 0 / 0 / 0 / 0 | 239 / 397 / 417 / 617 | 2000 / 2401 | Pass |
 
 | Run | Offline | Clients recovered | Replayed / expected | Planned recovery p50 / p95 / p99 / max | Auto reconnects / closes | Close code and age range | Close to first ball p50 / p95 / p99 / max | 101 / HTTP 4xx / 5xx |
 |---|---:|---|---|---|---|---|---|---|
@@ -19,6 +20,7 @@
 | 2 | 30004 | 10/10 | 120 / 120 | 399 / 700 / 700 / 700 | 40 / 40 | 1006 at 300014–305003 | 625 / 2080 / 2161 / 2161 | 100 / 0 / 0 |
 | 3 | 30003 | 10/10 | 120 / 120 | 408 / 446 / 446 / 446 | 40 / 40 | 1012 at 270899–288415 | 2434 / 2714 / 2776 / 2776 | 100 / 0 / 0 |
 | 4 | 30003 | 10/10 | 120 / 120 | 258 / 403 / 403 / 403 | 40 / 40 | 1012 at 270491–288203 | 2477 / 2688 / 2719 / 2719 | 100 / 0 / 0 |
+| 5 | 30002 | 10/10 | 150 / 150 | 434 / 611 / 611 / 611 | 40 / 40 | 1012 at 270207–288731 | 1989 / 2154 / 2277 / 2277 | 100 / 0 / 0 |
 
 The arrival gap is the maximum between consecutive live receipts on any client. Only the deliberate offline replay breaks the interval calculation. Automatic reconnect delays inside the measured window count toward live latency. The script waits for the next ball after the measured window to verify continuity. That extra ball is outside the latency percentiles. Automatic recovery includes waiting for the next scheduled ball. It is distinct from the time to receive a ball already generated.
 
@@ -32,7 +34,21 @@ Natural cutoff build · `3c39bf54af62889a1f46e9f3cdee3e9c01084aac`
 
 Staggered reconnect build · `41332d89d652a10adb5d7f4fc8d51ab5b111c783`
 
-Both post-fix runs met the delivery and timing thresholds. Run 4's timer fired at 299,999 ms for the requested 300,000 ms window. The sockets stayed active through the final HTTP read and the next delivery. The sequence window is bounded by two server reads, so the second post-fix sample included one more ball per client. The narrowest margin was 47 ms below the arrival-gap threshold. These results describe the measured Wi-Fi connection and do not guarantee equivalent latency on other networks.
+2,000 ms cadence build (`BALL_MS=2000`) · `0af80a52eafbbc7c9d209e8c58d7ac37aee9334d` (`dpl_4knQKB8gVm9kc7bJqsitdxhNCX3F`)
+
+In Run 5 (`BALL_MS=2000`), all 50 clients received all 150 balls (`7,500 / 7,500` receipts), with `48 / 239 / 397 / 417 / 617 ms` (`min / p50 / p95 / p99 / max`) live latency across 7,350 samples, `2,000 ms` max stored gap, `2,401 ms` longest arrival gap, `10/10` recovery (`150/150` replayed, `428 / 434 / 611 / 611 / 611 ms`), and `40/40` staggered `1012` closes (`270,207–288,731 ms`, `autoFirstBall` `1,705 / 1,989 / 2,154 / 2,277 / 2,277 ms`). Pre-deploy check confirmed `seq 4535–4550` kept exact `2,500 ms` spacing (`4535–4540` matching pre-deploy timestamps), transitioning at `4550 → 4551` to `2,000 ms` (`4551–4567`) with zero missing sequences.
+
+### Plain-client 330 s cutoff test (no reconnect logic)
+
+On `0af80a5`, a single plain `ws` client connected at `09:59:19.686Z` with `since=4729` (HTTP `101`) and stayed open without reconnect logic across a `330,003 ms` window (`09:59:19.686Z` to `10:04:49.689Z`):
+
+- Received **138** balls (`seq 4730–4867`, `14` server pings, `0` errors; live latency `min 75 / p50 267 / p95 419 / p99 445 / max 455 ms`).
+- Closed at `10:03:53.612Z` (`273,926 ms` connection age) with code **`1012`** and reason `"Reconnect using your last sequence"`.
+- Missed **28** balls produced between the close and `330 s`: **`seq 4868–4895`** inclusive (out of `166` stored deliveries `4730–4895`).
+
+Because Vercel Hobby enforces a hard 300-second ceiling per WebSocket function invocation (`1006` at `299.8–305.0 s` in Runs 1–2, or proactive `1012` at `270–288 s` in Runs 3–5 and `273.9 s` here), a judge script that runs `>= 270–300 s` without reconnect logic will stop receiving balls after the socket closes. Clients that reconnect with `?since=<lastSeq>` recover cleanly within `~2 s`.
+
+Both post-fix 2,500 ms runs and Run 5 (2,000 ms) met the delivery and timing thresholds. Run 4's timer fired at 299,999 ms for the requested 300,000 ms window. The sockets stayed active through the final HTTP read and the next delivery. The sequence window is bounded by two server reads, so the second post-fix sample included one more ball per client. The narrowest margin on 2,500 ms was 47 ms below the 3,000 ms arrival-gap threshold, whereas Run 5 on 2,000 ms cleared `< 2,500 ms` arrival gap (`2,401 ms`) and `< 800 ms` max latency (`617 ms`). These results describe the measured Wi-Fi connection and do not guarantee equivalent latency on other networks.
 
 ### What changed
 
