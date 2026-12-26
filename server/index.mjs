@@ -24,13 +24,16 @@ const types = {
   '.png': 'image/png',
 }
 const assets = new Map()
-function serve(path, res) {
-  if (['/', '/live', '/scorecard', '/predict', '/leaderboard', '/chat', '/ask', '/lab/avatars'].includes(path))
+function serve(path, res, isProd = process.env.NODE_ENV === 'production') {
+  const isDev = !isProd && process.env.NODE_ENV !== 'production'
+  const devLab = isDev && path === '/lab/jerseys' && existsSync(resolve('public', 'lab-jerseys.js'))
+  if (!isDev && path.startsWith('/lab/')) fail(404, 'Page not found.')
+  if (['/', '/live', '/scorecard', '/predict', '/leaderboard', '/chat', '/ask'].includes(path) || devLab)
     path = '/index.html'
   const file = resolve('public', '.' + path)
   if (!file.startsWith(resolve('public') + '/') || !types[extname(file)] || !existsSync(file))
     fail(404, 'Page not found.')
-  if (process.env.NODE_ENV !== 'production' || !assets.has(file)) assets.set(file, readFileSync(file))
+  if (isDev || !assets.has(file)) assets.set(file, readFileSync(file))
   res.setHeader('content-type', types[extname(file)])
   res.setHeader('cache-control', /^\/(assets|fonts)\//.test(path) ? 'public,max-age=86400' : 'no-cache')
   res.end(assets.get(file))
@@ -80,7 +83,9 @@ export async function start(options = {}) {
     start: options.start,
     book: options.book,
   })
-  const server = createServer(httpHandler(createApi({ db, engine, ai, publish, seedFans })))
+  const server = createServer(
+    httpHandler(createApi({ db, engine, ai, publish, seedFans }), options.production ?? process.env.NODE_ENV === 'production'),
+  )
   try {
     hub = await createHub(
       server,
@@ -410,7 +415,7 @@ export function createApi({ db, engine, ai, publish, body = jsonBody, peer, seed
   return api
 }
 
-export function httpHandler(route) {
+export function httpHandler(route, isProd = process.env.NODE_ENV === 'production') {
   return async (req, res) => {
     res.setHeader('x-content-type-options', 'nosniff')
     res.setHeader('referrer-policy', 'same-origin')
@@ -421,7 +426,7 @@ export function httpHandler(route) {
     res.setHeader('cache-control', 'no-store')
     try {
       const url = new URL(req.url, 'http://localhost')
-      if (!url.pathname.startsWith('/api/')) return serve(url.pathname, res)
+      if (!url.pathname.startsWith('/api/')) return serve(url.pathname, res, isProd)
       const payload = await route(req, res, url)
       if (res.writableEnded || res.destroyed) return
       res.setHeader('content-type', 'application/json')

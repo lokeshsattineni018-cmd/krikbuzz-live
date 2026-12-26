@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { setup, listen } from './support/app.mjs'
@@ -34,6 +34,20 @@ test('Vercel bundle contains only public UI, constrained relay and routing metad
     readFileSync(join(dir, 'public/index.html'), 'utf8'),
     readFileSync('public/index.html', 'utf8'),
   )
+  assert.equal(existsSync(join(dir, 'public/lab-jerseys.js')), false)
+  assert.equal(/\/lab\//.test(readFileSync(join(dir, 'vercel.json'), 'utf8')), false)
+  assert.equal(/\/lab\//.test(readFileSync(join(dir, 'public/app.js'), 'utf8')), false)
+})
+
+test('Credits doc covers every runtime dependency and shipped asset group', () => {
+  const credits = readFileSync('docs/credits.md', 'utf8')
+  const pkg = JSON.parse(readFileSync('package.json', 'utf8'))
+  const cloudPkg = JSON.parse(readFileSync('cloud/package.json', 'utf8'))
+  for (const dep of [...Object.keys(pkg.dependencies), ...Object.keys(cloudPkg.dependencies)]) {
+    assert.ok(credits.includes('`' + dep + '`'), `Missing dependency credit: ${dep}`)
+  }
+  assert.ok(credits.includes('soccer-jersey-svgrepo-com.svg'))
+  assert.ok(credits.includes('sleeves-navy-orange-football-shirt-svgrepo-com.svg'))
 })
 test('Relay forwards originless cursor, browser origin, ordered replay and live data', async (t) => {
   const a = await setup(t)

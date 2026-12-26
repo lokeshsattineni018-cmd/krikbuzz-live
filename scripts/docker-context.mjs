@@ -33,7 +33,9 @@ export function cachedContext(dir) {
     cpSync(file, join(context, file), {
       recursive: true,
       verbatimSymlinks: true,
-      filter: (p) => !/(^|\/)(\.env[^/]*|\.npmrc|[^/]*\.sqlite[^/]*|[^/]*\.log)$/.test(p),
+      filter: (p) =>
+        !/(^|\/)(\.env[^/]*|\.npmrc|[^/]*\.sqlite[^/]*|[^/]*\.log)$/.test(p) &&
+        !/(^|\/)public\/lab-/.test(p),
     })
   }
   return context

@@ -84,6 +84,7 @@ test('Offline scorecard gets the shell and dependencies, never API responses or 
     '/score.mjs',
     '/views.js',
     '/icons.js',
+    '/jersey.js',
     '/styles.css',
     '/assets/helmets.webp',
   ])

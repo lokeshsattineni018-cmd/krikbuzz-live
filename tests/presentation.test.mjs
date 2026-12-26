@@ -15,10 +15,13 @@ import {
   replayModel,
   renderReplayPanel,
   renderPlayerSheet,
-  PlayerAvatar,
+  PlayerJersey,
+  batterRecentBalls,
+  bowlerOverStats,
   feedMeta,
 } from '../public/views.js'
-import { canonicalPlayerId, playerInitials } from '../public/icons.js'
+import { labJerseys } from '../public/lab-jerseys.js'
+import { canonicalPlayerId, playerInitials, pickNumberColor, contrastRatio } from '../public/icons.js'
 import { getMatch, partnership } from '../public/score.mjs'
 import { start } from '../server/index.mjs'
 import match from '../src/match.json' with { type: 'json' }
@@ -66,12 +69,13 @@ test('All six page routes and offline assets are locally served', async (t) => {
     assert.ok(nav(true).includes('href="' + p + '"'))
     assert.equal(await (await get(p)).text(), file('index.html'))
   }
-  assert.equal(await (await get('/lab/avatars')).text(), file('index.html'))
+  assert.equal(await (await get('/lab/jerseys')).text(), file('index.html'))
+  assert.equal((await get('/lab/avatars')).status, 404)
   const m = await (await get('/api/matches/demo')).json()
   const v = { m, s: getMatch(m), shown: 12, choices: {}, drafts: {}, busy: {}, questions: [] }
   assert.equal(hero(v.s).score, '156/4')
   assert.equal(hero(v.s).chase, 'India need 26 off 15')
-  assert.match(strip(v.s), /D\. Rao\*/)
+  assert.match(strip(v.s, v.m), /D\. Rao\*/)
   for (const [i, path] of pages.entries()) {
     const html = view({ ...v, path })
     assert.ok(
@@ -86,6 +90,7 @@ test('All six page routes and offline assets are locally served', async (t) => {
     (v) => v[1],
   )
   assert.ok(urls.includes('/assets/helmets.webp'))
+  assert.ok(urls.includes('/jersey.js'))
   assert.ok(urls.length >= 13)
   for (const u of urls) {
     assert.ok(existsSync('public' + u), u)
@@ -212,33 +217,54 @@ test('Feed renders over summaries, filters, wicket card, strip bowler, between-m
     summaries: [],
   }
   const sLive = getMatch(liveM)
-  const stripHtml = strip(sLive)
-  assert.match(stripHtml, /svg[^>]*class="player-avatar"/)
-  assert.match(stripHtml, /role-badge bat/)
-  assert.match(stripHtml, /role-badge ball/)
+  const stripHtml = strip(sLive, liveM)
+  assert.match(stripHtml, /svg[^>]*class="player-jersey[^"]*"/)
+  assert.match(stripHtml, /width="96" height="96"/)
+  assert.match(stripHtml, /On strike/)
+  assert.match(stripHtml, /Bowling/)
   assert.match(stripHtml, /J\. Hart/)
-  assert.match(stripHtml, /1–34/)
   assert.match(stripHtml, /3\.3–0–34–1/)
+  assert.match(stripHtml, /Econ 9\.71/)
+  assert.match(stripHtml, /Dots <b>\d+<\/b>.*Runs <b>\d+<\/b>.*Wides <b>\d+<\/b>/)
+  assert.match(stripHtml, /batter-chips/)
+  assert.match(stripHtml, /chip [^"]*is-current" aria-current="true"/)
+  assert.match(stripHtml, /Total <b>/)
   assert.match(stripHtml, /P’ship:/)
   assert.match(stripHtml, /Last Wkt:/)
   assert.match(stripHtml, /Last ball/)
 
-  const indAvatar = PlayerAvatar({ id: 'ind:d-rao', player: 'D. Rao', team: 'IND', role: 'batter', size: 56 })
-  const indAvatar2 = PlayerAvatar({ id: 'ind:d-rao', player: 'D. Rao', team: 'IND', role: 'batter', size: 56 })
-  assert.equal(indAvatar, indAvatar2)
-  assert.match(indAvatar, /src="\/avatars\/ind-d-rao\.svg"/)
-  assert.match(indAvatar, /width="56" height="56"/)
-  assert.match(indAvatar, /alt="Avatar for D\. Rao, India"/)
-  const replayAvatar = PlayerAvatar({ player: 'RG Sharma', team: 'IND', size: 96 })
-  assert.match(replayAvatar, /src="\/avatars\/ind-rg-sharma\.svg"/)
-  assert.match(replayAvatar, /width="96" height="96"/)
-  const unseenAvatar = PlayerAvatar({ player: 'Z. Tester', team: 'SA', size: 160 })
-  assert.match(unseenAvatar, /src="data:image\/svg\+xml/)
-  assert.match(unseenAvatar, /alt="Avatar for Z\. Tester, South Africa"/)
-  const generatedSvg = file('avatars/ind-d-rao.svg')
-  assert.match(generatedSvg, /<svg[^>]+viewBox="0 0 160 160"/)
-  assert.match(generatedSvg, /<title>Avatar for D\. Rao, India<\/title>/)
-  assert.doesNotMatch(generatedSvg, /<image\b|api\.dicebear\.com/)
+  const recentRao = batterRecentBalls(sLive.active.groups.flatMap((g) => g.deliveries), 'D. Rao', 6)
+  assert.ok(recentRao.length > 0 && recentRao.length <= 6)
+  assert.ok(recentRao.every((d) => d.batter === 'D. Rao' && !d.extras?.wide))
+  const hartOver = bowlerOverStats(sLive.active.current, 'J. Hart')
+  assert.ok(hartOver.balls > 0)
+
+  const indJersey = PlayerJersey({ id: 'ind:d-rao', player: 'D. Rao', team: 'IND', size: 56 })
+  const indJersey2 = PlayerJersey({ id: 'ind:d-rao', player: 'D. Rao', team: 'IND', size: 56 })
+  assert.equal(indJersey, indJersey2)
+  assert.match(indJersey, /viewBox="0 0 58 58"/)
+  assert.match(indJersey, /width="56" height="56"/)
+  assert.match(indJersey, /--kit-primary:#1D4FD8;--kit-secondary:#FF9933;--kit-number:#FFFFFF/)
+  assert.match(indJersey, /x="29" y="38" text-anchor="middle"[^>]*font-weight="800" font-size="16"/)
+  assert.match(indJersey, /aria-label="Jersey for D\. Rao, India, number \d+"/)
+  assert.doesNotMatch(indJersey, /<img\b|<\?xml|Capa_1/)
+
+  const ausJersey = PlayerJersey({ id: 'aus:j-hart', player: 'J. Hart', team: 'AUS', size: 96 })
+  assert.match(ausJersey, /--kit-primary:#F0C419;--kit-secondary:#2E7D32;--kit-number:#1B3A12/)
+  assert.match(ausJersey, /aria-label="Jersey for J\. Hart, Australia, number \d+"/)
+
+  const threeDigit = PlayerJersey({ player: 'Subramanian Venkataramanan', team: 'IND', number: 148, fictional: true, size: 160 })
+  assert.match(threeDigit, /font-size="12"[^>]*>148<\/text>/)
+  assert.match(threeDigit, /aria-label="Jersey for Subramanian Venkataramanan, India, number 148"/)
+
+  const replayJersey = PlayerJersey({ player: 'RG Sharma', team: 'IND', size: 96 })
+  assert.match(replayJersey, /font-size="16"[^>]*>RS<\/text>/)
+  assert.match(replayJersey, /aria-label="Jersey for RG Sharma, India, initials RS"/)
+  assert.doesNotMatch(replayJersey, /number \d+/)
+
+  assert.equal(pickNumberColor('#F0C419', '#FFFFFF'), '#081731')
+  assert.ok(contrastRatio('#F0C419', '#1B3A12') >= 4.5)
+  assert.ok(contrastRatio('#1D4FD8', '#FFFFFF') >= 4.5)
   assert.equal(playerInitials('D. Rao'), 'DR')
   assert.equal(canonicalPlayerId('D. Rao', 'IND'), 'ind:d-rao')
 
@@ -250,6 +276,9 @@ test('Feed renders over summaries, filters, wicket card, strip bowler, between-m
     role: 'bowler',
   })
   assert.match(sheetHtml, /width="160" height="160"/)
+  assert.match(sheetHtml, /<table class="player-sheet-table">/)
+  assert.match(sheetHtml, /player-over-chart/)
+  assert.match(sheetHtml, /Figures computed strictly from recorded deliveries in this match\./)
   assert.match(sheetHtml, /3\.3/)
   assert.match(sheetHtml, /9\.71/)
 
@@ -259,8 +288,8 @@ test('Feed renders over summaries, filters, wicket card, strip bowler, between-m
   assert.match(htmlIndex, /srcset="/)
   assert.match(htmlIndex, /width="991"\s+height="793"/)
   assert.match(htmlIndex, /<img src="\/k\.svg" alt="" width="39" height="38"/)
-  assert.match(htmlIndex, /Ashley Seo/)
-  assert.match(htmlIndex, /CC BY 4\.0/)
+  assert.match(htmlIndex, /SVG Repo/)
+  assert.doesNotMatch(htmlIndex, /Ashley Seo|DiceBear|\/lab\//i)
 
   const baseState = {
     m: liveM,
@@ -291,21 +320,27 @@ test('Feed renders over summaries, filters, wicket card, strip bowler, between-m
   assert.match(scHtml, /48 \(24b\)/)
   assert.match(scHtml, /Last wicket/)
   assert.match(scHtml, /sc-player-btn/)
-  assert.match(scHtml, /width="36" height="36"/)
+  assert.match(scHtml, /width="56" height="56"/)
   assert.doesNotMatch(scHtml, /win probability|through cover|long-on/i)
 
-  const labHtml = view({ ...baseState, path: '/lab/avatars' })
+  const labHtml = labJerseys(baseState)
   assert.match(labHtml, /Light theme/)
   assert.match(labHtml, /Dark theme/)
-  assert.match(labHtml, /Big Smile vs Big Ears/)
-  assert.match(labHtml, /data-compare-style="big-smile"/)
-  assert.match(labHtml, /data-compare-style="big-ears"/)
+  assert.match(labHtml, /Subramanian Venkataramanan/)
+  assert.match(labHtml, /#148/)
   assert.match(labHtml, /width="56" height="56"/)
   assert.match(labHtml, /width="96" height="96"/)
   assert.match(labHtml, /width="160" height="160"/)
-  const labLabels = [...labHtml.matchAll(/alt="(Avatar for [^"]+)"/g)].map((m) => m[1])
-  assert.ok(new Set(labLabels).size === 24, `expected 24 unique players in /lab/avatars, got ${new Set(labLabels).size}`)
-  assert.doesNotMatch(labHtml, /<image\b|api\.dicebear\.com/)
+  const labIds = [...labHtml.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1])
+  assert.equal(new Set(labIds).size, labIds.length, 'No clashing SVG IDs in /lab/jerseys')
+  const labPlayers = [...labHtml.matchAll(/data-jersey-card="([^"]+)"/g)].map((m) => m[1])
+  assert.ok(new Set(labPlayers).size >= 24, `expected 24+ unique players in /lab/jerseys`)
+  assert.doesNotMatch(labHtml, /<img\b|dicebear/i)
+
+  const indNums = [...labHtml.matchAll(/<span>IND · #(\d+)<\/span>/g)].map((m) => m[1])
+  const ausNums = [...labHtml.matchAll(/<span>AUS · #(\d+)<\/span>/g)].map((m) => m[1])
+  assert.equal(new Set(indNums).size, 13, 'All 12 IND squad + #148 have unique numbers')
+  assert.equal(new Set(ausNums).size, 13, 'All 12 AUS squad + #204 have unique numbers')
 
   const doneM = { ...match, cycle: 1, counts: [0, 0], chat: [], predictions: [], leaderboard: [], summaries: [] }
   const doneHtml = view({

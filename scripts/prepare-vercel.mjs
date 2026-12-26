@@ -1,4 +1,4 @@
-import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import pkg from '../package-lock.json' with { type: 'json' }
 
@@ -16,7 +16,18 @@ export function prepare(backend, seconds = 300, dir = 'vercel-site') {
   if (![300, 600].includes(seconds)) throw Error('Choose 300 or 600 seconds.')
   const origin = url.origin
   mkdirSync(join(dir, 'api'), { recursive: true })
-  cpSync('public', join(dir, 'public'), { recursive: true })
+  cpSync('public', join(dir, 'public'), {
+    recursive: true,
+    filter: (p) => !/^public\/lab-/.test(p),
+  })
+  for (const name of ['app.js', 'styles.css', 'views.js']) {
+    const file = join(dir, 'public', name)
+    if (!existsSync(file)) continue
+    writeFileSync(
+      file,
+      readFileSync(file, 'utf8').replace(/\/\* dev-lab-start \*\/[\s\S]*?\/\* dev-lab-end \*\//g, ''),
+    )
+  }
   function json(file, data) {
     writeFileSync(join(dir, file), JSON.stringify(data, null, 2) + '\n')
   }
