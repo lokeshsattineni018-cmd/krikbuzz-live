@@ -297,7 +297,8 @@ test('Feed renders over summaries, filters, wicket card, strip bowler, between-m
   assert.match(htmlIndex, /\.webp 400w/)
   assert.match(htmlIndex, /srcset="/)
   assert.match(htmlIndex, /width="991"\s+height="793"/)
-  assert.match(htmlIndex, /<img src="\/k\.svg" alt="" width="39" height="38"/)
+  assert.match(htmlIndex, /<span class="brand-tile">k<\/span>/)
+  assert.match(htmlIndex, /<nav id="desktop" aria-label="Main">/)
   assert.match(htmlIndex, /SVG Repo/)
   assert.doesNotMatch(htmlIndex, /Ashley Seo|DiceBear|\/lab\//i)
 

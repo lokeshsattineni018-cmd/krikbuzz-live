@@ -206,7 +206,14 @@ test(
         }
       })
 
-      assert.ok(metrics.imgReport.length >= 3, `Expected >= 3 images at ${width}px`)
+      assert.ok(metrics.imgReport.length >= 2, `Expected both helmets at ${width}px`)
+      const tile = await page.locator('.brand-tile:visible').boundingBox()
+      assert.equal(tile.width, 26)
+      assert.equal(tile.height, 26)
+      assert.equal(metrics.header.height, width >= 768 ? 64 : 56)
+      const main = page.getByRole('navigation', { name: 'Main' })
+      assert.equal(await main.locator('a').count(), 5)
+      assert.equal(await main.locator('[aria-current="page"]').getAttribute('href'), '/')
       for (const img of metrics.imgReport) {
         assert.ok(img.complete && img.naturalWidth > 0, `Broken img at ${width}px: ${img.src}`)
       }
@@ -453,7 +460,7 @@ test(
         }
 
         const iconFailures = []
-        for (const svg of document.querySelectorAll('.actions button svg, .ask-link svg, .head button svg, #strip .replay svg')) {
+        for (const svg of document.querySelectorAll('header svg, #bottom svg, .head button svg, #strip .replay svg')) {
           if (!isVisible(svg)) continue
           const fg = parseColor(getComputedStyle(svg).color)
           const bg = getEffectiveBg(svg, false)
@@ -464,7 +471,7 @@ test(
 
         const controlFailures = []
         const affordanceSel =
-          '.ask-link, #desktop a[aria-current], .filters button, .head button, #strip .replay, .over-latest, .options button, .primary, .secondary, .ask-row, .teams button, .prompts button, .source button, input:not(.compose input), .compose, button.link, a.link, .ranklink a, .latest button, .replay-btns button, .replay-speeds button'
+          '.ask-link, #desktop a[aria-current], #bottom a[aria-current], .filters button, .head button, #strip .replay, .over-latest, .options button, .primary, .secondary, .ask-row, .teams button, .prompts button, .source button, input:not(.compose input), .compose, button.link, a.link, .ranklink a, .latest button, .replay-btns button, .replay-speeds button'
         for (const el of document.querySelectorAll(affordanceSel)) {
           if (!isVisible(el)) continue
           if (el.matches('.primary:disabled')) continue

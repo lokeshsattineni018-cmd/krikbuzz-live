@@ -280,14 +280,14 @@ header, #bottom, .skip {
   color: var(--ink);
 }
 /* Keep the sticky slot stable when only the white bar shrinks. */
-header {
+.nav-slot {
   position: sticky;
   top: 0;
   z-index: 10;
   height: var(--head-h);
   pointer-events: none;
 }
-.nav-surface {
+header {
   background: var(--surface);
   pointer-events: auto;
 }
@@ -417,7 +417,7 @@ header {
   .compact .ask-link { width: auto; padding-inline: 14px; }
 }
 @media (min-width: 768px) and (max-width: 880px) {
-  .wordmark { display: none; }
+  #desktop a { padding-inline: 4px; }
 }
 @media (max-width: 767px) {
   :root {
@@ -2238,7 +2238,6 @@ dialog p {
     --base: 15px;
     --sm: 13px;
     --r: 17px;
-
   }
   html {
     scrollbar-gutter: auto;

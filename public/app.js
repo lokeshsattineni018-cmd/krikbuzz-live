@@ -387,13 +387,14 @@ scoreObserver.observe($('.scoreline'))
 function compactScore(replay = null) {
   if (!v.s) return
   const s = v.s
+  const fields = hero(s)
   const team = s.inChase ? s.batting : s.defending
   const between = document.body.classList.contains('is-between')
   const result = replay ? 'Replay · ' + replay.word : s.done ? s.chase : between ? 'Innings break' : ''
   $('.compact-score').classList.toggle('live', online && !result)
-  $('#mini-score').textContent = result || (team.code || team.name) + ' ' + s.active.runs + '/' + s.active.wickets
+  $('#mini-score').textContent = result || (team.code || team.name) + ' ' + fields.score
   $('#mini-overs').textContent = result ? '' : s.active.overs + ' ov'
-  $('#mini-chase').textContent = replay || s.done ? '' : hero(s).chase
+  $('#mini-chase').textContent = replay || s.done ? '' : fields.chase
 }
 
 function score(animate = false) {
