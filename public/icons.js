@@ -75,4 +75,32 @@ const flag = (ind = true) =>
           )
           .join('')}`
   }</svg>`
-export { flag, icon }
+const hashName = (s = '') => [...String(s)].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7)
+const HAIR = [
+  'M15.4 20.5c-.2-7.2 3.8-11.5 8.6-11.5s8.8 4.3 8.6 11.5c-1.1-3.5-3.4-5.4-6.2-5.6-2.2-.2-3.4 1.1-4.8 1.1-2 0-4.3-1-6.2 4.5Z',
+  'M15 20.2c-.2-7 3.6-11.4 9-11.4s9.2 4.4 9 11.4c-1.4-4-4.2-5.6-9-5.6s-7.6 1.6-9 5.6Z',
+  'M15.4 20.4c-.1-7.1 3.7-11.5 8.6-11.5 4.9 0 8.7 4.4 8.6 11.5-1.6-3.6-4.1-4.6-6.9-4.5-2.6.1-3.5-1.2-5.6-1-2.2.2-3.6 2.1-4.7 5.5Z',
+]
+const SKIN = ['#f2c2a2', '#e4ab86', '#f6cdb2', '#d7966d']
+const playerSvg = (teamIdx = 1, name = '') => {
+  const h = hashName(name)
+  const ind = teamIdx === 1
+  const bg = ind ? '#eef4ff' : '#fef9e7'
+  const jersey = ind ? '#1455cf' : '#f2c21a'
+  const trim = ind ? '#f97316' : '#15803d'
+  const skin = SKIN[h % SKIN.length]
+  const hair = HAIR[(h >> 2) % HAIR.length]
+  return (
+    `<svg viewBox="0 0 48 48" class="player-svg" aria-hidden="true">` +
+    `<rect width="48" height="48" rx="24" fill="${bg}"/>` +
+    `<path d="M8 48c1-9.6 6.8-14.5 16-14.5S39 38.4 40 48Z" fill="${jersey}"/>` +
+    `<path d="M18.2 33.9 24 38.8l5.8-4.9" fill="none" stroke="${trim}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>` +
+    `<rect x="20.8" y="28.4" width="6.4" height="6.8" rx="2.6" fill="${skin}"/>` +
+    `<ellipse cx="24" cy="21" rx="7.6" ry="9" fill="${skin}"/>` +
+    `<path d="${hair}" fill="#1f2937"/>` +
+    `<circle cx="21.2" cy="20.8" r="0.9" fill="#111827"/><circle cx="26.8" cy="20.8" r="0.9" fill="#111827"/>` +
+    `<path d="M21.8 24.7q2.2 1.4 4.4 0" fill="none" stroke="#9a5c45" stroke-width="1.2" stroke-linecap="round"/>` +
+    `</svg>`
+  )
+}
+export { flag, icon, playerSvg }

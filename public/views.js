@@ -1,4 +1,4 @@
-import { icon, flag } from './icons.js'
+import { icon, flag, playerSvg } from './icons.js'
 import { ballLabel, getMatch, legal, partnership, striker, value } from './score.mjs'
 export const pages = ['/', '/scorecard', '/predict', '/leaderboard', '/chat', '/ask']
 const range = ['0-5', '6-10', '11+']
@@ -199,42 +199,85 @@ export function strip(s) {
   const players = a.batters.filter((b) => !b.out)
   const strike = striker(a)
   players.sort((a, b) => Number(b.name === strike) - Number(a.name === strike))
+  const batTeamIdx = s.inChase ? 1 : 0
+  const bowlTeamIdx = s.inChase ? 0 : 1
   const bowler = last && a.bowlers?.find((p) => p.name === last.bowler)
+  const stand = partnership(a)
+  const lastFall = a.falls?.at(-1)
+  const lastFallBat = lastFall ? a.batters.find((b) => b.name === lastFall.player) : null
+  const lastWkt = lastFall
+    ? lastFall.player + (lastFallBat ? ' ' + lastFallBat.r + ' (' + lastFallBat.b + ')' : '')
+    : '—'
   return (
+    '<div class="strip-players">' +
+    players
+      .map((b) => {
+        const onStrike = b.name === strike && !s.done
+        return (
+          '<div class="striker player-card' +
+          (onStrike ? ' on-strike' : '') +
+          '">' +
+          playerSvg(batTeamIdx, b.name) +
+          '<div class="player-meta"><b>' +
+          esc(b.name) +
+          (onStrike ? '*' : '') +
+          '</b><span class="player-score"><strong>' +
+          b.r +
+          '</strong> <small>(' +
+          b.b +
+          ')</small>' +
+          (onStrike ? '<i class="role-badge bat" title="On strike" aria-hidden="true">' + icon('bat') + '</i>' : '') +
+          '</span></div></div>'
+        )
+      })
+      .join('') +
+    (bowler
+      ? '<div class="strip-bowler player-card">' +
+        playerSvg(bowlTeamIdx, bowler.name) +
+        '<div class="player-meta"><b>' +
+        esc(bowler.name) +
+        '<i class="role-badge ball" title="Bowling" aria-hidden="true">' +
+        icon('ball') +
+        '</i></b><span class="player-score"><strong>' +
+        bowler.w +
+        '–' +
+        bowler.r +
+        '</strong> <small>(' +
+        esc(bowler.o) +
+        ')</small></span><small class="bowl-figs">' +
+        esc(bowler.o + '–' + bowler.m + '–' + bowler.r + '–' + bowler.w) +
+        (bowler.econ ? ' · Econ ' + esc(bowler.econ) : '') +
+        '</small></div></div>'
+      : '') +
+    '</div>' +
+    '<div class="strip-over-row">' +
     '<div class="over"><strong>This over</strong><div class="chips">' +
     g.deliveries.map(chip).join('') +
     Array(6 - g.balls)
       .fill(chip())
       .join('') +
-    '</div></div>' +
-    players
-      .map(
-        (b) =>
-          '<div class="striker"><b>' +
-          esc(b.name) +
-          (b.name === strike && !s.done ? '*' : '') +
-          '</b> ' +
-          b.r +
-          ' <span>(' +
-          b.b +
-          ')</span></div>',
-      )
-      .join('') +
-    (bowler
-      ? '<div class="strip-bowler"><span>Bowling</span><b>' +
-        esc(bowler.name) +
-        '</b> <small>' +
-        esc(bowler.o + '–' + bowler.m + '–' + bowler.r + '–' + bowler.w) +
-        '</small></div>'
-      : '') +
+    '<span class="over-eq">= ' +
+    g.runs +
+    '</span></div></div>' +
+    replayButton(last) +
+    '</div>' +
+    '<div class="strip-meta">' +
+    '<span><b>P’ship:</b> ' +
+    stand.runs +
+    ' (' +
+    stand.balls +
+    ')</span>' +
+    '<span><b>Last Wkt:</b> ' +
+    esc(lastWkt) +
+    '</span>' +
     (last
-      ? '<div class="strip-last"><span>Last ball</span><b>' +
+      ? '<span class="strip-last"><b>Last ball:</b> ' +
         esc((last.label ? last.label + ' ' : '') + last.bowler + ' to ' + last.batter) +
-        '</b> <small>' +
+        ' · ' +
         esc(ballLabel(last)) +
-        '</small></div>'
+        '</span>'
       : '') +
-    replayButton(last)
+    '</div>'
   )
 }
 export function next(s) {

@@ -209,8 +209,14 @@ test('Feed renders over summaries, filters, wicket card, strip bowler, between-m
   }
   const sLive = getMatch(liveM)
   const stripHtml = strip(sLive)
+  assert.match(stripHtml, /player-svg/)
+  assert.match(stripHtml, /role-badge bat/)
+  assert.match(stripHtml, /role-badge ball/)
   assert.match(stripHtml, /J\. Hart/)
+  assert.match(stripHtml, /1–34/)
   assert.match(stripHtml, /3\.3–0–34–1/)
+  assert.match(stripHtml, /P’ship:/)
+  assert.match(stripHtml, /Last Wkt:/)
   assert.match(stripHtml, /Last ball/)
 
   const baseState = {
