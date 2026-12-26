@@ -449,7 +449,7 @@ export function blocked(raw) {
       tight,
     ) ||
     /\b(?:pakis?|chink|kike)\b/.test(s) ||
-    /\b(?:you(?:'re| are)|u're|u are)\s+(?:so\s+|such\s+an?\s+|an?\s+)?(?:brain\s?dead|waste of oxygen|human waste|spineless|coward|absolute clown|clown|embarrassment|disgrace|vermin)\b/.test(
+    /\b(?:you(?:'re| are)|u're|u are)\s+(?:so\s+|such\s+an?\s+|an?\s+)?(?:brain\s?dead|waste of oxygen|human waste|spineless|coward|absolute clown|clown|embarrassment|vermin)\b/.test(
       s,
     ) ||
     /\b(?:you|u)\s+have\s+the\s+(?:iq|brain|intelligence)\s+of\b/.test(s) ||
