@@ -147,3 +147,6 @@ Standardized UI icons in `public/icons.js` to uniform `stroke-width="1.6"`, reti
 
 ### Pass 4 · Copy
 Removed hardcoded team strings (`ballRow` `'India need'`, `app.js` new-match toast, `#status` title, `ask`/`chat` team labels) so `m.teams` drives every live state including 2024 Cricsheet (`South Africa` kit `#0B6E4F`) and tie/innings-break cases. Cleaned `public/index.html` footer to plain `"Jersey artwork: SVG Repo"`, flagged `UNVERIFIED` `NOTES.md` licence approval as a release blocker in `docs/requirements.md`, and updated stale `krikbuzz-helmets-v6` in `SUBMISSION.md` to `krikbuzz-jersey-v12`. Verified `35/35` match/presentation/deployment/Playwright tests and `npm run build`.
+
+### Pass 5 · Type
+Replaced `840 KB` unsubsetted TTFs (including DM Sans) with `87 KB` self-hosted SIL OFL Inter Latin WOFF2 (`400`, `500`, `600`, `700` preloaded above fold, `Inter Fallback` metrics, `server/index.mjs` `.woff2` MIME, `krikbuzz-type-v13` SW cache). Removed `#score` `-webkit-text-stroke` and small-label negative tracking, set `.brand` in Inter `700`, and established genuine weight separation (`700` striker vs `500` non-striker). Verified Devanagari fallback + `37/37` tests + `npm run build`, then removed old TTFs.

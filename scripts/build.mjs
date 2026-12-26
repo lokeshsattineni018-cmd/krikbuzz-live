@@ -52,8 +52,8 @@ const shippedPublic = readdirSync('public', { recursive: true }).filter(
   (p) => !/^lab-/.test(p) && !/(^|\/)\./.test(p),
 )
 for (const file of shippedPublic) {
-  if (/\.(?:ttf)$/i.test(file)) {
-    const family = file.includes('Inter') ? 'Inter' : file.includes('DMSans') ? 'DM Sans' : file
+  if (/\.(?:ttf|woff2)$/i.test(file)) {
+    const family = /inter/i.test(file) ? 'Inter' : /dmsans/i.test(file) ? 'DM Sans' : file
     assert.ok(credits.includes(family), `Shipped font missing from docs/credits.md: ${file}`)
   }
   if (/^assets\/|\.(?:webp|avif|png)$/i.test(file) || file === 'k.svg') {

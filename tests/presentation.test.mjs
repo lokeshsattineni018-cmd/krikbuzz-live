@@ -90,7 +90,7 @@ test('All six page routes and offline assets are locally served', async (t) => {
     assert.doesNotMatch(html, /undefined|\bNaN\b|\[object Object\]/)
   }
   const urls = Array.from(
-    file('sw.js').matchAll(/['"](\/[a-z0-9._/-]+\.(?:js|mjs|css|webp|avif|png|ttf|svg|webmanifest))['"]/gi),
+    file('sw.js').matchAll(/['"](\/[a-z0-9._/-]+\.(?:js|mjs|css|webp|avif|png|woff2|ttf|svg|webmanifest))['"]/gi),
     (v) => v[1],
   )
   assert.ok(urls.includes('/assets/helmets.webp'))

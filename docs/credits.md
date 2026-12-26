@@ -19,8 +19,7 @@ Every third-party library, font, dataset, and visual asset shipped by Krikbuzz L
 
 ## Typography & Original Visual Assets
 
-- **Inter** (`public/fonts/Inter_400Regular.ttf`, `public/fonts/Inter_700Bold.ttf`) — Copyright 2020 The Inter Project Authors (`https://github.com/rsms/inter`), SIL Open Font License 1.1 (`public/fonts/Inter-OFL.txt`).
-- **DM Sans** (`public/fonts/DMSans_400Regular.ttf`, `public/fonts/DMSans_700Bold.ttf`, `public/fonts/DMSans_700Bold_Italic.ttf`) — Copyright 2014 The DM Sans Project Authors (`https://github.com/googlefonts/dm-fonts`), SIL Open Font License 1.1 (`public/fonts/OFL.txt`).
+- **Inter** (`public/fonts/inter-latin-400-normal.woff2`, `public/fonts/inter-latin-500-normal.woff2`, `public/fonts/inter-latin-600-normal.woff2`, `public/fonts/inter-latin-700-normal.woff2`) — Copyright 2020 The Inter Project Authors (`https://github.com/rsms/inter`), SIL Open Font License 1.1 (`public/fonts/Inter-OFL.txt`).
 - **Team Helmets, Brand Icons & UI Artwork** (`public/assets/helmet-india-*.{avif,webp}`, `public/assets/helmet-aus-*.{avif,webp}`, `public/assets/helmets.webp`, `public/assets/gear.webp`, `public/assets/k192.png`, `public/assets/k512.png`, `public/k.svg`, `public/icons.js`) — First-party artwork and bespoke vector icons created for Krikbuzz Live.
 
 ## Match Data

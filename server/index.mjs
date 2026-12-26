@@ -17,6 +17,7 @@ const types = {
   '.js': 'text/javascript',
   '.mjs': 'text/javascript',
   '.ttf': 'font/ttf',
+  '.woff2': 'font/woff2',
   '.avif': 'image/avif',
   '.webp': 'image/webp',
   '.webmanifest': 'application/manifest+json',

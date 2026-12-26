@@ -1,4 +1,4 @@
-const version = 'krikbuzz-jersey-v12'
+const version = 'krikbuzz-type-v13'
 const files = [
   '/',
   '/app.js',
@@ -33,9 +33,10 @@ const files = [
   '/assets/helmet-aus-640.webp',
   '/assets/helmet-aus-991.webp',
   '/assets/gear.webp',
-  '/fonts/Inter_700Bold.ttf',
-  '/fonts/Inter_400Regular.ttf',
-  '/fonts/DMSans_700Bold.ttf',
+  '/fonts/inter-latin-400-normal.woff2',
+  '/fonts/inter-latin-500-normal.woff2',
+  '/fonts/inter-latin-600-normal.woff2',
+  '/fonts/inter-latin-700-normal.woff2',
 ]
 self.addEventListener('install', (e) =>
   e.waitUntil(
