@@ -36,3 +36,7 @@ Every third-party library, font, dataset, and visual asset shipped by Krikbuzz L
 - `pg` (`cloud/package.json`) — PostgreSQL client for serverless Neon storage (MIT License).
 - `node-llama-cpp` — Local GGUF model inference bindings for optional Qwen runtime (MIT License).
 - `tripilot-model-qwen` — Optional local Qwen model weight resolver package (MIT License).
+
+## Design Review Tooling (Not Shipped)
+
+- unslop skill by Damir Sokolovsky (@heydamir), CC BY 4.0, https://github.com/heydamir/unslop, commit 7b01aa91a3f0074dadc00d6d4b3d098ab12dcbfd, used as a design review tool.

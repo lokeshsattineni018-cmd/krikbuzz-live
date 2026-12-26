@@ -16,3 +16,4 @@ dist/
 
 /vercel-site/
 .vercel/
+.agents/skills/
