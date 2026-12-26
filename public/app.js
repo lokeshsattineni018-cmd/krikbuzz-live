@@ -597,6 +597,7 @@ window.visualViewport?.addEventListener('resize', () => {
 // Keep the actual composer node (and IME, caret and mobile keyboard) across live refreshes.
 function redraw(reset = false, follow = false) {
   if (!v.s) return
+  if (!profile.inert) updateProfileStats()
   let body
   /* dev-lab-start */
   if (v.path === '/lab/jerseys') {
@@ -922,6 +923,7 @@ document.addEventListener('visibilitychange', () => {
 })
 let dialogTrigger = null
 modal.addEventListener('close', () => {
+  if (!modal.open && $('.auth', modal)) modal.replaceChildren()
   const trigger = dialogTrigger
   dialogTrigger = null
   if (trigger?.isConnected) trigger.focus({ preventScroll: true })
@@ -939,24 +941,65 @@ function dialog(title, content) {
   if (!modal.querySelector('form')) modal.querySelector('[data-action="close"]')?.focus({ preventScroll: true })
 }
 function auth(create) {
-  dialog(
-    create ? 'Join Krikbuzz' : 'Sign in',
-    '<form class="auth" data-form="' +
-      (create ? 'signup' : 'login') +
-      '">' +
-      (create ? '<label>Name<input name="name" maxlength="40" autocomplete="name" required></label>' : '') +
-      '<label>Email<input name="email" type="email" autocomplete="email" required></label><label>Password<input name="password" type="password" minlength="8" maxlength="256" placeholder="At least 8 characters" autocomplete="' +
-      (create ? 'new-password' : 'current-password') +
-      '" required></label><p class="error" role="alert"></p>' +
-      '<button class="primary">' +
-      (create ? 'Create account' : 'Sign in') +
-      '</button><button type="button" class="link" data-action="' +
-      (create ? 'login' : 'signup') +
-      '">' +
-      (create ? 'Already registered? Sign in' : 'Create a fan account') +
-      '</button></form>',
-  )
+  const email = $('.auth [name=email]', modal)?.value || ''
+  const field = (name, label, attrs) => `<div class="auth-field">
+    <label for="auth-${name}">${label}</label>
+    <div><input id="auth-${name}" name="${name}" ${attrs} required aria-describedby="auth-${name}-error">
+      ${name === 'password' ? `<button type="button" data-action="reveal" aria-label="Show password"
+        aria-controls="auth-password" aria-pressed="false">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round">
+          <path d="M2 12Q12-3 22 12Q12 27 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="eye-slash" d="m4 4 16 16"/>
+        </svg></button>` : ''}
+    </div>
+    <small id="auth-${name}-error"></small>
+  </div>`
+  dialog(create ? 'Join Krikbuzz' : 'Welcome back', `
+    <form class="auth" data-form="${create ? 'signup' : 'login'}" novalidate>
+      <p>${create ? 'Make predictions and join the fan chat.' : 'Sign in to your Krikbuzz account.'}</p>
+      ${create ? field('name', 'Display name', 'autocomplete="name" maxlength="40"') : ''}
+      ${field('email', 'Email', 'type="email" autocomplete="email" autocapitalize="none" maxlength="254"')}
+      ${field('password', 'Password', `type="password" autocomplete="${create ? 'new-password' : 'current-password'}"
+        minlength="8" maxlength="256" placeholder="At least 8 characters"`)}
+      <p class="error" role="alert"></p>
+      <button class="primary" type="submit">${create ? 'Create account' : 'Sign in'}</button>
+      <div class="auth-switch">${create ? 'Already have an account?' : 'New to Krikbuzz?'}
+        <button type="button" data-action="${create ? 'login' : 'signup'}">${create ? 'Sign in' : 'Create account'}</button>
+      </div>
+    </form>`)
+  modal.insertAdjacentHTML('afterbegin', `<div class="auth-brand"><img src="/k.svg" width="27" height="27" alt="">krikbuzz
+    <img class="auth-helmet" src="/assets/helmet-india-160.webp" alt="" width="96" height="84"></div>`)
+  $('#auth-email').value = email
   modal.querySelector('input').focus()
+}
+
+function validateAuth(input) {
+  const value = input.value
+  let error = ''
+  if (input.name === 'name' && !value.trim()) error = 'Enter your display name.'
+  if (input.name === 'email' && (!input.validity.valid || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(value)))
+    error = 'Enter a valid email address.'
+  if (input.name === 'password' && value.length < 8) error = 'Use at least 8 characters.'
+  if (!error && !input.validity.valid) error = input.validationMessage
+  input.setAttribute('aria-invalid', String(Boolean(error)))
+  $('#' + input.id + '-error').textContent = error
+  return !error
+}
+modal.addEventListener('focusout', e => {
+  if (modal.open && e.target.matches('.auth input') && e.target.value) validateAuth(e.target)
+})
+modal.addEventListener('input', e => {
+  if (!e.target.matches('.auth input')) return
+  $('.error', e.target.form).textContent = ''
+  if (e.target.getAttribute('aria-invalid') === 'true') validateAuth(e.target)
+})
+function authPending(form, pending) {
+  const create = form.dataset.form === 'signup'
+  form.setAttribute('aria-busy', String(pending))
+  $('.auth-switch button', form).disabled = pending
+  $('.primary', form).textContent = pending
+    ? (create ? 'Creating account…' : 'Signing in…')
+    : (create ? 'Create account' : 'Sign in')
+  if (pending) $('.error', form).textContent = ''
 }
 function signed() {
   if (v.user) return true
@@ -971,14 +1014,33 @@ function closeProfile(restore = false) {
   accountButton.setAttribute('aria-expanded', 'false')
   if (restore) accountButton.focus({ preventScroll: true })
 }
+function updateProfileStats() {
+  const box = $('.profile-stats', profile)
+  if (!box || profile.inert) return
+  const standing = v.m?.leaderboard?.find(p => p.userId === v.user?.id)
+  box.hidden = !standing
+  if (!standing) return
+  const stats = [['Rank', '#' + standing.rank], ['Points', standing.points], ['Correct', standing.exact]]
+  const html = stats.map(([label, value]) => `<div><dt>${label}</dt><dd>${esc(value)}</dd></div>`).join('')
+  if (box.innerHTML !== html) box.innerHTML = html
+}
 function accountModal() {
   if (!signed()) return
   if (!profile.inert) return closeProfile(true)
-  profile.innerHTML = '<strong>' + esc(v.user.name) + '</strong><p>' + esc(v.user.email) + ' · ' +
-    esc(v.user.role) + '</p>' + (v.user.role === 'admin'
-      ? '<button data-action="simulate">Simulate next ball</button>' : '') +
-    '<button data-action="logout">Sign out</button>'
+  profile.innerHTML = `<div class="profile-id">
+    <span class="avatar" aria-hidden="true">${initials(v.user.name)}</span>
+    <div><strong>${esc(v.user.name)}</strong><small>${esc(v.user.email)}</small></div></div>
+    <dl class="profile-stats" hidden></dl>
+    <div class="profile-actions">
+      ${v.user.role === 'admin' ? `<button data-action="simulate">${icon('ball')}Simulate next ball</button>` : ''}
+      <button data-action="logout">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5m-1-8h12m-5-5 5 5-5 5"/></svg>
+        Sign out</button>
+      <small>${esc(v.user.role)}</small>
+    </div>`
   profile.inert = false
+  updateProfileStats()
   accountButton.setAttribute('aria-expanded', 'true')
   profile.querySelector('button').focus({ preventScroll: true })
 }
@@ -1287,6 +1349,14 @@ async function click(b) {
   const data = b.dataset
   if (data.action === 'close') return modal.close()
   if (data.action === 'account') return accountModal()
+  if (data.action === 'reveal') {
+    const password = $('#auth-password')
+    const reveal = password.type === 'password'
+    password.type = reveal ? 'text' : 'password'
+    b.setAttribute('aria-pressed', String(reveal))
+    b.setAttribute('aria-label', reveal ? 'Hide password' : 'Show password')
+    return
+  }
   if (data.action === 'signup' || data.action === 'login') return auth(data.action === 'signup')
   if (!v.m) throw Error('Waiting for match data.')
   if (data.replay) return replay(+data.replay, b)
@@ -1540,6 +1610,11 @@ document.addEventListener('submit', async (e) => {
   if (kind === 'ask') return ask($('#draft').value)
   if (kind === 'chat' && !signed()) return
   if (btn.disabled) return
+  if (f.matches('.auth')) {
+    const invalid = [...$$('input', f)].filter(input => !validateAuth(input))
+    if (invalid.length) return invalid[0].focus()
+    authPending(f, true)
+  }
   btn.disabled = true
   try {
     if (kind === 'chat') {
@@ -1559,7 +1634,7 @@ document.addEventListener('submit', async (e) => {
       v.user = reply.user
       account()
       modal.close()
-      toast('Signed in as ' + v.user.name)
+      toast((kind === 'signup' ? 'Account created. Welcome, ' : 'Signed in as ') + v.user.name)
       await sync()
     }
   } catch (err) {
@@ -1567,6 +1642,7 @@ document.addEventListener('submit', async (e) => {
     else if (f.querySelector('.error')) f.querySelector('.error').textContent = err.message
     else toast(err.message)
   } finally {
+    if (f.matches('.auth')) authPending(f, false)
     btn.disabled = false
     v.busy[current] = false
   }
