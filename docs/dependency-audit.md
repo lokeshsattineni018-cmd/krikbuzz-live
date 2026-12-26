@@ -35,3 +35,11 @@ npm run test:docker
 ```
 
 If any check fails, keep the earlier release separate and record the error. The registry audit also runs as an independent CI job.
+
+## 26 December 2026 • release verification
+
+[GitHub Actions run 51905526895](https://github.com/lokeshsattineni018-cmd/krikbuzz-live/actions/runs/51905526895) succeeded on 287e896. The [dependency review job](https://github.com/lokeshsattineni018-cmd/krikbuzz-live/actions/runs/51905526895/job/160478618822) reported zero vulnerabilities in both root and cloud audits. The [Node job](https://github.com/lokeshsattineni018-cmd/krikbuzz-live/actions/runs/51905526895/job/160478618536) reported 80/80 overall and a separate overlapping contract pass of ten with one PostgreSQL skip. The integration ran with the full suite. No local QA commits were published.
+
+Both isolated Mac npm audit requests returned ENOTFOUND for registry.npmjs.org before supplying an advisory list. No new registry result or dependency change is claimed. Rerun npm audit and npm audit --prefix cloud on a connected machine. The earlier tar override remains in place.
+
+The root .env is ignored and has no path in local Git history. Only .env.example is tracked. A filename-only scan of the 20 tracked browser assets found no Gemini key pattern, database URL variable, admin password variable or private key header. This limited check does not cover hosted responses, build settings or every possible secret. Local tests reject privilege assignment and expired sessions. The terminal had no operator login variables set for the run. Production administrator provisioning and variable removal require owner inspection.

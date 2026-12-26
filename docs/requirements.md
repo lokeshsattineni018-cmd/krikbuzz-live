@@ -204,3 +204,5 @@ These suites overlap. The default Mac Ask and moderation regression sets used de
 - [~] Public HTTP and WSS. The supplied generated address opened Vercel login. The previous domain rendered a 404 page for health. Terminal probes stopped at DNS. Neither host passed anonymous access.
 - [x] Local M6 extended gate. See docs/ai-results.md for 100 CPU commentary lines and 40 pinned Ask cases. Public provider checks remain unrun.
 - [x] M5 local 49+30 label tests, quotas, storage and live subscribers. See docs/moderation-results.md for the four initial misses. No hosted run.
+- [ ] A1, M7 and B1–B3 live acceptance awaits docs/manual-checks.md on real devices.
+- [x] Base CI and registry evidence for 287e896 linked in docs/dependency-audit.md. New local commits still require CI.
