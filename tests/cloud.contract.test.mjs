@@ -8,7 +8,7 @@ import { client, account, pick } from './support/api.mjs'
 import { listen } from './support/app.mjs'
 import { check } from '../scripts/post-deploy.mjs'
 import { measure } from '../scripts/load-test.mjs'
-import { ballInterval, initial, project, retune, timeline } from '../cloud/match.mjs'
+import { activeInterval, ballInterval, initial, project, retune, timeline } from '../cloud/match.mjs'
 import { seedAdmin } from '../scripts/seed-admin.mjs'
 import { connect } from '../cloud/postgres.mjs'
 
@@ -129,6 +129,87 @@ test(
     assert.equal(r.state[id], 8)
     assert.equal((await repo.read(r.revision)).state, null)
     await check((await launch(t, repo)).url, () => {})
+  },
+)
+
+test(
+  'PostgreSQL retunes legacy 2500 ms state to BALL_MS=2000 idempotently without shifting history',
+  { skip: !process.env.KB_TEST_POSTGRES },
+  async (t) => {
+    const dbUrl = new URL(process.env.KB_TEST_POSTGRES)
+    assert.ok(['localhost', '127.0.0.1'].includes(dbUrl.hostname))
+    const repo = await connect(process.env.KB_TEST_POSTGRES)
+    t.after(() => repo.close())
+
+    const priorBallMs = process.env.BALL_MS
+    t.after(() => {
+      if (priorBallMs === undefined) delete process.env.BALL_MS
+      else process.env.BALL_MS = priorBallMs
+    })
+
+    await repo.read()
+    const backup = structuredClone((await repo.read()).state)
+    try {
+      await repo.write((state, ms) => {
+        const legacy = initial(ms, 2500)
+        for (const s of legacy.segments) delete s.interval
+        legacy.interval = 2500
+        for (const k of Object.keys(state)) delete state[k]
+        Object.assign(state, legacy)
+      })
+      const seeded = await repo.read()
+      assert.equal(seeded.state.interval, 2500)
+      assert.equal(seeded.state.segments.length, 1)
+      assert.equal('interval' in seeded.state.segments[0], false)
+
+      const beforeClock = timeline(seeded.state, seeded.now)
+      const beforeHead = beforeClock.head()
+      const beforeHistory = beforeClock.history(0, 500)
+
+      process.env.BALL_MS = '2000'
+      let retuneNow, currentAtRetune
+      const changed = await repo.write((state, ms) => {
+        retuneNow = ms
+        currentAtRetune = timeline(state, ms).head()
+        return retune(state, ms, ballInterval())
+      })
+      assert.equal(changed, true)
+
+      const after = await repo.read()
+      assert.equal(after.state.interval, 2000)
+      assert.equal(activeInterval(after.state), 2000)
+      assert.equal(after.state.segments.length, 2)
+      assert.deepEqual(after.state.segments[0], { ...seeded.state.segments[0], interval: 2500 })
+      assert.deepEqual(after.state.segments[1], {
+        seq: currentAtRetune.seq,
+        ts: currentAtRetune.ts,
+        interval: 2000,
+      })
+
+      const afterClock = timeline(after.state, retuneNow)
+      assert.equal(afterClock.head().seq, beforeHead.seq)
+      assert.equal(afterClock.head().seq, currentAtRetune.seq)
+      assert.deepEqual(afterClock.history(0, 500), beforeHistory)
+
+      assert.equal(timeline(after.state, currentAtRetune.ts + 1999).head().seq, currentAtRetune.seq)
+      const next1 = timeline(after.state, currentAtRetune.ts + 2000).head()
+      const next2 = timeline(after.state, currentAtRetune.ts + 4000).head()
+      assert.equal(next1.seq, currentAtRetune.seq + 1)
+      assert.equal(next1.ts - currentAtRetune.ts, 2000)
+      assert.equal(next2.seq, currentAtRetune.seq + 2)
+      assert.equal(next2.ts - next1.ts, 2000)
+
+      const second = await repo.write((state, ms) => retune(state, ms, ballInterval()))
+      assert.equal(second, false)
+      const afterSecond = await repo.read()
+      assert.equal(afterSecond.state.segments.length, 2)
+      assert.deepEqual(afterSecond.state.segments, after.state.segments)
+    } finally {
+      await repo.write((state) => {
+        for (const k of Object.keys(state)) delete state[k]
+        Object.assign(state, backup)
+      })
+    }
   },
 )
 
