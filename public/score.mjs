@@ -137,3 +137,78 @@ export function partnership(side) {
     balls: stand.reduce((sum, d) => sum + Number(legal(d)), 0),
   }
 }
+
+// Fixed left/right crease slots derived purely from deliveries up to `seq` (supports demo and raw Cricsheet shapes).
+export function deriveSlots(deliveries, opts = {}) {
+  const raw = Array.isArray(deliveries) ? deliveries : []
+  const filtered = opts.innings != null ? raw.filter((d) => d.innings === opts.innings) : raw
+  const ds = opts.seq != null ? filtered.filter((d) => (d.seq ?? 0) <= opts.seq) : filtered
+  const slots = [null, null]
+  let lastDismissedSlot = null
+  let legalBalls = 0
+  let wickets = 0
+  let last = null
+
+  for (const d of ds) {
+    last = d
+    const x = d.extras || {}
+    const wd = x.wide ?? x.wides ?? 0
+    const nb = x.noBall ?? x.noballs ?? 0
+    if (!wd && !nb) legalBalls++
+
+    const b1 = d.batter || null
+    const rawNon = d.nonStriker ?? d.non_striker ?? null
+    const b2 = rawNon && rawNon !== b1 ? rawNon : null
+
+    if (b1 && !slots.includes(b1)) {
+      if (slots[0] === null) slots[0] = b1
+      else if (slots[1] === null) slots[1] = b1
+      else if (b2 && slots.includes(b2)) slots[slots[0] === b2 ? 1 : 0] = b1
+      else slots[0] = b1
+    }
+
+    if (b2 && !slots.includes(b2)) {
+      if (slots[1] === null) slots[1] = b2
+      else if (slots[0] === null) slots[0] = b2
+      else if (b1 && slots.includes(b1)) slots[slots[0] === b1 ? 1 : 0] = b2
+      else slots[1] = b2
+    }
+
+    lastDismissedSlot = null
+    const outName = d.wicket?.player ?? d.wickets?.[0]?.player_out ?? null
+    if (outName) {
+      wickets++
+      const idx = slots.indexOf(outName)
+      if (idx !== -1) {
+        slots[idx] = null
+        lastDismissedSlot = idx
+      }
+    }
+  }
+
+  let nextStriker = null
+  let overEnded = false
+  if (last) {
+    const lx = last.extras || {}
+    const wd = lx.wide ?? lx.wides ?? 0
+    const nb = lx.noBall ?? lx.noballs ?? 0
+    const bye = lx.bye ?? lx.byes ?? 0
+    const lb = lx.legBye ?? lx.legbyes ?? 0
+    const bat = last.bat ?? last.runs?.batter ?? 0
+    overEnded = !wd && !nb && legalBalls > 0 && legalBalls % 6 === 0
+    const crossed = (bat + bye + lb + Math.max(0, wd - 1)) % 2 === 1
+    const non = last.nonStriker ?? last.non_striker ?? null
+    const outName = last.wicket?.player ?? last.wickets?.[0]?.player_out ?? null
+    const candidate = crossed !== overEnded ? non : last.batter
+    nextStriker = candidate && candidate !== outName ? candidate : null
+  }
+
+  return {
+    slots,
+    striker: nextStriker,
+    lastDismissedSlot,
+    overEnded,
+    legalBalls,
+    wickets,
+  }
+}

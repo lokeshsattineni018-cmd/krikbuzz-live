@@ -5,6 +5,10 @@ import {
   nav,
   hero,
   strip,
+  stripData,
+  renderStripRow,
+  renderOverSegment,
+  latestBallAnnouncement,
   view,
   initials,
   pickState,
@@ -75,7 +79,12 @@ let last = 0,
   countdownTimer,
   wsOpenedAt = 0,
   replayTrigger = null,
-  lastReplayKey = ''
+  lastReplayKey = '',
+  stripCycle = null,
+  stripInnings = null,
+  lastAnnouncedSeq = 0,
+  userScrolledOver = false,
+  programmaticOverScroll = false
 const motion = () => !matchMedia('(prefers-reduced-motion: reduce)').matches
 $('#desktop').innerHTML = nav(false)
 $('#bottom').innerHTML = nav(true)
@@ -154,6 +163,219 @@ function route(p, replace = false) {
   askExample()
 }
 let flightFrame
+function bindOverTrack() {
+  const track = $('#strip .over-track')
+  if (!track || track.dataset.bound) return
+  track.dataset.bound = '1'
+  track.addEventListener(
+    'scroll',
+    () => {
+      if (programmaticOverScroll) return
+      const maxScroll = Math.max(0, track.scrollWidth - track.clientWidth)
+      const atEnd = maxScroll <= 2 || track.scrollLeft >= maxScroll - 20
+      userScrolledOver = !atEnd
+      const btn = $('#strip .over-latest')
+      if (btn) btn.hidden = atEnd
+    },
+    { passive: true },
+  )
+  track.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowRight') {
+      e.preventDefault()
+      track.scrollBy({ left: 160, behavior: motion() ? 'smooth' : 'auto' })
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault()
+      track.scrollBy({ left: -160, behavior: motion() ? 'smooth' : 'auto' })
+    } else if (e.key === 'End') {
+      e.preventDefault()
+      scrollOverToLatest(track)
+    }
+  })
+}
+function scrollOverToLatest(track, instant = false) {
+  if (!track) return
+  const want = Math.max(0, track.scrollWidth - track.clientWidth)
+  userScrolledOver = false
+  const btn = $('#strip .over-latest')
+  if (btn) btn.hidden = true
+  if (Math.abs(track.scrollLeft - want) < 2) return
+  programmaticOverScroll = true
+  if (!instant && motion()) {
+    track.scrollTo({ left: want, behavior: 'smooth' })
+    setTimeout(() => {
+      track.scrollLeft = want
+      programmaticOverScroll = false
+    }, 260)
+  } else {
+    track.scrollLeft = want
+    requestAnimationFrame(() => {
+      track.scrollLeft = Math.max(0, track.scrollWidth - track.clientWidth)
+      programmaticOverScroll = false
+    })
+  }
+}
+function syncStrip() {
+  const host = $('#strip')
+  const data = stripData(v.s, v.m)
+  if (!data) {
+    host.innerHTML = ''
+    host.hidden = true
+    stripInnings = null
+    return
+  }
+  host.hidden = false
+  const cycle = v.m?.cycle ?? 0
+  const rowEl = $('.strip-row', host)
+  const track = $('.over-track', host)
+  if (!rowEl || !track || stripCycle !== cycle || stripInnings !== data.inningsIdx) {
+    host.innerHTML = strip(v.s, v.m)
+    stripCycle = cycle
+    stripInnings = data.inningsIdx
+    lastAnnouncedSeq = data.latestSeq
+    userScrolledOver = false
+    bindOverTrack()
+    scrollOverToLatest($('.over-track', host), true)
+    document.fonts?.ready?.then(() => {
+      if (!userScrolledOver && stripInnings === data.inningsIdx) {
+        scrollOverToLatest($('.over-track', host), true)
+      }
+    })
+    return
+  }
+
+  // Preserve player-slot DOM nodes whenever the same batter/bowler remains in that slot so marker transitions stay smooth.
+  const active = document.activeElement
+  const focusedSlot = active?.closest?.('.player-slot')
+  const focusedType = focusedSlot ? focusedSlot.dataset.slot || focusedSlot.dataset.role : null
+
+  const tmp = document.createElement('div')
+  tmp.innerHTML = renderStripRow(data)
+  const nextBatters = tmp.querySelector('.strip-batters')
+  const curBatters = rowEl.querySelector('.strip-batters')
+  const nextSlots = [...(nextBatters?.children || [])]
+  const curSlots = [...(curBatters?.children || [])]
+  const sameBatterOrder =
+    curSlots.length === nextSlots.length &&
+    curSlots.every((el, idx) => {
+      const nx = nextSlots[idx]
+      if (el.className.split(' ')[0] !== nx.className.split(' ')[0]) return false
+      if (el.dataset.slot !== nx.dataset.slot) return false
+      return (el.dataset.playerId || '') === (nx.dataset.playerId || '')
+    })
+  if (sameBatterOrder && curBatters && nextBatters) {
+    for (let i = 0; i < curSlots.length; i++) {
+      const el = curSlots[i],
+        nx = nextSlots[i]
+      if (!el.matches('.player-slot')) continue
+      const wasStriker = el.classList.contains('is-striker')
+      const nowStriker = nx.classList.contains('is-striker')
+      if (wasStriker !== nowStriker) {
+        el.classList.toggle('is-striker', nowStriker)
+        el.dataset.role = nx.dataset.role || el.dataset.role
+        const curSr = el.querySelector('.sr-only')
+        if (nowStriker && !curSr) {
+          const sr = document.createElement('span')
+          sr.className = 'sr-only'
+          sr.textContent = 'On strike'
+          el.append(sr)
+        } else if (!nowStriker && curSr) {
+          curSr.remove()
+        }
+      }
+      const rEl = el.querySelector('.slot-runs'),
+        nr = nx.querySelector('.slot-runs')
+      if (rEl && nr && rEl.textContent !== nr.textContent) rEl.textContent = nr.textContent
+      const bEl = el.querySelector('.slot-balls'),
+        nb = nx.querySelector('.slot-balls')
+      if (bEl && nb && bEl.textContent !== nb.textContent) bEl.textContent = nb.textContent
+    }
+  } else if (curBatters && nextBatters) {
+    curBatters.replaceWith(nextBatters)
+  }
+
+  const nextBowler = tmp.querySelector('.bowl-slot')
+  const curBowler = rowEl.querySelector('.bowl-slot')
+  if (nextBowler && curBowler && curBowler.dataset.playerId === nextBowler.dataset.playerId) {
+    const rEl = curBowler.querySelector('.slot-runs'),
+      nr = nextBowler.querySelector('.slot-runs')
+    if (rEl && nr && rEl.textContent !== nr.textContent) rEl.textContent = nr.textContent
+    const bEl = curBowler.querySelector('.slot-balls'),
+      nb = nextBowler.querySelector('.slot-balls')
+    if (bEl && nb && bEl.textContent !== nb.textContent) bEl.textContent = nb.textContent
+  } else if (nextBowler && curBowler) {
+    curBowler.replaceWith(nextBowler)
+  } else if (nextBowler && !curBowler) {
+    rowEl.append(nextBowler)
+  } else if (!nextBowler && curBowler) {
+    curBowler.remove()
+  }
+
+  const metaEl = $('.strip-meta-line', host)
+  if (metaEl) {
+    metaEl.innerHTML =
+      '<span><b>P’ship:</b> ' +
+      data.stand.runs +
+      ' (' +
+      data.stand.balls +
+      ')</span>' +
+      '<span><b>Last Wkt:</b> ' +
+      esc(data.lastWkt) +
+      '</span>'
+  }
+
+  // Never rebuild already-finished over segments so their DOM nodes and geometry remain locked.
+  for (const ov of data.overs) {
+    const existing = track.querySelector('.over-seg[data-over="' + ov.number + '"]')
+    const shouldHaveCur = ov.deliveries.some((d) => d.seq === data.latestSeq)
+    if (
+      existing &&
+      existing.dataset.done === (ov.done ? '1' : '0') &&
+      existing.dataset.overTotal === String(ov.runs) &&
+      existing.dataset.overCount === String(ov.deliveries.length)
+    ) {
+      if (!shouldHaveCur) {
+        for (const c of existing.querySelectorAll('.over-chip.is-current')) {
+          c.classList.remove('is-current')
+          c.removeAttribute('aria-current')
+        }
+        continue
+      }
+      if (existing.querySelector('.over-chip.is-current')) continue
+    }
+    const segTmp = document.createElement('div')
+    segTmp.innerHTML = renderOverSegment(ov, data.latestSeq)
+    const nextSeg = segTmp.firstElementChild
+    if (existing) existing.replaceWith(nextSeg)
+    else track.append(nextSeg)
+  }
+  const maxOverNo = data.overs.at(-1)?.number || 0
+  for (const el of [...track.querySelectorAll('.over-seg')]) {
+    if (Number(el.dataset.over) > maxOverNo) el.remove()
+  }
+
+  const replayBtn = $('.replay', host)
+  if (replayBtn && data.last) replayBtn.dataset.replay = String(data.last.seq)
+
+  const liveEl = $('#over-live', host)
+  if (liveEl && data.latestSeq !== lastAnnouncedSeq) {
+    lastAnnouncedSeq = data.latestSeq
+    liveEl.textContent = latestBallAnnouncement(v.s)
+  }
+
+  if (focusedType) {
+    const twin =
+      rowEl.querySelector('.player-slot[data-slot="' + focusedType + '"]') ||
+      rowEl.querySelector('.player-slot[data-role="' + focusedType + '"]')
+    if (twin && document.activeElement !== twin) twin.focus({ preventScroll: true })
+  }
+
+  if (!userScrolledOver) {
+    const lastSeg = track.querySelector('.over-seg:last-of-type')
+    if (lastSeg && lastSeg.offsetLeft + lastSeg.offsetWidth > track.scrollLeft + track.clientWidth - 2) {
+      scrollOverToLatest(track, true)
+    }
+  }
+}
 function score(animate = false) {
   const fields = hero(v.s)
   const prev = $('#score').textContent
@@ -165,10 +387,9 @@ function score(animate = false) {
         esc(val.split(' ')[0]) + ' <span class="over-label">ov</span><span class="overs-label">overs</span>'
     else el.textContent = val
   }
-  const replayFocused = $('#strip').contains(document.activeElement)
-  $('#strip').innerHTML = strip(v.s, v.m)
+  const replayFocused = $('#strip .replay')?.contains(document.activeElement)
+  syncStrip()
   if (replayFocused) $('#strip .replay')?.focus({ preventScroll: true })
-  $('#strip').hidden = !v.s.active.current
   $('#status').title = 'Simulated T20 · demo'
   $('#status').textContent = online ? (v.s.done ? 'Final' : 'Live') : 'Offline'
   if (animate && motion()) {
@@ -181,7 +402,7 @@ function score(animate = false) {
         { duration: 380, easing: 'ease-out' },
       )
     const d = v.m.deliveries.at(-1)
-    const chips = $$('#strip .chip:not(.empty)')
+    const chips = $$('#strip .over-chip:not(.is-empty)')
     chips[chips.length - 1]?.animate(
       [
         { transform: 'translateY(3px) scale(.8)', opacity: 0.5 },
@@ -911,6 +1132,9 @@ async function click(b) {
       v.filter = data.filter || 'all'
       v.shown = 12
       break
+    case 'over-latest':
+      scrollOverToLatest($('#strip .over-track'))
+      return
     case 'replay-live':
       return closeReplay()
     case 'replay-prev': {

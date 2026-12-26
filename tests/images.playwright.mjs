@@ -1,10 +1,37 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createRequire } from 'node:module'
-import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
 import { start } from '../server/index.mjs'
+
+const demoFixture = JSON.parse(readFileSync(new URL('../src/match.json', import.meta.url), 'utf8'))
+const cricFixture = JSON.parse(readFileSync(new URL('./fixtures/1415755.json', import.meta.url), 'utf8'))
+const cricExtraKeys = { wides: 'wide', noballs: 'noBall', byes: 'bye', legbyes: 'legBye' }
+
+function buildReplayBook(startSeq = 75) {
+  const deliveries = []
+  for (const [i, innings] of cricFixture.innings.entries()) {
+    for (const over of innings.overs) {
+      for (const b of over.deliveries) {
+        const extras = {}
+        for (const [name, n] of Object.entries(b.extras ?? {})) extras[cricExtraKeys[name]] = n
+        const out = b.wickets?.[0]
+        deliveries.push({
+          innings: i + 1,
+          batter: b.batter,
+          bowler: b.bowler,
+          nonStriker: b.non_striker,
+          bat: b.runs.batter,
+          extras,
+          wicket: out ? { player: out.player_out, kind: out.kind } : null,
+        })
+      }
+    }
+  }
+  return { overs: 20, start: startSeq, teams: cricFixture.innings.map((i) => ({ name: i.team })), deliveries }
+}
 
 function loadPlaywright() {
   const req = createRequire(import.meta.url)
@@ -30,7 +57,7 @@ function intersects(a, b) {
 }
 
 test(
-  'Overview hero, helmets, 96px jerseys, 44px chips, Player Sheet, toast & /lab/jerseys hold up at 1x/2x/3x across 320/390/768/1280',
+  'Overview hero, helmets, inline 52px/48px jerseys, persistent over strip, Player Sheet, toast & /lab/jerseys hold up at 1x/2x/3x across 320/390/768/1280',
   { timeout: 60000 },
   async (t) => {
     const app = await start({
@@ -87,7 +114,7 @@ test(
       })
 
       await page.goto(baseUrl + '/', { waitUntil: 'networkidle' })
-      await page.waitForSelector('.player-card svg.player-jersey')
+      await page.waitForSelector('#strip .player-slot svg.row-jersey')
 
       assert.equal(failedUrls.length, 0, `HTTP errors at ${width}px@${dpr}x: ${JSON.stringify(failedUrls)}`)
 
@@ -108,24 +135,39 @@ test(
         const chase = rectOf('#chase')
         const indiaH = rectOf('.helmet.india img')
         const ausH = rectOf('.helmet.australia img')
-        const cards = [...document.querySelectorAll('#strip .player-card')].map((c) => {
-          const svg = c.querySelector('svg.player-jersey')
+        const battersBox = rectOf('#strip .strip-batters')
+        const bowlBox = rectOf('#strip .bowl-slot')
+        const slots = [...document.querySelectorAll('#strip .player-slot')].map((c) => {
+          const svg = c.querySelector('svg.row-jersey')
           const cr = c.getBoundingClientRect()
           const sr = svg?.getBoundingClientRect()
           return {
             top: cr.top,
             left: cr.left,
             right: cr.right,
+            bottom: cr.bottom,
             svgW: sr?.width || 0,
             svgH: sr?.height || 0,
             viewBox: svg?.getAttribute('viewBox'),
             label: svg?.getAttribute('aria-label'),
+            bg: getComputedStyle(c).backgroundColor,
           }
         })
-        const overChips = [...document.querySelectorAll('#strip .over .chip')].map((ch) => {
+        const track = document.querySelector('#strip .over-track')
+        const trackRect = track?.getBoundingClientRect()?.toJSON() || null
+        const segs = [...document.querySelectorAll('#strip .over-seg')].map((seg) => ({
+          over: seg.dataset.over,
+          done: seg.dataset.done,
+          ariaLabel: seg.getAttribute('aria-label'),
+          top: seg.getBoundingClientRect().top,
+          height: seg.getBoundingClientRect().height,
+        }))
+        const activeChips = [...document.querySelectorAll('#strip .over-seg.is-active .over-chip')].map((ch) => {
           const r = ch.getBoundingClientRect()
           return { text: ch.textContent, w: r.width, h: r.height, top: r.top, right: r.right }
         })
+        const rowText = document.querySelector('#strip .strip-row')?.innerText || ''
+        const metaText = document.querySelector('#strip .strip-meta-line')?.innerText || ''
         const allIds = [...document.querySelectorAll('[id]')].map((e) => e.id)
         const docOverflow = document.documentElement.scrollWidth - window.innerWidth
 
@@ -144,10 +186,18 @@ test(
           chase,
           indiaH,
           ausH,
+          battersBox,
+          bowlBox,
           headerAfter,
           teamsAfter,
-          cards,
-          overChips,
+          slots,
+          trackRole: track?.getAttribute('role'),
+          trackRect,
+          trackOverflowY: track ? track.scrollHeight - track.clientHeight : 0,
+          segs,
+          activeChips,
+          rowText,
+          metaText,
           uniqueIds: new Set(allIds).size === allIds.length,
           dupIds: allIds.filter((id, i) => allIds.indexOf(id) !== i),
           docOverflow,
@@ -174,46 +224,41 @@ test(
         }
       }
 
-      // Three player cards with 96px jerseys
-      assert.equal(metrics.cards.length, 3, `Expected 3 player cards at ${width}px`)
-      for (const c of metrics.cards) {
-        assert.equal(c.svgW, 96, `Expected 96px jersey width at ${width}px`)
-        assert.equal(c.svgH, 96, `Expected 96px jersey height at ${width}px`)
+      // Inline player row: 3 borderless slots (2 batters + bowler), 52px desktop/tablet, 48px small phone
+      assert.equal(metrics.slots.length, 3, `Expected 3 inline player slots at ${width}px`)
+      const expectedJersey = width <= 480 ? 48 : 52
+      for (const c of metrics.slots) {
+        assert.equal(c.svgW, expectedJersey, `Expected ${expectedJersey}px jersey width at ${width}px`)
+        assert.equal(c.svgH, expectedJersey, `Expected ${expectedJersey}px jersey height at ${width}px`)
         assert.equal(c.viewBox, '0 0 58 58')
         assert.match(c.label, /^Jersey for .+, (India|Australia), number \d+$/)
       }
       if (width >= 1200) {
         assert.ok(
-          Math.abs(metrics.cards[0].top - metrics.cards[1].top) < 4 &&
-            Math.abs(metrics.cards[1].top - metrics.cards[2].top) < 4,
-          `Desktop 3 player cards must sit on one row at ${width}px`,
+          Math.abs(metrics.slots[0].top - metrics.slots[2].top) < 6,
+          `Desktop inline players must sit on one row at ${width}px`,
         )
+        const bowlGap = metrics.bowlBox.left - metrics.battersBox.right
+        assert.ok(bowlGap >= 30 && bowlGap <= 34, `Expected ~32px gap before bowler at ${width}px, got ${bowlGap}`)
+      } else if (width <= 768) {
+        assert.ok(metrics.slots[2].top >= metrics.slots[0].bottom - 4, `Phone/tablet bowler must wrap cleanly below batters at ${width}px`)
       }
+      assert.match(metrics.metaText, /P’ship:[\s\S]*Last Wkt:/)
+      assert.doesNotMatch(metrics.rowText, /Dots|Econ|Last 3|\b4s\b|\b6s\b|\bSR\b/)
 
-      // This Over 44px chips & wrap without horizontal overflow on small phones
-      assert.ok(metrics.overChips.length >= 6, `Expected This Over chips at ${width}px`)
-      for (const ch of metrics.overChips) {
-        assert.ok(ch.w >= 43 && ch.h >= 43, `Expected >=44px chip at ${width}px, got ${ch.w}x${ch.h}`)
-        assert.ok(ch.right <= width, `Chip overflows right edge at ${width}px`)
+      // Persistent over strip with accessible list semantics and crisp circular chips
+      assert.equal(metrics.trackRole, 'list')
+      assert.ok(metrics.segs.length >= 2, `Expected completed + current over segments at ${width}px`)
+      assert.match(metrics.segs[0].ariaLabel, /^Over 1:/)
+      assert.ok(metrics.activeChips.length >= 6, `Expected 6 fixed over chips at ${width}px`)
+      const expectedChip = width <= 480 ? 28 : 32
+      for (const ch of metrics.activeChips) {
+        assert.ok(Math.abs(ch.w - expectedChip) <= 3 && Math.abs(ch.h - expectedChip) <= 3, `Expected ~${expectedChip}px chip at ${width}px, got ${ch.w}x${ch.h}`)
+        assert.ok(ch.right <= width, `Active chip overflows viewport at ${width}px`)
       }
       if (width === 320) {
-        const wrapCheck = await page.evaluate(() => {
-          const chips = document.querySelector('#strip .over .chips')
-          const span = document.createElement('span')
-          span.className = 'chip extra'
-          span.textContent = '1wd'
-          chips.append(span)
-          const list = [...chips.querySelectorAll('.chip')]
-          const overflow = document.documentElement.scrollWidth - window.innerWidth
-          return {
-            wrapped: list.at(-1).getBoundingClientRect().top > list[0].getBoundingClientRect().top,
-            overflow,
-            flexWrap: getComputedStyle(chips).flexWrap,
-          }
-        })
-        assert.equal(wrapCheck.flexWrap, 'wrap')
-        assert.equal(wrapCheck.wrapped, true, 'Extra deliveries must wrap onto the next row at 320px')
-        assert.ok(wrapCheck.overflow <= 0, `Extra delivery caused horizontal overflow: ${wrapCheck.overflow}`)
+        assert.ok(metrics.trackRect.height >= 47 && metrics.trackRect.height <= 49)
+        assert.ok(metrics.trackOverflowY <= 2)
       }
 
       // Scorecard navigation check (0 dup IDs, no overflow, all 56px jerseys render cleanly)
@@ -225,13 +270,13 @@ test(
       await ctx.close()
     }
 
-    // Player Sheet (160px jersey, semantic tables, per-over chart, focus trap, Escape, focus restore)
+    // Player Sheet (160px jersey, semantic tables including 4s/6s/SR, per-over chart, focus trap, Escape, focus restore)
     const sheetCtx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 2 })
     const sheetPage = await sheetCtx.newPage()
     await sheetPage.goto(baseUrl + '/', { waitUntil: 'networkidle' })
-    await sheetPage.waitForSelector('#strip .player-card')
-    await sheetPage.locator('#strip .player-card').first().focus()
-    await sheetPage.locator('#strip .player-card').first().click()
+    await sheetPage.waitForSelector('#strip .player-slot')
+    await sheetPage.locator('#strip .player-slot').first().focus()
+    await sheetPage.locator('#strip .player-slot').first().click()
     await sheetPage.waitForSelector('dialog#dialog[open] .player-sheet')
     const sheetCheck = await sheetPage.evaluate(() => {
       const d = document.querySelector('#dialog')
@@ -260,10 +305,10 @@ test(
     await sheetPage.keyboard.press('Escape')
     const restored = await sheetPage.evaluate(() => ({
       open: document.querySelector('#dialog').open,
-      isFirstCard: document.activeElement === document.querySelector('#strip .player-card'),
+      isFirstSlot: document.activeElement === document.querySelector('#strip .player-slot'),
     }))
     assert.equal(restored.open, false)
-    assert.equal(restored.isFirstCard, true, 'Closing Player Sheet must restore focus to triggering card')
+    assert.equal(restored.isFirstSlot, true, 'Closing Player Sheet must restore focus to triggering slot')
 
     // Toast non-overlapping & reduced-motion check
     const toastLayout = await sheetPage.evaluate(() => {
@@ -307,7 +352,7 @@ test(
 )
 
 test(
-  'Borderless surfaces, Last 3 chips, WCAG text/control contrast, keyboard focus rings, and forced-colors mode',
+  'Borderless low-colour surfaces, neutral pills, persistent over chips, AA contrast, keyboard focus rings, and forced-colors',
   { timeout: 60000 },
   async (t) => {
     const app = await start({
@@ -379,7 +424,9 @@ test(
         }
 
         const textFailures = []
-        for (const el of document.querySelectorAll('h1, h2, h3, p, b, strong, small, a, button, th, td, em, .chip, .r-chip')) {
+        for (const el of document.querySelectorAll(
+          'h1, h2, h3, p, b, strong, small, span, a, button, th, td, em, .chip, .over-chip, .r-chip',
+        )) {
           if (!isVisible(el)) continue
           const txt = [...el.childNodes].filter((n) => n.nodeType === 3).map((n) => n.textContent.trim()).join('')
           if (!txt) continue
@@ -403,9 +450,19 @@ test(
           }
         }
 
+        const iconFailures = []
+        for (const svg of document.querySelectorAll('.actions button svg, .ask-link svg, .head button svg, #strip .replay svg')) {
+          if (!isVisible(svg)) continue
+          const fg = parseColor(getComputedStyle(svg).color)
+          const bg = getEffectiveBg(svg, false)
+          if (!fg) continue
+          const cr = ratio(fg[3] < 1 ? blend(fg, bg) : fg, bg)
+          if (cr < 3.0) iconFailures.push({ cls: svg.closest('button,a')?.className || '', cr: +cr.toFixed(2) })
+        }
+
         const controlFailures = []
         const affordanceSel =
-          '.actions button, #account, .ask-link, #desktop a[aria-current], .filters button, .head button, #strip .replay, .options button, .primary, .secondary, .ask-row, .teams button, .prompts button, .source button, input:not(.compose input), .compose, button.link, a.link, .ranklink a, .latest button, .replay-btns button, .replay-speeds button'
+          '.actions button, #account, .ask-link, #desktop a[aria-current], .filters button, .head button, #strip .replay, .over-latest, .options button, .primary, .secondary, .ask-row, .teams button, .prompts button, .source button, input:not(.compose input), .compose, button.link, a.link, .ranklink a, .latest button, .replay-btns button, .replay-speeds button'
         for (const el of document.querySelectorAll(affordanceSel)) {
           if (!isVisible(el)) continue
           if (el.matches('.primary:disabled')) continue
@@ -431,7 +488,7 @@ test(
 
         let overviewCheck = null
         if (location.pathname === '/') {
-          const cards = [...document.querySelectorAll('#strip .player-card')].map((el) => {
+          const slots = [...document.querySelectorAll('#strip .player-slot')].map((el) => {
             const cs = getComputedStyle(el)
             return {
               cls: el.className,
@@ -442,43 +499,59 @@ test(
               ow: cs.outlineStyle === 'none' ? '0px' : cs.outlineWidth,
               os: cs.outlineStyle,
               bg: cs.backgroundColor,
-              radius: cs.borderRadius,
             }
           })
-          const futureDots = [...document.querySelectorAll('#strip .over .chip.empty')].map((el) => {
+          const futureDots = [...document.querySelectorAll('#strip .over-chip.is-empty')].map((el) => {
             const cs = getComputedStyle(el)
-            return { bt: cs.borderTopWidth, bs: cs.borderTopStyle, bgImg: cs.backgroundImage }
+            return { bt: cs.borderTopWidth, bgImg: cs.backgroundImage }
           })
-          const miniChips = document.querySelectorAll('#strip .batter-chips .mini-chip').length
-          const lastLabel = document.querySelector('#strip .batter-chips em')?.textContent || ''
+          const neutralChipBg = getComputedStyle(
+            document.querySelector('#strip .over-chip:not(.four):not(.six):not(.out):not(.is-empty)'),
+          ).backgroundColor
+          const fourBg = getComputedStyle(document.querySelector('#strip .over-chip.four')).backgroundColor
+          const sixBg = getComputedStyle(document.querySelector('#strip .over-chip.six')).backgroundColor
+          const outBg = getComputedStyle(document.querySelector('#strip .over-chip.out')).backgroundColor
           const headerBorder = getComputedStyle(document.querySelector('header')).borderBottomWidth
           const stripBorder = getComputedStyle(document.querySelector('#strip')).borderTopWidth
-          overviewCheck = { cards, futureDots, miniChips, lastLabel, headerBorder, stripBorder }
+          const metaText = document.querySelector('#strip .strip-meta-line')?.innerText || ''
+          overviewCheck = {
+            slots,
+            futureDots,
+            neutralChipBg,
+            fourBg,
+            sixBg,
+            outBg,
+            headerBorder,
+            stripBorder,
+            metaText,
+          }
         }
 
-        return { route: location.pathname, textFailures, controlFailures, overviewCheck }
+        return { route: location.pathname, textFailures, iconFailures, controlFailures, overviewCheck }
       })
 
       assert.deepEqual(audit.textFailures, [], `AA text contrast failures on ${route}: ${JSON.stringify(audit.textFailures)}`)
+      assert.deepEqual(audit.iconFailures, [], `3:1 icon contrast failures on ${route}: ${JSON.stringify(audit.iconFailures)}`)
       assert.deepEqual(audit.controlFailures, [], `3:1 control contrast failures on ${route}: ${JSON.stringify(audit.controlFailures)}`)
 
       if (audit.overviewCheck) {
         assert.equal(audit.overviewCheck.headerBorder, '0px')
         assert.equal(audit.overviewCheck.stripBorder, '0px')
-        assert.equal(audit.overviewCheck.cards.length, 3)
-        for (const c of audit.overviewCheck.cards) {
-          assert.equal(c.bt, '0px')
-          assert.equal(c.br, '0px')
-          assert.equal(c.bb, '0px')
-          assert.equal(c.bl, '0px')
-          assert.equal(c.ow, '0px')
-          assert.equal(c.os, 'none')
-          assert.equal(c.radius, '16px')
+        assert.equal(audit.overviewCheck.slots.length, 3)
+        for (const s of audit.overviewCheck.slots) {
+          assert.equal(s.bt, '0px')
+          assert.equal(s.br, '0px')
+          assert.equal(s.bb, '0px')
+          assert.equal(s.bl, '0px')
+          assert.equal(s.ow, '0px')
+          assert.equal(s.os, 'none')
+          assert.equal(s.bg, 'rgba(0, 0, 0, 0)', 'Inline player slots must have no tinted card background')
         }
-        assert.notEqual(audit.overviewCheck.cards[0].bg, audit.overviewCheck.cards[1].bg, 'Striker tint must differ from non-striker neutral surface')
-        assert.notEqual(audit.overviewCheck.cards[2].bg, audit.overviewCheck.cards[1].bg, 'Bowler tint must differ from non-striker neutral surface')
-        assert.ok(audit.overviewCheck.miniChips > 0 && audit.overviewCheck.miniChips <= 3)
-        assert.equal(audit.overviewCheck.lastLabel, 'Last 3')
+        assert.match(audit.overviewCheck.metaText, /P’ship:[\s\S]*Last Wkt:/)
+        assert.notEqual(audit.overviewCheck.fourBg, audit.overviewCheck.neutralChipBg)
+        assert.notEqual(audit.overviewCheck.sixBg, audit.overviewCheck.neutralChipBg)
+        assert.notEqual(audit.overviewCheck.outBg, audit.overviewCheck.neutralChipBg)
+        assert.ok(audit.overviewCheck.futureDots.length > 0)
         for (const d of audit.overviewCheck.futureDots) {
           assert.equal(d.bt, '0px', 'Future dots must have no dashed outline/border')
           assert.match(d.bgImg, /radial-gradient/, 'Future dots must be filled soft dots')
@@ -486,11 +559,41 @@ test(
       }
     }
 
-    // Keyboard-only Tab walkthrough verifying visible 2px offset focus rings
+    // Manual horizontal scroll stops auto-scroll and shows Latest pill; keyboard ArrowLeft/End scrolls track
     await page.goto(baseUrl + '/', { waitUntil: 'networkidle' })
-    await page.waitForSelector('.player-card svg.player-jersey')
+    await page.waitForSelector('#strip .player-slot svg.row-jersey')
+    await page.evaluate(() => {
+      const track = document.querySelector('#strip .over-track')
+      track.scrollLeft = 0
+      track.dispatchEvent(new Event('scroll'))
+    })
+    await page.waitForTimeout(60)
+    const manualScroll = await page.evaluate(() => {
+      const track = document.querySelector('#strip .over-track')
+      const btn = document.querySelector('.over-latest')
+      return {
+        canScroll: track.scrollWidth > track.clientWidth,
+        latestHidden: btn.hidden,
+        scrollLeft: track.scrollLeft,
+      }
+    })
+    assert.equal(manualScroll.canScroll, true)
+    assert.equal(manualScroll.latestHidden, false, 'Latest pill must show after manual over-track scroll')
+    await page.locator('.over-latest').click()
+    await page.waitForTimeout(60)
+    const returned = await page.evaluate(() => ({
+      latestHidden: document.querySelector('.over-latest').hidden,
+      scrollLeft: document.querySelector('#strip .over-track').scrollLeft,
+    }))
+    assert.equal(returned.latestHidden, true, 'Clicking Latest must return to the active over and hide the pill')
+    assert.ok(returned.scrollLeft > manualScroll.scrollLeft)
+
+    // Keyboard-only Tab walkthrough from top of page verifying visible 2px offset focus rings (including .over-track)
+    await page.goto(baseUrl + '/', { waitUntil: 'networkidle' })
+    await page.waitForSelector('#strip .player-slot svg.row-jersey')
     const focusedControls = []
-    for (let i = 0; i < 16; i++) {
+    let sawOverTrack = false
+    for (let i = 0; i < 22; i++) {
       await page.keyboard.press('Tab')
       const state = await page.evaluate(() => {
         const el = document.activeElement
@@ -510,21 +613,185 @@ test(
         assert.equal(state.outlineStyle, 'solid', `Missing focus ring on ${state.tag}.${state.cls}`)
         assert.equal(state.outlineWidth, '2px', `Expected 2px focus ring on ${state.tag}.${state.cls}`)
         assert.equal(state.outlineOffset, '2px', `Expected 2px offset on ${state.tag}.${state.cls}`)
+        if (state.cls.includes('over-track')) {
+          sawOverTrack = true
+          const beforeArrow = await page.evaluate(() => document.querySelector('#strip .over-track').scrollLeft)
+          await page.keyboard.press('ArrowLeft')
+          await page.waitForTimeout(30)
+          const afterArrow = await page.evaluate(() => document.querySelector('#strip .over-track').scrollLeft)
+          assert.ok(afterArrow < beforeArrow, 'ArrowLeft on .over-track must scroll horizontally')
+          await page.keyboard.press('End')
+        }
         focusedControls.push(state)
       }
     }
     assert.ok(focusedControls.length >= 10, `Expected >= 10 keyboard-focused controls, got ${focusedControls.length}`)
+    assert.equal(sawOverTrack, true, 'Over track must be keyboard-focusable with Tab and scrollable via ArrowLeft/End')
 
     // Forced-colors media query preserves outlines/borders cleanly
     await page.emulateMedia({ forcedColors: 'active' })
     const forcedCheck = await page.evaluate(() => {
-      const card = getComputedStyle(document.querySelector('#strip .player-card'))
-      const chip = getComputedStyle(document.querySelector('#strip .over .chip'))
-      return { cardBorder: card.borderTopWidth, chipBorder: chip.borderTopWidth }
+      const slot = getComputedStyle(document.querySelector('#strip .player-slot'))
+      const chip = getComputedStyle(document.querySelector('#strip .over-chip'))
+      const seg = getComputedStyle(document.querySelector('#strip .over-seg'))
+      return { slotBorder: slot.borderTopWidth, chipBorder: chip.borderTopWidth, segBorder: seg.borderTopWidth }
     })
-    assert.equal(forcedCheck.cardBorder, '1px')
+    assert.equal(forcedCheck.slotBorder, '1px')
     assert.equal(forcedCheck.chipBorder, '1px')
+    assert.equal(forcedCheck.segBorder, '1px')
 
     await ctx.close()
+  },
+)
+
+test(
+  'Fixed batter slots and immutable finished over segments across 40 consecutive live balls on demo and 2024 replay fixtures',
+  { timeout: 90000 },
+  async (t) => {
+    const browser = await chromium.launch(launchOpts)
+    t.after(() => browser.close())
+
+    async function runFortyBalls(book, fixtureLabel) {
+      const app = await start({
+        port: 0,
+        host: '127.0.0.1',
+        ai: 'off',
+        interval: 60000,
+        path: ':memory:',
+        seedFans: false,
+        redis: '',
+        book,
+      })
+      t.after(() => app.close())
+
+      const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1 })
+      const page = await ctx.newPage()
+      await page.goto(`http://127.0.0.1:${app.port}/`, { waitUntil: 'networkidle' })
+      await page.waitForSelector('#strip .player-slot svg.row-jersey')
+
+      const readState = () =>
+        page.evaluate(() => {
+          const track = document.querySelector('#strip .over-track')
+          const slots = [...document.querySelectorAll('#strip .strip-batters .player-slot')].map((el) => ({
+            slot: el.dataset.slot,
+            id: el.dataset.playerId || null,
+            incoming: el.classList.contains('is-incoming'),
+          }))
+          const doneSegs = [...document.querySelectorAll('#strip .over-seg[data-done="1"]')].map((el) => {
+            const r = el.getBoundingClientRect()
+            return {
+              over: Number(el.dataset.over),
+              offsetLeft: el.offsetLeft,
+              offsetTop: el.offsetTop,
+              left: r.left,
+              top: r.top,
+              width: r.width,
+              height: r.height,
+              relLeft: r.left + track.scrollLeft,
+              scrollLeft: track.scrollLeft,
+            }
+          })
+          const activeOver = document.querySelector('#strip .over-seg.is-active')?.dataset.over || null
+          const chipCount = document.querySelectorAll('#strip .over-seg .over-chip:not(.is-empty)').length
+          const oversHeight = document.querySelector('#strip .strip-overs')?.getBoundingClientRect().height || 0
+          return { slots, doneSegs, activeOver, chipCount, oversHeight }
+        })
+
+      let prev = await readState()
+      const baselineHeight = prev.oversHeight
+      const finishedBoxes = new Map(prev.doneSegs.map((s) => [s.over, s]))
+      let replacements = 0
+      let overChanges = 0
+      let wides = 0
+      let noBalls = 0
+      let wickets = 0
+
+      for (let i = 0; i < 40; i++) {
+        const expectedCount = prev.chipCount + 1
+        const b = app.engine.tick(true)
+        if (b?.wicket) wickets++
+        if (b?.extras?.wide) wides++
+        if (b?.extras?.noBall) noBalls++
+
+        await page.waitForFunction(
+          (n) => document.querySelectorAll('#strip .over-seg .over-chip:not(.is-empty)').length >= n,
+          expectedCount,
+          { timeout: 5000 },
+        )
+        const cur = await readState()
+
+        assert.deepEqual(
+          cur.slots.map((s) => s.slot),
+          ['0', '1'],
+          `${fixtureLabel} ball ${i + 1}: expected fixed slot order ['0', '1']`,
+        )
+
+        const prevIds = prev.slots.map((s) => s.id)
+        const curIds = cur.slots.map((s) => s.id)
+
+        // Two batters must NEVER trade left/right DOM slots across any ball, strike change, or over boundary
+        if (prevIds[0] && curIds[1]) {
+          assert.notEqual(curIds[1], prevIds[0], `${fixtureLabel} ball ${i + 1}: left batter swapped to right`)
+        }
+        if (prevIds[1] && curIds[0]) {
+          assert.notEqual(curIds[0], prevIds[1], `${fixtureLabel} ball ${i + 1}: right batter swapped to left`)
+        }
+
+        for (const slotIdx of [0, 1]) {
+          if (curIds[slotIdx] && prevIds[slotIdx] && curIds[slotIdx] !== prevIds[slotIdx]) {
+            replacements++
+          } else if (curIds[slotIdx] && !prevIds[slotIdx]) {
+            replacements++
+          } else if (!curIds[slotIdx] && prevIds[slotIdx]) {
+            assert.equal(Boolean(b?.wicket), true, `${fixtureLabel} ball ${i + 1}: placeholder appeared without wicket`)
+          } else if (!b?.wicket && prevIds[slotIdx]) {
+            assert.equal(curIds[slotIdx], prevIds[slotIdx], `${fixtureLabel} ball ${i + 1}: unexpected slot change`)
+          }
+        }
+
+        if (cur.activeOver !== prev.activeOver) overChanges++
+        assert.ok(
+          Math.abs(cur.oversHeight - baselineHeight) < 0.6,
+          `${fixtureLabel} ball ${i + 1}: over strip height shifted (${baselineHeight} -> ${cur.oversHeight})`,
+        )
+
+        for (const seg of cur.doneSegs) {
+          const base = finishedBoxes.get(seg.over)
+          if (!base) {
+            finishedBoxes.set(seg.over, seg)
+          } else {
+            assert.ok(Math.abs(seg.offsetLeft - base.offsetLeft) < 0.5, `${fixtureLabel} over ${seg.over} offsetLeft moved`)
+            assert.ok(Math.abs(seg.offsetTop - base.offsetTop) < 0.5, `${fixtureLabel} over ${seg.over} offsetTop moved`)
+            assert.ok(Math.abs(seg.top - base.top) < 0.5, `${fixtureLabel} over ${seg.over} top moved`)
+            assert.ok(Math.abs(seg.width - base.width) < 0.5, `${fixtureLabel} over ${seg.over} width changed`)
+            assert.ok(Math.abs(seg.height - base.height) < 0.5, `${fixtureLabel} over ${seg.over} height changed`)
+            assert.ok(Math.abs(seg.relLeft - base.relLeft) < 0.5, `${fixtureLabel} over ${seg.over} track-relative x moved`)
+            if (Math.abs(seg.scrollLeft - base.scrollLeft) < 0.5) {
+              assert.ok(Math.abs(seg.left - base.left) < 0.5, `${fixtureLabel} over ${seg.over} viewport x moved`)
+            }
+          }
+        }
+
+        // Pause auto-scroll halfway through and confirm viewport x stays 0px while next ball updates active over
+        if (i === 18) {
+          await page.evaluate(() => {
+            const track = document.querySelector('#strip .over-track')
+            track.scrollLeft = 0
+            track.dispatchEvent(new Event('scroll'))
+          })
+          await page.waitForTimeout(20)
+        }
+
+        prev = cur
+      }
+
+      assert.ok(overChanges >= 4, `${fixtureLabel}: expected >= 4 over changes, got ${overChanges}`)
+      assert.ok(wickets >= 1 && replacements >= 1, `${fixtureLabel}: expected >= 1 wicket slot replacement`)
+      assert.ok(wides >= 1 || noBalls >= 1, `${fixtureLabel}: expected extras in 40-ball slice`)
+      await ctx.close()
+    }
+
+    await runFortyBalls({ ...demoFixture, start: 200 }, 'demo')
+    await runFortyBalls(buildReplayBook(75), 'replay-2024')
   },
 )

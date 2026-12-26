@@ -1,6 +1,6 @@
 import { icon, flag, PlayerJersey, canonicalPlayerId, playerInitials, jerseyMark } from './icons.js'
 export { PlayerJersey, canonicalPlayerId, playerInitials, jerseyMark }
-import { ballLabel, getMatch, legal, partnership, striker, value } from './score.mjs'
+import { ballLabel, deriveSlots, getMatch, legal, partnership, striker, value } from './score.mjs'
 export const pages = ['/', '/scorecard', '/predict', '/leaderboard', '/chat', '/ask']
 const range = ['0-5', '6-10', '11+']
 export const esc = (t) =>
@@ -54,17 +54,25 @@ export function hero(s) {
     meta: stat('Target', s.target) + stat('CRR', a.crr) + stat('RRR', s.rrr),
   }
 }
+export function overChipKind(d) {
+  if (!d) return ''
+  if (d.wicket) return 'out'
+  if (d.bat === 6) return 'boundary six'
+  if (d.bat === 4) return 'boundary four'
+  if (Object.keys(d.extras ?? {}).length) return 'extra'
+  return ''
+}
+export function overChipLabel(d) {
+  if (!d) return ''
+  if (d.wicket) return 'W'
+  const x = d.extras || {}
+  if (x.wide ?? x.wides) return 'Wd' + value(d)
+  if (x.noBall ?? x.noballs) return 'Nb' + value(d)
+  return ballLabel(d)
+}
 function chip(d, current = false, extraClass = '') {
   if (!d) return '<span class="chip empty" aria-hidden="true"></span>'
-  const kind = d.wicket
-    ? 'out'
-    : d.bat === 6
-      ? 'boundary six'
-      : d.bat === 4
-        ? 'boundary four'
-        : Object.keys(d.extras ?? {}).length
-          ? 'extra'
-          : ''
+  const kind = overChipKind(d)
   return (
     '<span class="chip ' +
     kind +
@@ -74,6 +82,20 @@ function chip(d, current = false, extraClass = '') {
     (current ? ' aria-current="true"' : '') +
     '>' +
     esc(ballLabel(d)) +
+    '</span>'
+  )
+}
+function overChipHtml(d, current = false) {
+  if (!d) return '<span class="over-chip is-empty" aria-hidden="true"></span>'
+  const kind = overChipKind(d)
+  return (
+    '<span class="over-chip' +
+    (kind ? ' ' + kind : '') +
+    (current ? ' is-current' : '') +
+    '"' +
+    (current ? ' aria-current="true"' : '') +
+    '>' +
+    esc(overChipLabel(d)) +
     '</span>'
   )
 }
@@ -197,7 +219,7 @@ export function nextMatchCountdown(m, nowMs = Date.now()) {
 }
 function replayButton(d, short = false) {
   return (
-    '<button class="replay" aria-label="Watch delivery replay" data-replay="' +
+    '<button type="button" class="replay" aria-label="Watch delivery replay" data-replay="' +
     d.seq +
     '">' +
     icon('circlePlay') +
@@ -217,173 +239,290 @@ export function bowlerOverStats(overGroup, bowlerName) {
     wides: balls.filter((d) => d.extras?.wide).length,
   }
 }
-export function strip(s, m = null) {
-  const a = s.active,
-    g = a.current,
-    last = a.last
-  if (!g) return ''
+export function stripData(s, m = null) {
+  const a = s?.active,
+    g = a?.current,
+    last = a?.last
+  if (!a || !g) return null
   const isReal = Boolean(m?.id && m.id !== 'demo')
   const inningsDeliveries = a.groups?.flatMap((ov) => ov.deliveries) || []
-  const players = a.batters.filter((b) => !b.out)
-  const strike = striker(a)
-  players.sort((a, b) => Number(b.name === strike) - Number(a.name === strike))
+  const maxOvers = m?.overs || 20
+  const inningsEnded = s.done || a.balls >= maxOvers * 6 || a.wickets >= 10
+  const slotInfo = deriveSlots(inningsDeliveries)
+  const strike = s.done || inningsEnded ? null : slotInfo.striker
   const batTeamIdx = s.inChase ? 1 : 0
   const bowlTeamIdx = s.inChase ? 0 : 1
   const batCode = (s.inChase ? s.batting?.code : s.defending?.code) || (batTeamIdx === 1 ? 'IND' : 'AUS')
   const bowlCode = (s.inChase ? s.defending?.code : s.batting?.code) || (bowlTeamIdx === 1 ? 'IND' : 'AUS')
-  const bowler = last && a.bowlers?.find((p) => p.name === last.bowler)
-  const overStats = bowler ? bowlerOverStats(g, bowler.name) : null
+
+  const batSlots = [0, 1].map((slotIdx) => {
+    const name = slotInfo.slots[slotIdx]
+    if (name) {
+      const stat = a.batters?.find((b) => b.name === name) || { name, r: 0, b: 0 }
+      const pid = canonicalPlayerId(name, batCode)
+      return {
+        slot: slotIdx,
+        name,
+        id: pid,
+        r: stat.r || 0,
+        b: stat.b || 0,
+        onStrike: name === strike,
+        incoming: false,
+        teamCode: batCode,
+        teamIdx: batTeamIdx,
+        isReal,
+      }
+    }
+    if (slotInfo.lastDismissedSlot === slotIdx && !inningsEnded) {
+      return {
+        slot: slotIdx,
+        name: null,
+        id: null,
+        r: 0,
+        b: 0,
+        onStrike: false,
+        incoming: true,
+        teamCode: batCode,
+        teamIdx: batTeamIdx,
+        isReal,
+      }
+    }
+    return null
+  })
+
+  const rawBowler = last ? a.bowlers?.find((p) => p.name === last.bowler) : null
+  const bowler = rawBowler
+    ? {
+        name: rawBowler.name,
+        id: canonicalPlayerId(rawBowler.name, bowlCode),
+        w: rawBowler.w ?? 0,
+        r: rawBowler.r ?? 0,
+        o: rawBowler.o ?? '0.0',
+        teamCode: bowlCode,
+        teamIdx: bowlTeamIdx,
+        isReal,
+      }
+    : null
+
   const stand = partnership(a)
   const lastFall = a.falls?.at(-1)
-  const lastFallBat = lastFall ? a.batters.find((b) => b.name === lastFall.player) : null
+  const lastFallBat = lastFall ? a.batters?.find((b) => b.name === lastFall.player) : null
   const lastWkt = lastFall
     ? lastFall.player + (lastFallBat ? ' ' + lastFallBat.r + ' (' + lastFallBat.b + ')' : '')
     : '—'
+
+  const overs = (a.groups || []).map((ov) => ({
+    number: ov.number,
+    balls: ov.balls,
+    runs: ov.runs,
+    deliveries: ov.deliveries,
+    done: ov.balls >= 6 || inningsEnded,
+  }))
+  if (g.balls >= 6 && g.number < maxOvers && !inningsEnded) {
+    overs.push({
+      number: g.number + 1,
+      balls: 0,
+      runs: 0,
+      deliveries: [],
+      done: false,
+      pending: true,
+    })
+  }
+
+  return {
+    inningsIdx: s.inChase ? 2 : 1,
+    batSlots,
+    bowler,
+    stand,
+    lastWkt,
+    last,
+    overs,
+    latestSeq: last?.seq ?? 0,
+  }
+}
+function renderSlotPlaceholder(slotIdx) {
   return (
-    '<div class="strip-players">' +
-    players
-      .map((b, i) => {
-        const onStrike = b.name === strike && !s.done
-        const pid = canonicalPlayerId(b.name, batCode)
-        const mark = jerseyMark({ id: pid, player: b.name, team: batCode, real: isReal })
-        const recent = onStrike ? batterRecentBalls(inningsDeliveries, b.name, 3) : []
-        return (
-          '<button type="button" class="striker player-card team-' +
-          esc(batCode.toLowerCase()) +
-          (onStrike ? ' on-strike' : '') +
-          '" data-action="player" data-player-id="' +
-          esc(pid) +
-          '" data-player-name="' +
-          esc(b.name) +
-          '" data-team-code="' +
-          esc(batCode) +
-          '" data-team-idx="' +
-          batTeamIdx +
-          '" data-role="' +
-          (onStrike ? 'batter (on strike)' : 'batter') +
-          '">' +
-          PlayerJersey({
-            id: pid,
-            player: b.name,
-            team: batCode,
-            real: isReal,
-            size: 96,
-            slot: 'strip-bat-' + i,
-            className: 'card-jersey',
-          }) +
-          '<span class="player-meta"><span class="player-head"><b>' +
-          esc(b.name) +
-          (onStrike ? '*' : '') +
-          '</b>' +
-          (mark.isNumber ? '<span class="kit-num">#' + esc(mark.text) + '</span>' : '') +
-          (onStrike
-            ? '<span class="strike-pill"><span class="strike-dot" aria-hidden="true"></span>' +
-              icon('bat') +
-              'On strike</span>'
-            : '') +
-          '</span><span class="player-score"><strong>' +
-          b.r +
-          '</strong> <small>(' +
-          b.b +
-          ')</small></span>' +
-          '<span class="player-substats"><span>4s <b>' +
-          b.fours +
-          '</b></span><span>6s <b>' +
-          b.sixes +
-          '</b></span>' +
-          (b.sr != null ? '<span>SR <b>' + esc(b.sr) + '</b></span>' : '') +
-          '</span>' +
-          (recent.length
-            ? '<span class="batter-chips" aria-label="Last ' +
-              recent.length +
-              ' balls faced"><em>Last ' +
-              recent.length +
-              '</em>' +
-              recent.map((d, j) => chip(d, j === recent.length - 1, 'mini-chip')).join('') +
-              '</span>'
-            : '') +
-          '</span></button>'
-        )
-      })
-      .join('') +
-    (bowler
-      ? (() => {
-          const bid = canonicalPlayerId(bowler.name, bowlCode)
-          const mark = jerseyMark({ id: bid, player: bowler.name, team: bowlCode, real: isReal })
-          return (
-            '<button type="button" class="strip-bowler player-card team-' +
-            esc(bowlCode.toLowerCase()) +
-            '" data-action="player" data-player-id="' +
-            esc(bid) +
-            '" data-player-name="' +
-            esc(bowler.name) +
-            '" data-team-code="' +
-            esc(bowlCode) +
-            '" data-team-idx="' +
-            bowlTeamIdx +
-            '" data-role="bowler">' +
-            PlayerJersey({
-              id: bid,
-              player: bowler.name,
-              team: bowlCode,
-              real: isReal,
-              size: 96,
-              slot: 'strip-bowl',
-              className: 'card-jersey',
-            }) +
-            '<span class="player-meta"><span class="player-head"><b>' +
-            esc(bowler.name) +
-            '</b>' +
-            (mark.isNumber ? '<span class="kit-num">#' + esc(mark.text) + '</span>' : '') +
-            '<span class="role-pill">' +
-            icon('ball') +
-            'Bowling</span></span><span class="player-score"><strong>' +
-            esc(bowler.o + '–' + bowler.m + '–' + bowler.r + '–' + bowler.w) +
-            '</strong>' +
-            (bowler.econ != null ? ' <small>Econ ' + esc(bowler.econ) + '</small>' : '') +
-            '</span>' +
-            (overStats && overStats.balls > 0
-              ? '<span class="player-substats"><span>This over:</span><span>Dots <b>' +
-                overStats.dots +
-                '</b></span><span>Runs <b>' +
-                overStats.runs +
-                '</b></span><span>Wides <b>' +
-                overStats.wides +
-                '</b></span></span>'
-              : '') +
-            '</span></button>'
-          )
-        })()
-      : '') +
+    '<div class="player-slot is-incoming" data-slot="' +
+    slotIdx +
+    '" aria-label="Incoming batter, 0 off 0">' +
+    '<svg class="row-jersey is-placeholder" viewBox="0 0 58 58" width="52" height="52" aria-hidden="true">' +
+    '<path fill="#e3e7ee" d="M20.5 7.5 11.5 12 4.5 23 11 27 15.5 20.5 15.5 51 42.5 51 42.5 20.5 47 27 53.5 23 46.5 12 37.5 7.5 C34.8 11.3 23.2 11.3 20.5 7.5 Z"/>' +
+    '</svg>' +
+    '<span class="slot-info"><span class="slot-name">Incoming</span>' +
+    '<span class="slot-score"><b class="slot-runs">0</b> <small class="slot-balls">(0)</small></span></span></div>'
+  )
+}
+export function renderStripRow(data) {
+  if (!data) return ''
+  const [leftSlot, rightSlot] = data.batSlots
+  const renderSlot = (slot) => {
+    if (!slot) return ''
+    if (slot.incoming) return renderSlotPlaceholder(slot.slot)
+    return (
+      '<button type="button" class="player-slot' +
+      (slot.onStrike ? ' is-striker' : '') +
+      '" data-slot="' +
+      slot.slot +
+      '" data-action="player" data-player-id="' +
+      esc(slot.id) +
+      '" data-player-name="' +
+      esc(slot.name) +
+      '" data-team-code="' +
+      esc(slot.teamCode) +
+      '" data-team-idx="' +
+      slot.teamIdx +
+      '" data-role="' +
+      (slot.onStrike ? 'batter (on strike)' : 'batter') +
+      '">' +
+      PlayerJersey({
+        id: slot.id,
+        player: slot.name,
+        team: slot.teamCode,
+        real: slot.isReal,
+        size: 52,
+        slot: 'strip-bat-' + slot.slot,
+        className: 'row-jersey',
+      }) +
+      '<span class="slot-info"><span class="slot-name"><b>' +
+      esc(slot.name) +
+      '</b><span class="strike-mark" aria-hidden="true">' +
+      icon('bat') +
+      '</span></span>' +
+      '<span class="slot-score"><b class="slot-runs">' +
+      slot.r +
+      '</b> <small class="slot-balls">(' +
+      slot.b +
+      ')</small></span></span>' +
+      (slot.onStrike ? '<span class="sr-only">On strike</span>' : '') +
+      '</button>'
+    )
+  }
+  const hasPair = Boolean(leftSlot && rightSlot)
+  const batHtml =
+    '<div class="strip-batters">' +
+    renderSlot(leftSlot) +
+    (hasPair ? '<span class="strip-plus" aria-hidden="true">+</span>' : '') +
+    renderSlot(rightSlot) +
+    '</div>'
+  const bowlHtml = data.bowler
+    ? '<button type="button" class="player-slot bowl-slot" data-action="player" data-player-id="' +
+      esc(data.bowler.id) +
+      '" data-player-name="' +
+      esc(data.bowler.name) +
+      '" data-team-code="' +
+      esc(data.bowler.teamCode) +
+      '" data-team-idx="' +
+      data.bowler.teamIdx +
+      '" data-role="bowler">' +
+      '<span class="bowl-glyph" aria-hidden="true">' +
+      icon('ball') +
+      '</span>' +
+      PlayerJersey({
+        id: data.bowler.id,
+        player: data.bowler.name,
+        team: data.bowler.teamCode,
+        real: data.bowler.isReal,
+        size: 52,
+        slot: 'strip-bowl',
+        className: 'row-jersey',
+      }) +
+      '<span class="slot-info"><span class="slot-name"><b>' +
+      esc(data.bowler.name) +
+      '</b></span>' +
+      '<span class="slot-score"><b class="slot-runs">' +
+      esc(data.bowler.w + '–' + data.bowler.r) +
+      '</b> <small class="slot-balls">(' +
+      esc(data.bowler.o) +
+      ')</small></span></span></button>'
+    : ''
+  return batHtml + bowlHtml
+}
+export function overAriaLabel(ov) {
+  if (!ov.deliveries.length) return 'Over ' + ov.number + ': waiting for first ball, total 0'
+  return (
+    'Over ' +
+    ov.number +
+    ': ' +
+    ov.deliveries.map((d) => overChipLabel(d)).join(', ') +
+    ', total ' +
+    ov.runs
+  )
+}
+export function renderOverSegment(ov, latestSeq = 0) {
+  const dotsNeeded = ov.done ? 0 : Math.max(0, 6 - ov.balls)
+  return (
+    '<div class="over-seg' +
+    (ov.done ? ' is-done' : ' is-active') +
+    '" role="listitem" data-over="' +
+    ov.number +
+    '" data-done="' +
+    (ov.done ? '1' : '0') +
+    '" data-over-total="' +
+    ov.runs +
+    '" data-over-count="' +
+    ov.deliveries.length +
+    '" aria-label="' +
+    esc(overAriaLabel(ov)) +
+    '">' +
+    '<span class="over-num">Over ' +
+    ov.number +
+    '</span>' +
+    '<div class="over-balls">' +
+    ov.deliveries.map((d) => overChipHtml(d, d.seq === latestSeq)).join('') +
+    Array(dotsNeeded).fill(overChipHtml(null)).join('') +
     '</div>' +
-    '<div class="strip-over-row">' +
-    '<div class="over"><strong>This over</strong><div class="chips">' +
-    g.deliveries.map((d, i) => chip(d, i === g.deliveries.length - 1)).join('') +
-    Array(Math.max(0, 6 - g.balls))
-      .fill(chip())
-      .join('') +
-    '<span class="over-eq">Total <b>' +
-    g.runs +
-    '</b></span></div></div>' +
-    replayButton(last) +
+    '<span class="over-eq">= <b>' +
+    ov.runs +
+    '</b></span></div>'
+  )
+}
+export function latestBallAnnouncement(s) {
+  const d = s?.active?.last
+  if (!d) return ''
+  const ovNum = s.active.current?.number || 1
+  const outcome = d.wicket
+    ? 'Wicket, ' + d.wicket.player + ' out'
+    : d.extras?.wide
+      ? 'Wide, ' + value(d) + ' run' + (value(d) === 1 ? '' : 's')
+      : d.extras?.noBall
+        ? 'No ball, ' + value(d) + ' run' + (value(d) === 1 ? '' : 's')
+        : d.bat === 4
+          ? 'Four runs'
+          : d.bat === 6
+            ? 'Six runs'
+            : value(d) + ' run' + (value(d) === 1 ? '' : 's')
+  return 'Over ' + ovNum + ', ' + d.bowler + ' to ' + d.batter + ': ' + outcome
+}
+export function strip(s, m = null) {
+  const data = stripData(s, m)
+  if (!data) return ''
+  return (
+    '<div class="strip-row" data-innings="' +
+    data.inningsIdx +
+    '">' +
+    renderStripRow(data) +
     '</div>' +
-    '<div class="strip-meta">' +
+    '<div class="strip-meta-line">' +
     '<span><b>P’ship:</b> ' +
-    stand.runs +
+    data.stand.runs +
     ' (' +
-    stand.balls +
+    data.stand.balls +
     ')</span>' +
     '<span><b>Last Wkt:</b> ' +
-    esc(lastWkt) +
+    esc(data.lastWkt) +
     '</span>' +
-    (last
-      ? '<span class="strip-last"><b>Last ball:</b> ' +
-        esc((last.label ? last.label + ' ' : '') + last.bowler + ' to ' + last.batter) +
-        ' · ' +
-        esc(ballLabel(last)) +
-        '</span>'
-      : '') +
-    '</div>'
+    '</div>' +
+    '<div class="strip-overs">' +
+    '<div class="over-track" role="list" aria-label="Overs in this innings" tabindex="0">' +
+    data.overs.map((ov) => renderOverSegment(ov, data.latestSeq)).join('') +
+    '</div>' +
+    '<div class="over-actions">' +
+    '<button type="button" class="over-latest" data-action="over-latest" hidden>Latest</button>' +
+    replayButton(data.last) +
+    '</div></div>' +
+    '<p class="sr-only" id="over-live" aria-live="polite" aria-atomic="true">' +
+    esc(latestBallAnnouncement(s)) +
+    '</p>'
   )
 }
 function playerOverSeries(groups, name, mode) {

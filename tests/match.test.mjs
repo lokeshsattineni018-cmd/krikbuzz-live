@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { getMatch, tally, rate, overs, striker, bucket, points, ballLabel, partnership } from '../public/score.mjs'
+import { getMatch, tally, rate, overs, striker, bucket, points, ballLabel, partnership, deriveSlots } from '../public/score.mjs'
 import { hero } from '../public/views.js'
 import { compile } from '../server/engine.mjs'
 
@@ -271,6 +271,156 @@ test('Audit: score, CRR, RRR, partnership and "need X off Y" match at every seq 
         assert.equal(h.chase, 'India need ' + s.need + ' off ' + s.left)
       } else {
         assert.equal(s.rrr, null)
+      }
+    }
+  }
+})
+
+test('deriveSlots keeps fixed left/right batter slots across runs, overs, extras, wickets, scrub, missing nonStriker, and Cricsheet fields', () => {
+  const b = (seq, batter, nonStriker, bat = 0, extras = {}, wicket = null) => ({
+    seq,
+    innings: 2,
+    batter,
+    nonStriker,
+    bowler: 'Z. Bowler',
+    bat,
+    extras,
+    ...(wicket ? { wicket } : {}),
+  })
+
+  // Opening pair + odd run (strike moves A -> B, slots stay [A, B])
+  const d1 = [b(1, 'A', 'B', 1)]
+  let r = deriveSlots(d1)
+  assert.deepEqual(r.slots, ['A', 'B'])
+  assert.equal(r.striker, 'B')
+  assert.equal(r.overEnded, false)
+
+  // Even run from right slot B + dot balls until end of over (ball 6 swaps strike B -> A, slots stay [A, B])
+  const dOver = [
+    ...d1,
+    b(2, 'B', 'A', 2),
+    b(3, 'B', 'A', 0),
+    b(4, 'B', 'A', 4),
+    b(5, 'B', 'A', 0),
+    b(6, 'B', 'A', 6),
+  ]
+  r = deriveSlots(dOver)
+  assert.deepEqual(r.slots, ['A', 'B'])
+  assert.equal(r.overEnded, true)
+  assert.equal(r.legalBalls, 6)
+  assert.equal(r.striker, 'A')
+
+  // Wide (+1 no rotation, +2 single crossed -> rotation) and no-ball (bat 0 no rotation, bat 1 rotates without counting legal ball)
+  const dExtras = [
+    ...dOver,
+    b(7, 'A', 'B', 0, { wide: 1 }),
+    b(8, 'A', 'B', 0, { noBall: 1 }),
+    b(9, 'A', 'B', 1, { noBall: 1 }),
+    b(10, 'B', 'A', 0, { wide: 2 }),
+  ]
+  r = deriveSlots(dExtras)
+  assert.deepEqual(r.slots, ['A', 'B'])
+  assert.equal(r.legalBalls, 6)
+  assert.equal(r.striker, 'A')
+
+  // Striker wicket on slot 0: incoming C takes left slot 0 even though listed second/as nonStriker later
+  const dWktStriker = [...dExtras, b(11, 'A', 'B', 0, {}, { kind: 'bowled', player: 'A' })]
+  r = deriveSlots(dWktStriker)
+  assert.deepEqual(r.slots, [null, 'B'])
+  assert.equal(r.lastDismissedSlot, 0)
+  assert.equal(r.striker, null) // A was out on an even-run mid-over ball; striker stays empty until incoming C arrives
+  const dAfterWktStriker = [...dWktStriker, b(12, 'C', 'B', 0)]
+  r = deriveSlots(dAfterWktStriker)
+  assert.deepEqual(r.slots, ['C', 'B'])
+
+  // Non-striker run-out on slot 1 (0 runs): C stays on strike, B in right slot 1 is run out; D takes right slot 1
+  const dRunOutNon = [...dAfterWktStriker, b(13, 'C', 'B', 0, {}, { kind: 'run out', player: 'B' })]
+  r = deriveSlots(dRunOutNon)
+  assert.deepEqual(r.slots, ['C', null])
+  assert.equal(r.lastDismissedSlot, 1)
+  assert.equal(r.striker, 'C')
+  const dAfterRunOut = [...dRunOutNon, b(14, 'D', 'C', 4)]
+  r = deriveSlots(dAfterRunOut)
+  assert.deepEqual(r.slots, ['C', 'D'])
+  assert.equal(r.striker, 'D')
+
+  // Non-striker run-out on crossed single (bat 1): vacated end belongs to incoming batter, left slot C stays put
+  const dRunOutCrossed = deriveSlots([...dAfterWktStriker, b(13, 'C', 'B', 1, {}, { kind: 'run out', player: 'B' })])
+  assert.deepEqual(dRunOutCrossed.slots, ['C', null])
+  assert.equal(dRunOutCrossed.lastDismissedSlot, 1)
+  assert.equal(dRunOutCrossed.striker, null)
+
+  // Mid-innings reconnect / scrub to seq=11 yields exact same state regardless of prior history
+  const scrubbed = deriveSlots(dAfterRunOut, { seq: 11 })
+  assert.deepEqual(scrubbed.slots, [null, 'B'])
+  assert.equal(scrubbed.lastDismissedSlot, 0)
+
+  // Missing nonStriker handled without crashing or swapping existing slot
+  const missingNon = deriveSlots([
+    { seq: 1, innings: 2, batter: 'A', bowler: 'Z', bat: 1 },
+    { seq: 2, innings: 2, batter: 'B', bowler: 'Z', bat: 0 },
+    { seq: 3, innings: 2, batter: 'B', bowler: 'Z', bat: 4 },
+  ])
+  assert.deepEqual(missingNon.slots, ['A', 'B'])
+
+  // Replacement who appeared earlier / retired hurt returning (D stays in right slot while X replaces C)
+  const returning = deriveSlots([
+    ...dAfterRunOut,
+    b(15, 'X', 'D', 2),
+  ])
+  assert.deepEqual(returning.slots, ['X', 'D'])
+
+  // Final ball of innings with a wicket leaves dismissed slot null cleanly
+  const finalWkt = deriveSlots([
+    b(1, 'A', 'B', 0),
+    b(2, 'A', 'B', 0),
+    b(3, 'A', 'B', 0),
+    b(4, 'A', 'B', 0),
+    b(5, 'A', 'B', 0),
+    b(6, 'A', 'B', 0, {}, { kind: 'caught', player: 'A' }),
+  ])
+  assert.deepEqual(finalWkt.slots, [null, 'B'])
+  assert.equal(finalWkt.overEnded, true)
+  assert.equal(finalWkt.lastDismissedSlot, 0)
+
+  // Raw Cricsheet fields (non_striker, runs.batter, extras.wides/noballs, wickets[].player_out)
+  const rawCric = [
+    { innings: 1, seq: 1, batter: 'R. Sharma', non_striker: 'V. Kohli', runs: { batter: 1 }, extras: {} },
+    { innings: 1, seq: 2, batter: 'V. Kohli', non_striker: 'R. Sharma', runs: { batter: 0 }, extras: { wides: 1 } },
+    { innings: 1, seq: 3, batter: 'V. Kohli', non_striker: 'R. Sharma', runs: { batter: 0 }, extras: {}, wickets: [{ player_out: 'V. Kohli' }] },
+    { innings: 1, seq: 4, batter: 'S. Yadav', non_striker: 'R. Sharma', runs: { batter: 4 }, extras: {} },
+  ]
+  const cricRes = deriveSlots(rawCric, { innings: 1 })
+  assert.deepEqual(cricRes.slots, ['R. Sharma', 'S. Yadav'])
+  assert.equal(cricRes.striker, 'S. Yadav')
+
+  // Full 0-swap sweep across every ball of demo fixture & 2024 Cricsheet fixture
+  const cricFixture = JSON.parse(readFileSync(new URL('./fixtures/1415755.json', import.meta.url)))
+  const rawCricDeliveries = []
+  let cricSeq = 1
+  for (const [innIdx, inn] of cricFixture.innings.entries()) {
+    for (const ov of inn.overs) {
+      for (const del of ov.deliveries) {
+        rawCricDeliveries.push({ ...del, innings: innIdx + 1, seq: cricSeq++ })
+      }
+    }
+  }
+  for (const [label, ds] of [
+    ['demo', match.deliveries],
+    ['cricsheet', rawCricDeliveries],
+  ]) {
+    for (const innings of [1, 2]) {
+      const innDs = ds.filter((d) => d.innings === innings)
+      let prev = [null, null]
+      for (const d of innDs) {
+        const cur = deriveSlots(innDs, { innings, seq: d.seq })
+        if (prev[0] && prev[1] && cur.slots[0] && cur.slots[1]) {
+          assert.ok(
+            !(cur.slots[0] === prev[1] && cur.slots[1] === prev[0]),
+            `${label} inn ${innings} seq ${d.seq} swapped slots ${JSON.stringify(prev)} -> ${JSON.stringify(cur.slots)}`,
+          )
+        }
+        prev = cur.slots
       }
     }
   }
