@@ -156,3 +156,6 @@ Added synchronous parse-time `public/boot.js` (`html[data-page]` pre-paint, CSP-
 
 ### Pass 7 · Details
 Aligned sticky `.live-side` offset to `calc(var(--head-h) + var(--sp-4))` (`80px`), unified pill hover behavior by removing `.options button` `-2px` vertical jump, aligned `.over-summary` spacing/tabular numerals with `.feed-item`, and replaced remaining hardcoded `#003ec0`/`#475569`/`#b91c1c`/`#0050e9` accents in `.primary:hover` and replay panels with design tokens while preserving borderless rules and radii. Verified `14/14` presentation + Playwright checks and `1280px`/`390px` captures (`0` regressions).
+
+### Pass 8 · Visuals
+Confirmed Overview displays exclusively product-real visuals (pre-rendered `991x793` AVIF/WebP team helmets on `--surface-1` `#f5f6f8`, inline `PlayerJersey` vectors with team kits and deterministic/initial lettering, and the live persistent over strip) with zero generated, stock, or decorative filler graphics; nothing needed changing in Overview visuals. Verified `14/14` presentation + Playwright checks (`0` broken `<img>`, clean `1x`/`2x`/`3x` edges).
