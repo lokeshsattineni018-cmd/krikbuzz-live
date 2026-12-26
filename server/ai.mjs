@@ -116,7 +116,7 @@ export function createAI(mode = 'local', { db, gemini, worker = true } = {}) {
       if (!closed) console.error('Qwen unavailable. Scorebook fallback enabled.')
     })
   }
-  if (worker && mode !== 'off') startWorker()
+  if (worker && (mode === 'auto' || mode === 'local')) startWorker()
   async function generate(system, input, choices, priority = 0) {
     if (!child || closed || jobs.length >= 350) return null
     const result = await new Promise((resolve) => {
@@ -352,7 +352,13 @@ export function createAI(mode = 'local', { db, gemini, worker = true } = {}) {
       primary: cloud ? 'gemini' : mode === 'off' ? 'scorebook' : 'qwen',
       gemini: cloud?.status() ?? null,
       peakKiB,
-      qwen: ready ? 'ready' : child ? 'loading' : !worker || mode === 'off' ? 'off' : 'unavailable',
+      qwen: ready
+        ? 'ready'
+        : child
+          ? 'loading'
+          : !worker || mode === 'off' || mode === 'gemini'
+            ? 'off'
+            : 'unavailable',
     }),
     line,
     ask,

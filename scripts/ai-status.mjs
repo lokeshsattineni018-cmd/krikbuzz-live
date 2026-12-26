@@ -17,7 +17,12 @@ try {
     )
   } else {
     const { model, limits, attempts, entries, pausedUntil, reason } = cloud.status()
-    console.log('Gemini configured (' + model + '). Qwen is the backup and moderates chat.')
+    console.log(
+      'Gemini configured (' +
+        model +
+        '). ' +
+        (mode === 'gemini' ? 'Qwen is off.' : 'Qwen is the backup and moderates chat.'),
+    )
     console.log('Gemini requests in the last minute: ' + attempts.recent + '/' + limits.rpm)
     console.log('Estimated input units in the last minute: ' + attempts.tokens + '/' + limits.tpm)
     console.log('Gemini requests in the last 24 hours: ' + attempts.today + '/' + limits.rpd)

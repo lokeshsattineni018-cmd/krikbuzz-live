@@ -292,3 +292,16 @@ test('Cloud chat applies rules before Gemini and blocks uncertain targeted abuse
   assert.equal(calls, 3)
   assert.equal(await room.ai.moderate('Good shot!'), 'filter')
 })
+
+test('AI_MODE=gemini uses Gemini without starting a Qwen child worker', async (t) => {
+  const { createAI } = await import('../server/ai.mjs')
+  const { store } = await import('../server/store.mjs')
+  const db = store(':memory:')
+  t.after(() => db.close())
+  const ai = createAI('gemini', { db, gemini: { env, fetchImpl: async (_, req) => valid(req.body) } })
+  t.after(() => ai.close())
+  assert.equal(ai.hasGemini, true)
+  assert.equal(ai.diagnostics().primary, 'gemini')
+  assert.equal(ai.diagnostics().qwen, 'off')
+  assert.equal(await ai.moderate('Your play is pathetic'), 'blocked')
+})

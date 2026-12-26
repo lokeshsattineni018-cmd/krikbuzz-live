@@ -22,6 +22,7 @@
     "format": "prettier --single-quote --no-semi --print-width 110 --write \"server/*.mjs\" \"public/*.{html,css,js,mjs}\" \"scripts/*.mjs\" \"tests/*.mjs\" package.json",
     "prepare:vercel": "node scripts/prepare-vercel.mjs",
     "test:live": "node scripts/post-deploy.mjs",
+    "test:direct": "node scripts/verify-direct.mjs",
     "test:load": "node scripts/load-test.mjs",
     "test:docker": "node scripts/check-docker.mjs",
     "test:memory": "node --import ./tests/support/streams.mjs --test tests/*.test.mjs",
