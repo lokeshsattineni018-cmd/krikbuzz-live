@@ -406,6 +406,11 @@ function syncStrip() {
 }
 function liveIndicator() {
   const live = online && v.s && !v.s.done && v.replaySeq == null && !document.body.classList.contains('is-between')
+  const status = $('#status')
+  status.toggleAttribute('data-live', Boolean(live))
+  const text = !online ? (v.s ? 'Offline' : 'Connecting') : v.s?.done ? 'Final' :
+    document.body.classList.contains('is-between') ? 'Innings break' : 'Live'
+  if (status.textContent !== text) status.textContent = text
   for (const link of $$('nav a[href="/"]')) {
     link.classList.toggle('on-air', Boolean(live))
     const label = online ? 'Live' : v.s ? 'Live, offline' : 'Live, connecting'
@@ -413,23 +418,60 @@ function liveIndicator() {
   }
 }
 
+const sky = $('.sky')
+const pointerMotion = matchMedia('(min-width: 768px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)')
+let lean = 0, goal = 0, leanFrame = 0
+function easeHelmet() {
+  lean += (goal - lean) * 0.14
+  if (Math.abs(goal - lean) < 0.005) lean = goal
+  sky.style.setProperty('--lean', lean * 4 + 'px')
+  sky.style.setProperty('--tilt', lean * 0.55 + 'deg')
+  leanFrame = goal === lean ? 0 : requestAnimationFrame(easeHelmet)
+}
+function steer(value) {
+  goal = value
+  if (!leanFrame && lean !== goal) leanFrame = requestAnimationFrame(easeHelmet)
+}
+sky.addEventListener('pointermove', e => {
+  if (pointerMotion.matches && e.pointerType === 'mouse' && v.path === '/') steer(2 * e.clientX / innerWidth - 1)
+}, { passive: true })
+sky.addEventListener('pointerleave', () => steer(0))
+pointerMotion.addEventListener('change', () => steer(0))
+document.addEventListener('visibilitychange', () => {
+  sky.classList.toggle('paused', document.hidden)
+  if (document.hidden) steer(0)
+})
+if (v.path === '/' && motion()) {
+  for (const helmet of $$('.helmet')) {
+    helmet.classList.add('entering')
+    helmet.addEventListener('animationend', e => {
+      if (e.animationName === 'helmet-in') helmet.classList.remove('entering')
+    }, { once: true })
+  }
+}
+
+let lastHeroSeq = 0
 function score(animate = false) {
   const fields = hero(v.s)
   const prev = $('#score').textContent
   for (const [key, val] of Object.entries(fields)) {
     const el = $('#' + key)
-    if (key === 'meta') el.innerHTML = val
-    else if (key === 'overs')
-      el.innerHTML =
-        esc(val.split(' ')[0]) + ' <span class="over-label">ov</span><span class="overs-label">overs</span>'
-    else el.textContent = val
+    if (key === 'meta') {
+      if (el.innerHTML !== val) el.innerHTML = val
+    } else if (key === 'teams') {
+      if (el.textContent !== val) el.innerHTML = esc(val).replace('   v   ', '   <span>v</span>   ')
+    } else if (key === 'overs') {
+      const count = val.split(' ')[0]
+      if (el.firstChild?.textContent.trim() !== count)
+        el.innerHTML = esc(count) + ' <span class="over-label">ov</span><span class="overs-label">overs</span>'
+    } else if (el.textContent !== val) el.textContent = val
   }
+  $('#score').classList.toggle('long-score', fields.score.length > 5)
   const replayFocused = $('#strip .replay')?.contains(document.activeElement)
   syncStrip()
   if (replayFocused) $('#strip .replay')?.focus({ preventScroll: true })
   $('#status').title =
     (v.m?.teams ? v.m.teams.map((t) => t.name).join(' v ') : 'T20') + ' · ' + (v.m?.id || 'demo')
-  $('#status').textContent = online ? (v.s.done ? 'Final' : 'Live') : 'Offline'
   const lastBall = v.m?.deliveries?.at(-1)
   document.body.classList.toggle('is-final', Boolean(v.s.done))
   document.body.classList.toggle(
@@ -439,11 +481,15 @@ function score(animate = false) {
   liveIndicator()
   const d = lastBall
   if (animate && motion() && d) {
-    if (prev !== fields.score)
-      $('#score').animate(
-        [{ color: '#004dde' }, { color: '#0f172a' }],
-        { duration: 180, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
-      )
+    const fresh = online && d.seq > lastHeroSeq && d.ts >= wsOpenedAt + v.serverOffsetMs && v.replaySeq == null
+    if (fresh && prev !== fields.score) {
+      const el = $('#score')
+      el.animate([{ transform: 'translateY(5px)', opacity: 0.8 }, { transform: 'none', opacity: 1 }],
+        { duration: 210, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' })
+      if (d.wicket || d.bat === 4)
+        el.animate([{ color: d.wicket ? 'var(--hero-wicket, #c92a3a)' : 'var(--hero-brand, #1447e6)' }, {}],
+          { duration: d.wicket ? 520 : 400, easing: 'ease-out' })
+    }
     const chips = $$('#strip .over-chip:not(.is-empty)')
     chips[chips.length - 1]?.animate(
       [
@@ -452,7 +498,7 @@ function score(animate = false) {
       ],
       { duration: 160, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' },
     )
-    if (d.bat === 6) {
+    if (fresh && d.bat === 6) {
       const arc = $('.arc')
       cancelAnimationFrame(flightFrame)
       arc.classList.remove('flight')
@@ -463,6 +509,7 @@ function score(animate = false) {
       })
     }
   }
+  lastHeroSeq = Math.max(lastHeroSeq, d?.seq || 0)
 }
 // Keep the actual composer node (and IME, caret and mobile keyboard) across live refreshes.
 function redraw(reset = false, follow = false) {
@@ -577,7 +624,6 @@ function connection(up, message = '') {
   liveIndicator()
   document.body.classList.toggle('disconnected', !up)
   $('#connect').textContent = message
-  $('#status').textContent = up ? (v.s?.done ? 'Final' : 'Live') : v.s ? 'Offline' : 'Connecting'
 }
 function setData(data, reset = false) {
   // A slow snapshot must never displace a newer live delivery.

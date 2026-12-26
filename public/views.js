@@ -37,7 +37,7 @@ export function nav(mobile) {
     .map((n, i) => '<a href="' + pages[i] + '">' + (mobile ? icon(glyphs[i]) : '') + '<span>' + n + '</span></a>')
     .join('')
 }
-const stat = (name, v) => (v == null ? '' : '<span>' + name + ' ' + esc(v) + '</span>')
+const stat = (name, v) => (v == null ? '' : '<span>' + name + ' <b>' + esc(v) + '</b></span>')
 export function hero(s) {
   const a = s.active,
     team = s.inChase ? s.batting : s.defending

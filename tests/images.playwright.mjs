@@ -1036,7 +1036,7 @@ test(
       ['innings-break', { ...demoFixture, start: inn1Len }, { innings: '2nd innings', cls: 'is-between', anim: 'none', chase: /India need 182 off 120/ }],
       ['chase-finished', { ...demoFixture, start: demoFixture.deliveries.length }, { innings: 'Result', cls: 'is-final', anim: 'none', chase: /Australia won by 2 runs/ }],
       ['tie', tieBook, { innings: 'Result', cls: 'is-final', anim: 'none', chase: /Match tied/ }],
-      ['replay-2024', buildReplayBook(195), { innings: '2nd innings', anim: 'pulse', chase: /South Africa need/ }],
+      ['replay-2024', buildReplayBook(195), { innings: '2nd innings', anim: 'hero-pulse', chase: /South Africa need/ }],
     ]) {
       const sApp = await start({
         port: 0,
@@ -1129,7 +1129,7 @@ test(
           overflow: document.documentElement.scrollWidth - window.innerWidth,
         }
       })
-      assert.ok(offScore.cacheKeys.includes('krikbuzz-layout-v16'), `Expected krikbuzz-layout-v16 in ${offScore.cacheKeys}`)
+      assert.ok(offScore.cacheKeys.includes('krikbuzz-layout-v17'), `Expected krikbuzz-layout-v17 in ${offScore.cacheKeys}`)
       assert.equal(offScore.brokenImgs, 0)
       assert.ok(offScore.fontsLoaded >= 4, `Expected >= 4 loaded Inter WOFF2 faces offline, got ${offScore.fontsLoaded}`)
       assert.ok(offScore.overflow <= 0)
