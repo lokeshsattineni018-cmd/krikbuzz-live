@@ -134,6 +134,7 @@ Currently `public/fonts/` ships unsubsetted `Inter_400Regular.ttf` (`334 KB`) + 
 
 ---
 
-## Pass Notes (Written After Each Phase 3 Pass — Empty Until Approved)
+## Pass Notes
 
-*(Waiting for user approval of Phase 1 audit + Phase 2 direction/token sheet/fonts before executing Pass 1: Spacing.)*
+### Pass 1 · Spacing
+Snapped `--pad` (`48px` / `16px`), `--gap` (`32px` / `24px`), `--head-h` (`64px` / `56px`), and card/feed/strip/footer rhythm onto `4px` tokens using `round(nearest, clamp(...), 4px)`. Unified `.predict.card` and `.summary` to matching `20px` desktop / `16px` mobile padding while preserving `32px` bowler slot separation. Verified with `tests/presentation.test.mjs`, `tests/images.playwright.mjs`, and `390px`/`1280px` captures (`0` regressions).

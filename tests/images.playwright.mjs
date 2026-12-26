@@ -617,7 +617,11 @@ test(
           sawOverTrack = true
           const beforeArrow = await page.evaluate(() => document.querySelector('#strip .over-track').scrollLeft)
           await page.keyboard.press('ArrowLeft')
-          await page.waitForTimeout(30)
+          await page.waitForFunction(
+            (prev) => document.querySelector('#strip .over-track').scrollLeft < prev,
+            beforeArrow,
+            { timeout: 1500 },
+          )
           const afterArrow = await page.evaluate(() => document.querySelector('#strip .over-track').scrollLeft)
           assert.ok(afterArrow < beforeArrow, 'ArrowLeft on .over-track must scroll horizontally')
           await page.keyboard.press('End')
