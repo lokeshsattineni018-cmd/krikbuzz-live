@@ -1,0 +1,5 @@
+{
+  "note": "Independent holdout set (fill 20 lines in block and allow, then run node scripts/verify-holdout.mjs). Never tune rules on this file.",
+  "block": [],
+  "allow": []
+}

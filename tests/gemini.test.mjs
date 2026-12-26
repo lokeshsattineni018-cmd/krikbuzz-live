@@ -326,7 +326,7 @@ test('Cloud Ask and chat repeats cost zero Gemini calls, and slow/failing Gemini
           candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"line":"fake 999"}' }] } }],
         })
       const body = JSON.parse(req.body)
-      if (body.contents[0].parts[0].text.includes('damp sock'))
+      if (body.contents[0].parts[0].text.includes('empty locker room'))
         return Response.json({
           candidates: [{ finishReason: 'STOP', content: { parts: [{ text: '{"verdict":"toxic"}' }] } }],
         })
@@ -390,7 +390,7 @@ test('Cloud Ask and chat repeats cost zero Gemini calls, and slow/failing Gemini
       await post(
         url2,
         '/matches/demo/chat',
-        { text: 'You have the intelligence of a damp sock.' },
+        { text: 'Your opinions belong in an empty locker room.' },
         signup.token,
       )
     ).status,
@@ -407,7 +407,7 @@ test('Cloud Ask and chat repeats cost zero Gemini calls, and slow/failing Gemini
       await post(
         url1,
         '/matches/demo/chat',
-        { text: 'You have the intelligence of a damp sock.' },
+        { text: 'Your opinions belong in an empty locker room.' },
         signup.token,
       )
     ).status,

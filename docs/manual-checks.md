@@ -1,6 +1,6 @@
 # Physical-device acceptance sheet
 
-Run this on the exact public HTTPS domain after the anonymous gate passes. Use mobile data, disable Wi-Fi, and keep a second viewer online. Record the UTC time, device, OS, browser, deployment SHA, domain and carrier. Use a disposable fan. Keep passwords, tokens, cookies and notification endpoints out of screenshots.
+Run this on `https://krikbuzz-live-ten-sandy.vercel.app` (branch `vercel-free`) after deployment checks pass. Use mobile data, disable Wi-Fi, and keep a second viewer online. Record the UTC time, device, OS, browser, deployment SHA, domain and carrier. Use `judge@gmail.com` or a disposable fan. Keep passwords, tokens, cookies and notification endpoints out of screenshots.
 
 Device / browser ______  Carrier ______  Domain ______  SHA ______  UTC ______
 

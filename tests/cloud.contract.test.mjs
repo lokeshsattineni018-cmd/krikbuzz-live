@@ -450,8 +450,12 @@ test(
         room.db.run(
           "INSERT INTO users(id,email,name,salt,password,role,bot) VALUES (3,'qa-fan-test-1@example.com','QA Fan 1','s','h','fan',0)",
         )
+        room.db.run(
+          "INSERT INTO users(id,email,name,salt,password,role,bot) VALUES (4,'legacy-uuid@example.org','Release check','s','h','fan',0)",
+        )
         room.db.run("INSERT INTO picks(cycle,innings,over_no,user,bucket,runs,points) VALUES (1,1,2,2,'0-5',5,10)")
         room.db.run("INSERT INTO picks(cycle,innings,over_no,user,bucket,runs,points) VALUES (1,1,2,3,'11+',5,0)")
+        room.db.run("INSERT INTO picks(cycle,innings,over_no,user,bucket,runs,points) VALUES (1,1,2,4,'6-10',5,3)")
         room.db.run("INSERT INTO chat(id,cycle,user,text,ts,seq) VALUES (1,1,2,'Keep judge message',1000,10)")
         room.db.run("INSERT INTO chat(id,cycle,user,text,ts,seq) VALUES (2,1,3,'Remove qa-fan message',1001,11)")
         room.db.run('INSERT INTO likes(message,user) VALUES (2,2)')
@@ -470,6 +474,7 @@ test(
     })
 
     await assert.rejects(cleanup(repo, { apply: false, backupPath: join(process.cwd(), 'bad-backup.json') }), /outside the repository/)
+    await assert.rejects(cleanup(repo, { apply: false, backupPath: backupFile, ids: [1] }), /non-fan account/)
 
     const dry = await cleanup(repo, { apply: false, backupPath: backupFile })
     assert.equal(dry.mode, 'dry-run')
@@ -482,13 +487,21 @@ test(
     assert.equal(dry.remove.counts.votes, 1)
     assert.equal(dry.remove.counts.sessions, 1)
 
-    const applied = await cleanup(repo, { apply: true, backupPath: backupFile })
-    assert.equal(applied.mode, 'applied')
-    assert.deepEqual(applied.remaining.users.map((u) => u.email), ['admin@krikbuzz.live', 'judge@gmail.com'])
-    assert.equal(applied.remaining.picksTotal, 1)
-    assert.equal(applied.remaining.chatTotal, 1)
-    assert.equal(applied.preserved.geminiCacheEntries, 1)
-    assert.equal(applied.preserved.geminiRequestsCount, 1)
+    const appliedDefault = await cleanup(repo, { apply: true, backupPath: backupFile })
+    assert.equal(appliedDefault.mode, 'applied')
+    assert.deepEqual(appliedDefault.remaining.users.map((u) => u.email), [
+      'admin@krikbuzz.live',
+      'judge@gmail.com',
+      'legacy-uuid@example.org',
+    ])
+
+    const appliedExplicit = await cleanup(repo, { apply: true, backupPath: backupFile, ids: [4] })
+    assert.deepEqual(appliedExplicit.removed.users.map((u) => u.email), ['legacy-uuid@example.org'])
+    assert.deepEqual(appliedExplicit.remaining.users.map((u) => u.email), ['admin@krikbuzz.live', 'judge@gmail.com'])
+    assert.equal(appliedExplicit.remaining.picksTotal, 1)
+    assert.equal(appliedExplicit.remaining.chatTotal, 1)
+    assert.equal(appliedExplicit.preserved.geminiCacheEntries, 1)
+    assert.equal(appliedExplicit.preserved.geminiRequestsCount, 1)
 
     const { state: afterState, now } = await repo.read(0)
     assert.equal(afterState.balls[0].provider, 'gemini')

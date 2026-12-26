@@ -45,9 +45,17 @@ function placeholders(ids) {
   return ids.map(() => '?').join(',')
 }
 
-function inspectPlan(db, state) {
+function inspectPlan(db, state, extraIds = []) {
+  const extraIdSet = new Set(extraIds)
   const allUsers = db.all('SELECT id, email, name, role, bot FROM users ORDER BY id')
-  const removeUsers = allUsers.filter((u) => u.role === 'fan' && u.bot === 0 && QA_FAN_EMAIL.test(u.email))
+  for (const u of allUsers) {
+    if (extraIdSet.has(u.id) && (u.role !== 'fan' || u.bot !== 0)) {
+      throw Error('Refusing explicit id for non-fan account: ' + u.id)
+    }
+  }
+  const removeUsers = allUsers.filter(
+    (u) => u.role === 'fan' && u.bot === 0 && (QA_FAN_EMAIL.test(u.email) || extraIdSet.has(u.id)),
+  )
   const removeIds = removeUsers.map((u) => u.id)
   const removeIdSet = new Set(removeIds)
   const keepUsers = allUsers.filter((u) => !removeIdSet.has(u.id))
@@ -135,7 +143,7 @@ function inspectPlan(db, state) {
   }
 }
 
-export async function cleanup(repo, { apply = false, backupPath } = {}) {
+export async function cleanup(repo, { apply = false, backupPath, ids = [] } = {}) {
   const defaultBackup = join(
     homedir(),
     '.krikbuzz-backups',
@@ -149,7 +157,7 @@ export async function cleanup(repo, { apply = false, backupPath } = {}) {
     const backup = writeOwnerBackup(targetBackup, state)
     const room = project(state, now)
     try {
-      return { mode: 'dry-run', backup, ...inspectPlan(room.db, state) }
+      return { mode: 'dry-run', backup, ...inspectPlan(room.db, state, ids) }
     } finally {
       room.close()
     }
@@ -159,7 +167,7 @@ export async function cleanup(repo, { apply = false, backupPath } = {}) {
     const backup = writeOwnerBackup(targetBackup, state)
     const room = project(state, now)
     try {
-      const plan = inspectPlan(room.db, state)
+      const plan = inspectPlan(room.db, state, ids)
       const removeIds = plan.remove.users.map((u) => u.id)
       const before = plan.preserved
       if (removeIds.length) {
@@ -252,7 +260,18 @@ function parseCleanupArgs(args) {
   const idx = args.indexOf('--backup')
   const backupPath = idx >= 0 ? args[idx + 1] : undefined
   if (idx >= 0 && !backupPath) throw Error('Missing value for --backup')
-  return { apply, backupPath }
+  const idsIdx = args.indexOf('--ids')
+  let ids = []
+  if (idsIdx >= 0) {
+    const raw = args[idsIdx + 1]
+    if (!raw) throw Error('Missing value for --ids')
+    ids = raw.split(',').map((part) => {
+      const trimmed = part.trim()
+      if (!/^\d+$/.test(trimmed)) throw Error('Invalid id in --ids: ' + trimmed)
+      return Number(trimmed)
+    })
+  }
+  return { apply, backupPath, ids }
 }
 
 if (import.meta.main) {

@@ -3,10 +3,11 @@ import assert from 'node:assert/strict'
 import { createAI } from '../server/ai.mjs'
 import fresh from './moderation-fresh.json' with { type: 'json' }
 import original from './moderation.json' with { type: 'json' }
+import extended from './moderation-extended.json' with { type: 'json' }
 import { setup, listen } from './support/app.mjs'
 import { client, account } from './support/api.mjs'
 
-for (const [name, set] of Object.entries({ original, fresh })) {
+for (const [name, set] of Object.entries({ original, fresh, extended })) {
   const blocked = Object.entries(set)
     .filter(([label]) => label !== 'allow')
     .flatMap(([, rows]) => rows)
@@ -84,6 +85,47 @@ for (const [name, set] of Object.entries({ original, fresh })) {
     },
   )
 }
+
+test('Deterministic abuse rules cost zero Gemini calls, return 422, and never store or broadcast blocked chat', async (t) => {
+  let geminiCalls = 0
+  const app = await setup(t)
+  const api = client(app)
+  const { token } = await api('/api/auth/signup', account)
+  const fan = await listen(app, 230)
+
+  const ai = createAI('gemini', {
+    worker: false,
+    gemini: {
+      enabled: () => true,
+      prepare() {
+        geminiCalls++
+        return { resolve: async () => null }
+      },
+    },
+  })
+  t.after(() => ai.close())
+
+  for (const text of [...extended.abuse, ...extended.hinglish]) {
+    assert.equal(await ai.moderate(text), 'blocked')
+    await api('/chat', { text }, token, 422)
+    app.db.run("UPDATE limits SET ts=ts-10001 WHERE category='chat'")
+  }
+  assert.equal(geminiCalls, 0)
+
+  for (const text of ['kya chhakka maara', 'Randi said nice six', 'bowler mar jaye']) {
+    await api('/chat', { text }, token, 200)
+    app.db.run("UPDATE limits SET ts=ts-10001 WHERE category='chat'")
+  }
+  await fan.until((rows) => rows.some((d) => d.message?.text === 'bowler mar jaye'))
+  assert.deepEqual(
+    app.db.all('SELECT text FROM chat ORDER BY id').map((r) => r.text),
+    ['kya chhakka maara', 'Randi said nice six', 'bowler mar jaye'],
+  )
+  assert.deepEqual(
+    fan.messages.filter((d) => d.type === 'chat').map((d) => d.message.text),
+    ['kya chhakka maara', 'Randi said nice six', 'bowler mar jaye'],
+  )
+})
 
 test('Private staging runner checks both label sets with two listeners', async (t) => {
   const { verifyModeration } = await import('../scripts/verify-moderation.mjs')

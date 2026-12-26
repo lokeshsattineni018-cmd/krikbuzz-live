@@ -449,6 +449,24 @@ export function blocked(raw) {
       tight,
     ) ||
     /\b(?:pakis?|chink|kike)\b/.test(s) ||
+    /\b(?:you(?:'re| are)|u're|u are)\s+(?:so\s+|such\s+an?\s+|an?\s+)?(?:brain\s?dead|waste of oxygen|human waste|spineless|coward|absolute clown|clown|embarrassment|disgrace|vermin)\b/.test(
+      s,
+    ) ||
+    /\b(?:you|u)\s+have\s+the\s+(?:iq|brain|intelligence)\s+of\b/.test(s) ||
+    /\b(?:shut up (?:you|u|idiot|fool|clown|moron|loser)|stfu|gtfo)\b/.test(s) ||
+    /\b(?:haramzad[ae]|haramkhor|kameen[ae]|kamin[ae]|laud[ae]|lodu|lawd[ae]|lund|chodu|jhaatu?|jhatu|suar\s*ki\s*aulad|ullu\s*ka\s*pat+h[ae]?)\b/.test(
+      s,
+    ) ||
+    /\b(?:tu|tum|tujhe|abe|abey|sa+le|sale)\b(?:\s+\w+){0,3}\s+\b(?:randi|raand)\b|\b(?:randi|raand)\s+(?:hai|ki\s+aulad|kahin\s+ki|saali|sala)\b|\b(?:you(?:'re| are)|ur|u are)\s+(?:such\s+an?\s+|an?\s+)?(?:randi|raand)\b/.test(
+      s,
+    ) ||
+    /(?:\b(?:tu|tum|tujhe|abe|abey|sa+le|sale|you)\b(?:\s+\w+){0,3}\s+|\b(?:ja+o?|khud)\s+)mar\s*ja+o?\b/.test(s) ||
+    /(?:mu+h?\s*band\s*(?:rakh|kar)|bakwa+s\s*band\s*kar)|(?:tujhe|tumhe|ter[aei]|you)(?:\s+\w+){0,3}\s+(?:thok\s*d(?:unga|ungi)|jaan\s*le\s*lu(?:nga|ngi)?)/.test(
+      s,
+    ) ||
+    /\b(?:tu|tum|tujhe|abe|abey|sa+le|sale)\b(?:\s+\w+){0,4}\s+\b(?:b[ae]wako+f|bewko+f|bevakuf|gadh[ae]|ullu|nalayak|nikamm[ae]|bekaar\s*(?:insaan|aadmi|fan)|kutt[ae]|kutti|suar|ghatiya\s*(?:insaan|aadmi)|chup\s*kar)\b/.test(
+      s,
+    ) ||
     /\b(f+u+c+k\w*|shit\w*|bitch\w*|assholes?|dumbass|fools?|idiotic|bastards?|morons?|idiots?|stupid|losers?|scumbag|cunts?|retards?|slut|whore|dickhead|pussy|fagg?ot|nigg(?:er|a)s?|madar?cho+d|b[ae]h?[ae]ncho+d|ch[u]+ti?y?a|gandu|bhos\w*|mc|bc|kys)\b/i.test(
       s,
     ) ||
@@ -456,7 +474,9 @@ export function blocked(raw) {
       tight,
     ) ||
     // Devanagari vowel marks must survive the Latin obfuscation filter.
-    /चूतिया|मादरचोद|भोसड़ी|बहनचोद/.test(plain)
+    /चूतिया|मादरचोद|भोसड़ी|बहनचोद|हरामी|हरामज़ाद|कमीना|कमीने|रंडी(?=\s*(?:है|की\s*औलाद|कहीं\s*की))|लौड़े|झाटू|नालायक|(?:तू|तुम|अबे|साले)\s+[^\n]{0,20}(?:गधे|बेवकूफ|मूर्ख|कुत्ते|मर\s*जा)|बकवास\s*बंद\s*कर|मुंह\s*बंद\s*रख/.test(
+      plain,
+    )
   )
 }
 function facts(question, match) {
