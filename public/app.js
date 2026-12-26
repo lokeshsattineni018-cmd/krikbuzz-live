@@ -18,7 +18,21 @@ import {
 import { icon } from './icons.js'
 const $ = (q, root = document) => root.querySelector(q),
   $$ = (q, root = document) => root.querySelectorAll(q)
-const extraPages = ['/lab/avatars']
+const extraPages = []
+/* dev-lab-start */
+extraPages.push('/lab/jerseys')
+let labMod = null
+const ensureLab = () =>
+  labMod
+    ? Promise.resolve(labMod)
+    : import('./lab-jerseys.js')
+        .then((mod) => {
+          labMod = mod
+          redraw(true)
+          return mod
+        })
+        .catch(() => null)
+/* dev-lab-end */
 const path = () =>
   location.pathname === '/live'
     ? '/'
@@ -66,7 +80,7 @@ for (const i of $$('[data-icon]')) i.innerHTML = icon(i.dataset.icon)
 function toast(s) {
   clearTimeout(notice)
   $('#toast').textContent = s
-  notice = setTimeout(() => ($('#toast').textContent = ''), 3900)
+  notice = setTimeout(() => ($('#toast').textContent = ''), 4000)
 }
 async function api(endpoint = '', data, method) {
   const resp = await fetch(endpoint.startsWith('/api/') ? endpoint : base + endpoint, {
@@ -105,7 +119,14 @@ function shell() {
     else a.removeAttribute('aria-current')
   }
   const names = ['Live', 'Scorecard', 'Predict', 'Leaderboard', 'Fan chat', 'Ask the match']
-  document.title = (idx >= 0 ? names[idx] : 'Avatar workbench') + ' · Krikbuzz'
+  let pageTitle = idx >= 0 ? names[idx] : 'Live'
+  /* dev-lab-start */
+  if (v.path === '/lab/jerseys') {
+    pageTitle = 'Jersey workbench'
+    void ensureLab()
+  }
+  /* dev-lab-end */
+  document.title = pageTitle + ' · Krikbuzz'
   account()
 }
 function route(p, replace = false) {
@@ -142,7 +163,7 @@ function score(animate = false) {
     else el.textContent = val
   }
   const replayFocused = $('#strip').contains(document.activeElement)
-  $('#strip').innerHTML = strip(v.s)
+  $('#strip').innerHTML = strip(v.s, v.m)
   if (replayFocused) $('#strip .replay')?.focus({ preventScroll: true })
   $('#strip').hidden = !v.s.active.current
   $('#status').title = 'Simulated T20 · demo'
@@ -182,7 +203,18 @@ function score(animate = false) {
 // Keep the actual composer node (and IME, caret and mobile keyboard) across live refreshes.
 function redraw(reset = false, follow = false) {
   if (!v.s) return
-  const body = view(v)
+  let body
+  /* dev-lab-start */
+  if (v.path === '/lab/jerseys') {
+    if (!labMod) {
+      void ensureLab()
+      container.innerHTML = '<p class="blank">Loading jersey workbench…</p>'
+      return
+    }
+    body = labMod.labJerseys(v)
+  }
+  /* dev-lab-end */
+  if (body === undefined) body = view(v)
   const prev = $('.stream'),
     scroll = prev?.scrollTop || 0
   const followEnd = reset || follow || !prev || prev.scrollHeight - prev.clientHeight - scroll < 36
@@ -478,7 +510,14 @@ window.addEventListener('popstate', () => route(path(), true))
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) connect()
 })
+let dialogTrigger = null
+modal.addEventListener('close', () => {
+  const trigger = dialogTrigger
+  dialogTrigger = null
+  if (trigger?.isConnected) trigger.focus({ preventScroll: true })
+})
 function dialog(title, content) {
+  if (!modal.open) dialogTrigger = document.activeElement
   modal.innerHTML =
     '<div class="row"><h2 id="modal-title">' +
     esc(title) +
@@ -487,6 +526,7 @@ function dialog(title, content) {
     '</button></div>' +
     content
   if (!modal.open) modal.showModal()
+  if (!modal.querySelector('form')) modal.querySelector('[data-action="close"]')?.focus({ preventScroll: true })
 }
 function auth(create) {
   dialog(
@@ -928,6 +968,18 @@ document.addEventListener('input', (e) => {
   }
 })
 document.addEventListener('keydown', (e) => {
+  if (modal.open && e.key === 'Tab') {
+    const focusables = [
+      ...$$('button:not([disabled]), input:not([disabled]), a[href], select:not([disabled]), [tabindex]:not([tabindex="-1"])', modal),
+    ].filter((el) => el.offsetParent !== null)
+    if (focusables.length) {
+      const idx = focusables.indexOf(document.activeElement)
+      e.preventDefault()
+      if (e.shiftKey) focusables[(idx <= 0 ? focusables.length : idx) - 1].focus()
+      else focusables[idx < 0 || idx === focusables.length - 1 ? 0 : idx + 1].focus()
+    }
+    return
+  }
   if (v.replaySeq == null || modal.open) return
   const host = $('#replay-host')
   if (!host || host.hidden) return
