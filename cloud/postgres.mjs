@@ -79,11 +79,29 @@ export function repository(pool) {
   return { read, write, claim, close: () => pool.end() }
 }
 
+const WEAK_SSL_MODES = new Set(['prefer', 'require', 'verify-ca'])
+
+/** Normalizes pg v8 SSL aliases to explicit verify-full semantics so pg does not emit SECURITY WARNING. */
+export function normalizePostgresUrl(url) {
+  if (!url || typeof url !== 'string') return url
+  let parsed
+  try {
+    parsed = new URL(url)
+  } catch {
+    return url
+  }
+  if (parsed.searchParams.get('uselibpqcompat')?.toLowerCase() === 'true') return url
+  const mode = parsed.searchParams.get('sslmode')?.toLowerCase()
+  if (!mode || !WEAK_SSL_MODES.has(mode)) return url
+  parsed.searchParams.set('sslmode', 'verify-full')
+  return parsed.toString()
+}
+
 export async function connect(url = process.env.DATABASE_URL) {
   if (!url) throw Error('DATABASE_URL required')
   const { Pool } = await import('pg')
   const pool = new Pool({
-    connectionString: url,
+    connectionString: normalizePostgresUrl(url),
     max: 4,
     idleTimeoutMillis: 5000,
     connectionTimeoutMillis: 10000,

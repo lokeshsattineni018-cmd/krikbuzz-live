@@ -2,6 +2,8 @@ import test from 'node:test'
 import { once } from 'node:events'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
 import { application } from '../cloud/server.mjs'
 import { memory } from './support/room.mjs'
 import { client, account, pick } from './support/api.mjs'
@@ -10,7 +12,7 @@ import { check } from '../scripts/post-deploy.mjs'
 import { measure } from '../scripts/load-test.mjs'
 import { activeInterval, ballInterval, initial, project, retune, timeline } from '../cloud/match.mjs'
 import { seedAdmin } from '../scripts/seed-admin.mjs'
-import { connect } from '../cloud/postgres.mjs'
+import { connect, normalizePostgresUrl } from '../cloud/postgres.mjs'
 
 async function launch(t, repo, gemini, renewal, interval) {
   const a = application(repo, gemini, renewal, interval)
@@ -376,4 +378,46 @@ test('BALL_MS clamps cleanly, defaults to 2500 when unset, and retunes 2500 to 2
   assert.equal(lateAfter.length, 231)
   assert.equal(lateAfter[230].ts, lateNow)
   assert.equal(timeline(lateState, lateNow + 2000).head().seq, 232)
+})
+
+test('normalizePostgresUrl upgrades weak pg SSL aliases to verify-full and eliminates SECURITY WARNING', async () => {
+  assert.equal(
+    normalizePostgresUrl('postgresql://u:p@ep.neon.tech/neondb?sslmode=require&channel_binding=require'),
+    'postgresql://u:p@ep.neon.tech/neondb?sslmode=verify-full&channel_binding=require',
+  )
+  assert.equal(
+    normalizePostgresUrl('postgres://u:p@ep.neon.tech/neondb?sslmode=prefer'),
+    'postgres://u:p@ep.neon.tech/neondb?sslmode=verify-full',
+  )
+  assert.equal(
+    normalizePostgresUrl('postgres://u:p@ep.neon.tech/neondb?sslmode=VERIFY-CA'),
+    'postgres://u:p@ep.neon.tech/neondb?sslmode=verify-full',
+  )
+  assert.equal(
+    normalizePostgresUrl('postgresql://u:p@ep.neon.tech/neondb?sslmode=verify-full'),
+    'postgresql://u:p@ep.neon.tech/neondb?sslmode=verify-full',
+  )
+  assert.equal(
+    normalizePostgresUrl('postgresql://postgres:postgres@127.0.0.1:5432/krikbuzz?sslmode=disable'),
+    'postgresql://postgres:postgres@127.0.0.1:5432/krikbuzz?sslmode=disable',
+  )
+  assert.equal(
+    normalizePostgresUrl('postgresql://u:p@ep.neon.tech/neondb?uselibpqcompat=true&sslmode=require'),
+    'postgresql://u:p@ep.neon.tech/neondb?uselibpqcompat=true&sslmode=require',
+  )
+  assert.equal(
+    normalizePostgresUrl('postgresql://postgres:postgres@127.0.0.1:5432/krikbuzz'),
+    'postgresql://postgres:postgres@127.0.0.1:5432/krikbuzz',
+  )
+
+  const runFile = promisify(execFile)
+  const { stdout, stderr } = await runFile(process.execPath, [
+    '--input-type=module',
+    '-e',
+    `import { connect } from './cloud/postgres.mjs';
+     const repo = await connect('postgresql://u:p@127.0.0.1:1/db?sslmode=require');
+     await repo.read().catch(() => {});
+     await repo.close();`,
+  ])
+  assert.doesNotMatch(stdout + stderr, /SECURITY WARNING|sslmode=verify-full/)
 })
