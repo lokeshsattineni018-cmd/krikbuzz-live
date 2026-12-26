@@ -70,7 +70,7 @@ test('All six page routes and offline assets are locally served', async (t) => {
   assert.equal(pages.length, 6)
   for (const p of pages) {
     for (const mobile of [true, false]) {
-      assert.equal(nav(mobile).includes('href="' + p + '"'), p !== '/ask')
+      assert.equal(nav(mobile).includes('href="' + p + '"'), mobile || p !== '/ask')
     }
     if (p === '/ask') assert.match(file('index.html'), /href="\/ask" class="ask-link"/)
     assert.equal(await (await get(p)).text(), file('index.html'))
@@ -297,7 +297,7 @@ test('Feed renders over summaries, filters, wicket card, strip bowler, between-m
   assert.match(htmlIndex, /\.webp 400w/)
   assert.match(htmlIndex, /srcset="/)
   assert.match(htmlIndex, /width="991"\s+height="793"/)
-  assert.match(htmlIndex, /<span class="brand-tile">k<\/span>/)
+  assert.match(htmlIndex, /<img src="\/k\.svg" alt="" width="34" height="34"/)
   assert.match(htmlIndex, /<nav id="desktop" aria-label="Main">/)
   assert.match(htmlIndex, /SVG Repo/)
   assert.doesNotMatch(htmlIndex, /Ashley Seo|DiceBear|\/lab\//i)

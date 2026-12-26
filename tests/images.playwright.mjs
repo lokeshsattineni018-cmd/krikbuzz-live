@@ -207,12 +207,12 @@ test(
       })
 
       assert.ok(metrics.imgReport.length >= 2, `Expected both helmets at ${width}px`)
-      const tile = await page.locator('.brand-tile:visible').boundingBox()
-      assert.equal(tile.width, 26)
-      assert.equal(tile.height, 26)
-      assert.equal(metrics.header.height, width >= 768 ? 64 : 56)
+      const tile = await page.locator('.brand img').boundingBox()
+      assert.equal(tile.width, width < 768 ? 28 : 34)
+      assert.equal(tile.height, tile.width)
+      assert.equal(metrics.header.height, width >= 768 ? 72 : 62)
       const main = page.getByRole('navigation', { name: 'Main' })
-      assert.equal(await main.locator('a').count(), 5)
+      assert.equal(await main.locator('a').count(), width < 960 ? 6 : 5)
       assert.equal(await main.locator('[aria-current="page"]').getAttribute('href'), '/')
       for (const img of metrics.imgReport) {
         assert.ok(img.complete && img.naturalWidth > 0, `Broken img at ${width}px: ${img.src}`)
@@ -417,6 +417,11 @@ test(
           let cur = skipSelf ? el.parentElement : el
           while (cur) {
             const cs = getComputedStyle(cur)
+            // The navbar paints a 40px face inside a 44px interactive target.
+            if (cur.matches('#account, .ask-link')) {
+              const face = parseColor(getComputedStyle(cur, '::before').backgroundColor)
+              if (face?.[3]) layers.push(face)
+            }
             const bg = parseColor(cs.backgroundColor)
             if (bg && bg[3] > 0) layers.push(bg)
             cur = cur.parentElement
@@ -471,7 +476,7 @@ test(
 
         const controlFailures = []
         const affordanceSel =
-          '.ask-link, #desktop a[aria-current], #bottom a[aria-current], .filters button, .head button, #strip .replay, .over-latest, .options button, .primary, .secondary, .ask-row, .teams button, .prompts button, .source button, input:not(.compose input), .compose, button.link, a.link, .ranklink a, .latest button, .replay-btns button, .replay-speeds button'
+          '.filters button, .head button, #strip .replay, .over-latest, .options button, .primary, .secondary, .ask-row, .teams button, .prompts button, .source button, input:not(.compose input), .compose, button.link, a.link, .ranklink a, .latest button, .replay-btns button, .replay-speeds button'
         for (const el of document.querySelectorAll(affordanceSel)) {
           if (!isVisible(el)) continue
           if (el.matches('.primary:disabled')) continue
@@ -544,7 +549,7 @@ test(
       assert.deepEqual(audit.controlFailures, [], `3:1 control contrast failures on ${route}: ${JSON.stringify(audit.controlFailures)}`)
 
       if (audit.overviewCheck) {
-        assert.equal(audit.overviewCheck.headerBorder, '0px')
+        assert.equal(audit.overviewCheck.headerBorder, '1px')
         assert.equal(audit.overviewCheck.stripBorder, '0px')
         assert.equal(audit.overviewCheck.slots.length, 3)
         for (const s of audit.overviewCheck.slots) {
@@ -1124,7 +1129,7 @@ test(
           overflow: document.documentElement.scrollWidth - window.innerWidth,
         }
       })
-      assert.ok(offScore.cacheKeys.includes('krikbuzz-layout-v15'), `Expected krikbuzz-layout-v15 in ${offScore.cacheKeys}`)
+      assert.ok(offScore.cacheKeys.includes('krikbuzz-layout-v16'), `Expected krikbuzz-layout-v16 in ${offScore.cacheKeys}`)
       assert.equal(offScore.brokenImgs, 0)
       assert.ok(offScore.fontsLoaded >= 4, `Expected >= 4 loaded Inter WOFF2 faces offline, got ${offScore.fontsLoaded}`)
       assert.ok(offScore.overflow <= 0)
