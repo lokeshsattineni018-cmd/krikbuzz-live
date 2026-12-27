@@ -560,11 +560,30 @@ test(
       assert.deepEqual(audit.controlFailures, [], `3:1 control contrast failures on ${route}: ${JSON.stringify(audit.controlFailures)}`)
 
       const smallTargets = await page
-        .locator('.filters button, .competition footer a, .site-footer a, .fan-room .compose input')
+        .locator('.filters button, .competition footer a, .fan-room .compose input')
         .evaluateAll((targets) =>
           targets.filter((el) => el.offsetWidth < 44 || el.offsetHeight < 44).map((el) => el.outerHTML.slice(0, 80)),
         )
       assert.deepEqual(smallTargets, [], `Undersized touch targets on ${route}`)
+
+      const layoutCheck = await page.evaluate(() => {
+        const footer = document.querySelector('footer.site-footer')
+        const main = document.querySelector('main')
+        const content = document.getElementById('content')
+        const cs = getComputedStyle(content)
+        return {
+          hasSiteFooter: footer !== null,
+          hasFooterText: /Match replay dataset|Cricsheet/i.test(document.body.innerText),
+          mainLastChildId: main?.lastElementChild?.id || '',
+          contentPaddingBottom: parseFloat(cs.paddingBottom),
+          overflow: document.documentElement.scrollWidth - window.innerWidth,
+        }
+      })
+      assert.equal(layoutCheck.hasSiteFooter, false, `Removed site-footer appeared on ${route}`)
+      assert.equal(layoutCheck.hasFooterText, false, `Removed footer text appeared on ${route}`)
+      assert.equal(layoutCheck.mainLastChildId, 'main-shell', `Unexpected trailing element after main-shell on ${route}`)
+      assert.equal(layoutCheck.contentPaddingBottom, 24, `Unexpected desktop bottom padding on ${route}`)
+      assert.ok(layoutCheck.overflow <= 0, `Desktop overflow on ${route}`)
 
       if (audit.overviewCheck) {
         assert.equal(audit.overviewCheck.headerBorder, '1px')
@@ -589,6 +608,36 @@ test(
           assert.equal(d.bgImg, 'none')
         }
       }
+    }
+
+    // Mobile bottom clearance and footer absence across all 6 routes (390px and 320px)
+    for (const width of [390, 320]) {
+      const mCtx = await browser.newContext({ viewport: { width, height: 844 }, deviceScaleFactor: 2 })
+      const mPage = await mCtx.newPage()
+      for (const route of ['/', '/scorecard', '/predict', '/leaderboard', '/chat', '/ask']) {
+        await mPage.goto(baseUrl + route, { waitUntil: 'networkidle' })
+        const mob = await mPage.evaluate(() => {
+          const content = document.getElementById('content')
+          const bottomNav = document.getElementById('bottom')
+          const cs = getComputedStyle(content)
+          return {
+            hasFooter: document.querySelector('footer.site-footer') !== null,
+            hasFooterText: /Match replay dataset|Cricsheet/i.test(document.body.innerText),
+            navHeight: bottomNav.getBoundingClientRect().height,
+            contentPadBottom: parseFloat(cs.paddingBottom),
+            overflow: document.documentElement.scrollWidth - window.innerWidth,
+          }
+        })
+        assert.equal(mob.hasFooter, false, `site-footer present on mobile ${width} ${route}`)
+        assert.equal(mob.hasFooterText, false, `Footer text present on mobile ${width} ${route}`)
+        assert.ok(mob.navHeight >= 60, `Mobile bottom bar missing at ${width} ${route}`)
+        assert.ok(
+          mob.contentPadBottom >= mob.navHeight + 16 && mob.contentPadBottom <= mob.navHeight + 28,
+          `Unexpected mobile bottom clearance (${mob.contentPadBottom} vs nav ${mob.navHeight}) at ${width} ${route}`,
+        )
+        assert.ok(mob.overflow <= 0, `Mobile overflow at ${width} ${route}`)
+      }
+      await mCtx.close()
     }
 
     // Returning from a route with a hidden strip must reveal the authoritative latest delivery.
@@ -1160,7 +1209,7 @@ test(
           overflow: document.documentElement.scrollWidth - window.innerWidth,
         }
       })
-      assert.ok(offScore.cacheKeys.includes('krikbuzz-layout-v26'), `Expected krikbuzz-layout-v26 in ${offScore.cacheKeys}`)
+      assert.ok(offScore.cacheKeys.includes('krikbuzz-layout-v27'), `Expected krikbuzz-layout-v27 in ${offScore.cacheKeys}`)
       assert.equal(offScore.brokenImgs, 0)
       assert.ok(offScore.fontsLoaded >= 4, `Expected >= 4 loaded Inter WOFF2 faces offline, got ${offScore.fontsLoaded}`)
       assert.ok(offScore.overflow <= 0)

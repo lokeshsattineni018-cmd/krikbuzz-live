@@ -12,7 +12,7 @@ Every third-party library, font, dataset, and visual asset shipped by Krikbuzz L
 ## Match Data
 
 - **Demo Match Fixture (`src/match.json`)**: Fictional `India v Australia` (`demo`) commentary and delivery log created for Krikbuzz Live.
-- **Recorded Regression Fixture (`tests/fixtures/1415755.json`)**: 2024 Men's T20 World Cup Final ball-by-ball dataset from [Cricsheet](https://cricsheet.org/), licensed under [ODC-By 1.0](https://opendatacommons.org/licenses/by/1-0/). Real-match replay players render initials only (`never an invented number`).
+- **Recorded Regression Fixture (`tests/fixtures/1415755.json`)**: Contains information from [Cricsheet](https://cricsheet.org/) (2024 Men's T20 World Cup Final ball-by-ball dataset), made available under the [Open Data Commons Attribution License 1.0 (ODC-By 1.0)](https://opendatacommons.org/licenses/by/1-0/). Used solely as an automated regression test fixture (`tests/real-match.test.mjs`, separate from the synthetic fictional public demo); real-match replay players render initials only (`never an invented number`).
 
 ## Runtime Dependencies
 

@@ -592,8 +592,8 @@ h2 svg {
   #bottom a:active {
     transform: scale(0.98);
   }
-  .site-footer {
-    padding-bottom: calc(var(--nav) + 24px);
+  #content {
+    padding-bottom: calc(var(--nav) + var(--sp-5));
   }
 }
 @media (max-width: 767px) {
@@ -1228,7 +1228,7 @@ body[data-page='0']:not(.disconnected, .is-between, .is-replaying) #status[data-
   font-size: var(--sm);
 }
 #content {
-  padding-block: var(--sp-6) var(--sp-8);
+  padding-block: var(--sp-6);
 }
 #content:empty {
   min-height: 700px;
@@ -2774,7 +2774,7 @@ dialog p {
     display: inline !important;
   }
   #content {
-    padding-block: var(--sp-6) calc(var(--nav) + var(--sp-6));
+    padding-block: var(--sp-6) calc(var(--nav) + var(--sp-5));
   }
   #content:empty {
     min-height: 600px;
@@ -4034,31 +4034,11 @@ dialog p {
   }
 }
 /* dev-lab-end */
-.site-footer {
-  padding: var(--sp-6) var(--pad) var(--sp-7);
-  border-top: 0;
-  background: var(--surface-1);
-  margin-top: var(--sp-8);
-  font-size: 12.5px;
-  line-height: 1.5;
-  color: var(--sub);
-}
-.site-footer a,
 .competition footer a {
   display: inline-flex;
   align-items: center;
   min-height: 44px;
   margin-block: -12px;
-}
-.site-footer a {
-  color: var(--accent);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-@media (max-width: 900px) {
-  .site-footer {
-    padding-bottom: calc(var(--nav) + var(--sp-6));
-  }
 }
 .player-sheet-team {
   display: flex;
@@ -5615,8 +5595,7 @@ button.over-chip:after {
   .ranklink,
   .latest,
   .comparison,
-  .event,
-  .site-footer {
+  .event {
     border: 1px solid CanvasText !important;
   }
   .compose,
@@ -6433,7 +6412,7 @@ body.disconnected #status { color: #855008; }
     padding-right: env(safe-area-inset-right);
   }
   #bottom a { min-height: 44px; min-width: 0; }
-  #content { padding-block: var(--sp-4) calc(var(--nav) + var(--sp-6)); }
+  #content { padding-block: var(--sp-4) calc(var(--nav) + var(--sp-5)); }
   .layout { row-gap: var(--sp-6); }
   .main-shell :is(input, textarea), #dialog input { font-size: 16px; }
   :is(input, textarea, select) { scroll-margin-block: calc(var(--head-h) + 8px) calc(var(--nav) + 16px); }

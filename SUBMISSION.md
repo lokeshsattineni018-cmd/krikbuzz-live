@@ -16,7 +16,7 @@
 ## Five things to inspect first
 
 1. Open `/live` and `/scorecard` in an incognito window. Compare runs, wickets, legal-ball overs, CRR/RRR, persistent over chips, fixed batter slots, and click any delivery for the schematic replay (`"Animated replay, not tracking data"`).
-2. Disconnect or reload across `/ws?matchId=demo&since=LAST` and `/api/matches/demo/balls?since=LAST` to confirm ordered catch-up with zero gaps or duplicates, plus offline `/scorecard` reload via service worker `krikbuzz-layout-v26`.
+2. Disconnect or reload across `/ws?matchId=demo&since=LAST` and `/api/matches/demo/balls?since=LAST` to confirm ordered catch-up with zero gaps or duplicates, plus offline `/scorecard` reload via service worker `krikbuzz-layout-v27`.
 3. On `/predict`, pick `0-5`, `6-10`, or `11+` for the next over and confirm first-ball lock (even on a wide), `409` duplicate rejection, automatic `10/3/0` settlement, and personal rank on `/leaderboard`.
 4. On `/chat` in two tabs, verify real-time fan chat, `422` abuse blocking (never stored in DB or broadcast), and the 5-messages-per-10-seconds `429` cap.
 5. On `/ask`, ask `"Who is the top scorer?"` (matches `/scorecard` at pinned `seq`) and `"What is the weather?"` (number-free refusal), or test Voice Ask.

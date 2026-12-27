@@ -64,8 +64,19 @@ for (const file of shippedPublic) {
 }
 assert.ok(credits.includes('public/jersey.js'), 'Jersey provenance missing from docs/credits.md')
 assert.ok(credits.includes('1415755.json'), 'Cricsheet fixture missing from docs/credits.md')
-assert.ok(readme.includes('cricsheet.org'), 'Cricsheet attribution missing from README.md')
-assert.ok(indexHtml.includes('Cricsheet'), 'Cricsheet attribution missing from public/index.html footer')
+assert.ok(
+  /cricsheet\.org/i.test(readme) && /opendatacommons\.org\/licenses\/by\/1-0/i.test(readme),
+  'Cricsheet ODC-By 1.0 attribution missing from README.md',
+)
+assert.ok(
+  /opendatacommons\.org\/licenses\/by\/1-0/i.test(credits),
+  'Cricsheet ODC-By 1.0 license link missing from docs/credits.md',
+)
+assert.equal(
+  /site-footer|Match replay dataset|<footer[^>]*>\s*<span>\s*Match replay/i.test(indexHtml),
+  false,
+  'Removed site-footer leaked back into public/index.html',
+)
 
 rmSync('dist', { recursive: true, force: true })
 for (const f of [

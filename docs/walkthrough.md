@@ -2,7 +2,7 @@
 
 ## 1. How a reconnecting fan gets missed balls
 
-Suppose the browser applied `seq 230` before losing signal. On reconnect it opens `wss://krikbuzz-eval-6f4d8f9.vercel.app/ws?matchId=demo&since=230` (or `wss://krikbuzz-live-ten-sandy.vercel.app/ws?matchId=demo&since=230` on `vercel-free`; exponential backoff starts at `400 ms`, doubles up to `6.5 s` plus up to `180 ms` jitter). The browser also keeps the latest public match snapshot (`teams`, `id`, `overs`, `cycle`, `deliveries`, `summaries` — never tokens/users/picks/chat) in `localStorage` (`kb-score-v1`) and static assets in service worker cache `krikbuzz-layout-v26`.
+Suppose the browser applied `seq 230` before losing signal. On reconnect it opens `wss://krikbuzz-eval-6f4d8f9.vercel.app/ws?matchId=demo&since=230` (or `wss://krikbuzz-live-ten-sandy.vercel.app/ws?matchId=demo&since=230` on `vercel-free`; exponential backoff starts at `400 ms`, doubles up to `6.5 s` plus up to `180 ms` jitter). The browser also keeps the latest public match snapshot (`teams`, `id`, `overs`, `cycle`, `deliveries`, `summaries` — never tokens/users/picks/chat) in `localStorage` (`kb-score-v1`) and static assets in service worker cache `krikbuzz-layout-v27`.
 
 On the server (`cloud/server.mjs` and `server/hub.mjs`), the socket starts with `replaying = true` so ordinary live broadcasts skip it while catch-up runs. The server reads committed rows with `seq > since` in ascending pages of `128` deliveries, yields between full pages so the event loop stays responsive, and on the final short page clears the replay flag and switches to live fan-out in the same synchronous turn—eliminating any race window between the backlog tail and live deliveries. The client ignores duplicates (`msg.seq <= last`) and reconnects from `last` on any gap (`> 1`), with `GET /api/matches/demo/balls?since=<seq>` backed by the exact same store. A secondary snapshot refresh catches up `chat`, `predictions`, `leaderboard`, and `summaries` for the active `cycle`, while `seq` itself increments forever across match loops.
 
@@ -14,7 +14,7 @@ On Vercel Hobby, each serverless WebSocket invocation has a `300 s` cap. To prev
 - **Plain non-reconnecting `ws` cutoff check (`330 s`, `0af80a5`)**: A single client without reconnect logic closed cleanly at `273.926 s` (`code 1012`) and missed `28` deliveries (`seq 4868–4895`), proving reconnect-with-`since` is required above `270 s` on Vercel Hobby.
 - **Local Docker + Redis (`becc6ff`)** & **2024 Cricsheet Final (`tests/real-match.test.mjs`)**: `5,950/5,950` receipts (`max 31 ms`, `10/10` recovered) and `251/251` deliveries replayed cleanly across the `128`-row page boundary (`176/7` vs `169/8`).
 
-*(Static shell cache in `public/sw.js` on `ui-navbar` is `krikbuzz-layout-v26`.)*
+*(Static shell cache in `public/sw.js` on `ui-navbar` is `krikbuzz-layout-v27`.)*
 
 ## 2. How AI is stopped from inventing stats
 

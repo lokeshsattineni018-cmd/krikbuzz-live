@@ -302,8 +302,11 @@ test('Feed renders over summaries, filters, wicket card, strip bowler, between-m
   assert.match(htmlIndex, /width="991"\s+height="793"/)
   assert.match(htmlIndex, /<img src="\/k\.svg" alt="" width="34" height="34"/)
   assert.match(htmlIndex, /<nav id="desktop" aria-label="Main">/)
-  assert.match(htmlIndex, /Cricsheet/)
-  assert.doesNotMatch(htmlIndex, /Ashley Seo|DiceBear|SVG Repo|\/lab\//i)
+  assert.doesNotMatch(htmlIndex, /site-footer|<footer|Match replay dataset|Cricsheet|Ashley Seo|DiceBear|SVG Repo|\/lab\//i)
+  const creditsDoc = readFileSync(new URL('../docs/credits.md', import.meta.url), 'utf8')
+  const readmeDoc = readFileSync(new URL('../README.md', import.meta.url), 'utf8')
+  assert.match(creditsDoc, /Cricsheet[\s\S]*opendatacommons\.org\/licenses\/by\/1-0\//i)
+  assert.match(readmeDoc, /Cricsheet[\s\S]*opendatacommons\.org\/licenses\/by\/1-0\//i)
 
   const baseState = {
     m: liveM,

@@ -205,7 +205,7 @@ For continuous multi-instance deployments ([deploy/compose.yaml](deploy/compose.
 
 ## 8. Offline PWA, Voice & Push Notifications
 
-- **Service Worker ([public/sw.js](public/sw.js)):** Caches app shell, Inter WOFF2 fonts, assets, and `/score.mjs` under `krikbuzz-layout-v26`; network-first/pass-through for `/api/*` and `/ws` (private endpoints never cached).
+- **Service Worker ([public/sw.js](public/sw.js)):** Caches app shell, Inter WOFF2 fonts, assets, and `/score.mjs` under `krikbuzz-layout-v27`; network-first/pass-through for `/api/*` and `/ws` (private endpoints never cached).
 - **Offline Scorecard:** Browser reads `kb-score-v1` when offline and renders a visible `"Offline"` banner while disabling write actions until reconnect.
 - **Voice Ask:** Uses browser `SpeechRecognition` / `webkitSpeechRecognition` and `speechSynthesis`, handling `not-allowed`, `no-speech`, and `aborted` states gracefully back to typed Ask.
 - **Wicket Web Push:** Client subscribes via browser Push API + server VAPID public key (`POST /api/matches/demo/push`); server deduplicates notifications per wicket sequence via `kb_demo_v1_claims`, skips wickets older than `30 s`, and automatically prunes stale `404`/`410` push endpoints.

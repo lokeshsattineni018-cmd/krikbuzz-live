@@ -11,7 +11,7 @@ A real-time T20 cricket match centre (`India v Australia`, `demo` match on a con
 
 ### 1. Live URL & 3-Minute Incognito Walkthrough
 Open **https://krikbuzz-eval-6f4d8f9.vercel.app** directly in an incognito browser (no Vercel platform login required):
-1. **Live Feed & Realtime (`/live`, `/scorecard`):** Watch deliveries arrive every ~`2.0 s` with fixed left/right batter slots, persistent over strip, animated schematic delivery replay (`"Animated replay, not tracking data"`), legal-ball overs (`CRR`/`RRR`/`need X off Y`), and Cricsheet-tested innings math. Refresh `/scorecard` offline to verify the `krikbuzz-layout-v26` PWA shell + saved public score.
+1. **Live Feed & Realtime (`/live`, `/scorecard`):** Watch deliveries arrive every ~`2.0 s` with fixed left/right batter slots, persistent over strip, animated schematic delivery replay (`"Animated replay, not tracking data"`), legal-ball overs (`CRR`/`RRR`/`need X off Y`), and Cricsheet-tested innings math. Refresh `/scorecard` offline to verify the `krikbuzz-layout-v27` PWA shell + saved public score.
 2. **Auth & Predictions (`/predict`, `/leaderboard`):** Click **Sign in → Create a fan account** (email + 8+ char password; signup always assigns `role: "fan"`). Pick `0-5`, `6-10`, or `11+` for the next open over; verify first-ball lock (even on wides), `409` duplicate rejection, automatic `10/3/0` settlement after the 6th legal ball, and live rank on `/leaderboard`.
 3. **Moderated Chat (`/chat`):** Open a second tab, send harmless cricket banter (delivers in real time), test `422` abuse rejection (never stored or broadcast), and exceed `5` messages in `10 s` to verify `429`.
 4. **Grounded Ask (`/ask`):** Ask `"Who is the top scorer?"` (matches `/scorecard` at the returned `seq`), try `"What is the weather?"` (closed refusal), or tap the mic button to use Voice Ask.
@@ -32,7 +32,7 @@ Open **https://krikbuzz-eval-6f4d8f9.vercel.app** directly in an incognito brows
 | **M5 Fan chat** | Complete | Realtime broadcast, `5 / 10 s` sliding rate cap (`429`), normalized English/Hinglish/Devanagari filter + Gemini (`422`), zero leak of blocked text |
 | **M6 Grounded AI** | Complete | Non-blocking Gemini outside PG `FOR UPDATE` locks, `14`-outcome commentary batching, strict enum schema validation, closed refusals, Qwen/scorebook fallback |
 | **M7 Engineering & UX** | Complete | Responsive 320–1280px UI, borderless accessible contrast, `:focus-visible`, `forced-colors`, reduced motion, 128 unit + 18 contract + 4 Playwright checks |
-| **Bonus (PWA / Voice / Push)** | Complete* | Offline `/scorecard` (`krikbuzz-layout-v26` + `kb-score-v1`), Web Speech Voice Ask, VAPID wicket push (`404`/`410` pruning). *Live notification/mic delivery depends on physical phone OS/carrier. |
+| **Bonus (PWA / Voice / Push)** | Complete* | Offline `/scorecard` (`krikbuzz-layout-v27` + `kb-score-v1`), Web Speech Voice Ask, VAPID wicket push (`404`/`410` pruning). *Live notification/mic delivery depends on physical phone OS/carrier. |
 
 ### 4. Hosting, AI Usage Log & Known Limitations
 
@@ -147,7 +147,7 @@ The mobile bottom bar links to all six pages. The desktop header includes the As
 ## Credits and attribution
 
 - **Player jersey vector artwork**: Rendered inline by `public/jersey.js` (`stripJersey` and `<PlayerJersey>`) using first-party vector silhouettes authored in-repo with team colours, deterministic hash squad numbers for demo players, and initials only for real Cricsheet replay players. Unused third-party SVG Repo copies in `assets/third-party/jerseys/` are excluded from production builds (`NOTES.md` stays `UNVERIFIED`). See [docs/credits.md](docs/credits.md) for all runtime packages and fonts.
-- **2024 T20 World Cup replay data**: [Cricsheet](https://cricsheet.org/) ([ODC-By 1.0](https://opendatacommons.org/licenses/by/1-0/)). See [docs/credits.md](docs/credits.md).
+- **2024 T20 World Cup replay verification fixture (`tests/fixtures/1415755.json`)**: Contains information from [Cricsheet](https://cricsheet.org/), made available under the [Open Data Commons Attribution License 1.0 (ODC-By 1.0)](https://opendatacommons.org/licenses/by/1-0/). Used strictly in automated regression tests (`tests/real-match.test.mjs`, separate from the fictional live `demo` match). See [docs/credits.md](docs/credits.md).
 
 ## Release verification
 
