@@ -4077,6 +4077,13 @@ dialog p {
   line-height: 1.5;
   color: var(--sub);
 }
+.site-footer a,
+.competition footer a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  margin-block: -12px;
+}
 .site-footer a {
   color: var(--accent);
   text-decoration: underline;
@@ -4466,6 +4473,7 @@ button.over-chip:after {
 }
 .filters button {
   position: relative;
+  min-width: 44px;
   border-bottom: 2px solid #77859b;
 }
 .filters button[aria-pressed='true'],
@@ -4475,8 +4483,6 @@ button.over-chip:after {
 }
 .filters button[aria-pressed='true'] {
   font-weight: 600;
-}
-.filters button[aria-pressed='true'] {
   border-bottom-color: currentColor;
 }
 .feed-sort {
@@ -5992,7 +5998,7 @@ button.over-chip:after {
   box-shadow: 0 4px 16px #243f740d;
 }
 .fan-room .compose:focus-within { border-color: #1447e6; box-shadow: 0 0 0 3px #1447e611; }
-.fan-room .compose input { min-width: 0; }
+.fan-room .compose input { min-width: 0; min-height: 44px; }
 .fan-room .compose button { width: 44px; height: 44px; border-radius: 50%; flex: none; }
 .fan-room .send:disabled { opacity: .55; }
 @media (hover: hover) {

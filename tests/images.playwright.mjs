@@ -548,6 +548,13 @@ test(
       assert.deepEqual(audit.iconFailures, [], `3:1 icon contrast failures on ${route}: ${JSON.stringify(audit.iconFailures)}`)
       assert.deepEqual(audit.controlFailures, [], `3:1 control contrast failures on ${route}: ${JSON.stringify(audit.controlFailures)}`)
 
+      const smallTargets = await page
+        .locator('.filters button, .competition footer a, .site-footer a, .fan-room .compose input')
+        .evaluateAll((targets) =>
+          targets.filter((el) => el.offsetWidth < 44 || el.offsetHeight < 44).map((el) => el.outerHTML.slice(0, 80)),
+        )
+      assert.deepEqual(smallTargets, [], `Undersized touch targets on ${route}`)
+
       if (audit.overviewCheck) {
         assert.equal(audit.overviewCheck.headerBorder, '1px')
         assert.equal(audit.overviewCheck.stripBorder, '0px')
