@@ -194,12 +194,12 @@ export function PlayerJersey({
 }
 
 // The live feed supplies team identity but no verified shirt numbers.
-export function stripJersey(player, team) {
+export function stripJersey(player, team, size = 64) {
   const kit = resolveKit(team)
   const india = kit.code === 'IND'
   const trim = kit.secondary
   const label = esc(kit.name.toUpperCase())
-  return `<svg class="player-jersey row-jersey" width="64" height="64" viewBox="0 0 58 58"
+  return `<svg class="player-jersey row-jersey" width="${size}" height="${size}" viewBox="0 0 58 58"
     role="img" aria-label="Jersey for ${esc(player)}, ${esc(kit.name)}" fill="${kit.primary}">
     <path d="M21 3Q29 5 37 3L47 7Q50 8 51 11L57 23 48 28 44 21 45 53Q29 57 13 53L14 21 10 28 1 23 7 11Q8 8 11 7Z"/>
     <path fill="#081831" opacity=".18" d="M14 21 10 28 1 23 11 22 14 14 16 27 23 31 17 30 19 44 14 52 25 49 19 54 13 53ZM44 21 48 28 57 23 47 22 44 14 42 29 36 37 42 33 41 46 33 50 45 53Z"/>

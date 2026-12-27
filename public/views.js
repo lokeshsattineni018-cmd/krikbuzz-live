@@ -1010,8 +1010,8 @@ function scorecard(v) {
     return `<button type="button" class="sc-player-btn${active ? ' at-crease' : ''}" data-action="player"
       data-player-id="${esc(canonicalPlayerId(name, code))}" data-player-name="${esc(name)}"
       data-team-code="${esc(code)}" data-team-idx="${teamIdx}" data-role="${onStrike ? 'batter (on strike)' : role}">
-      ${stripJersey(name, side)}
-      <span><b>${esc(name)}${badge ? `<i role="img" aria-label="${hint}" title="${hint}">${icon(badge)}</i>` : ''}</b>
+      ${stripJersey(name, side, 56)}
+      <span><b>${esc(name)}${active ? '*' : ''}${badge ? `<i role="img" aria-label="${hint}" title="${hint}">${icon(badge)}</i>` : ''}</b>
       ${note ? `<small>${esc(note)}</small>` : ''}</span></button>`
   }
   const dismissed = new Map(deliveries.filter(d => d.wicket).map(d => [d.wicket.player, d]))
@@ -1145,7 +1145,7 @@ function leaderboard(v) {
       <div class="plinth"><b data-total>${p.points}</b> pts</div>
     </div>`).join('')
   const personal = me ? `
-    <div>Your rank <b>#${me.rank}</b></div><div>Points <b data-total>${me.points}</b></div>
+    <div>Your rank<b>#${me.rank}</b></div><div>Points <b data-total>${me.points}</b></div>
     <div>Accuracy <b>${me.completed ? Math.round(me.exact / me.completed * 100) + '%' : '—'}</b></div>`
     : v.user ? '<a href="/predict">Make a prediction</a> to earn a rank when it settles.'
       : '<button class="link" data-action="account">Sign in</button> to track your rank and accuracy.'
@@ -1294,7 +1294,7 @@ function chat(v) {
     prediction(v) +
     '<p class="hint">' +
     icon('shield') +
-    'Chat is moderated. Keep it friendly.</p></aside></div>'
+    'Chat is moderated. Messages may go to Google Gemini. Avoid personal details.</p></aside></div>'
   )
 }
 const matchVoice = `<svg class="intel-wave" aria-hidden="true" viewBox="0 0 36 36" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round">
