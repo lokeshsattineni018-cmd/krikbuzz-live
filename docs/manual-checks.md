@@ -1,6 +1,6 @@
 # Physical-device acceptance sheet
 
-Run this on `https://krikbuzz-live-ten-sandy.vercel.app` (branch `vercel-free`) after deployment checks pass. Use mobile data, disable Wi-Fi, and keep a second viewer online. Record the UTC time, device, OS, browser, deployment SHA, domain and carrier. Use `judge@gmail.com` or a disposable fan. Keep passwords, tokens, cookies and notification endpoints out of screenshots.
+Run this on `https://krikbuzz-eval-6f4d8f9.vercel.app` (evaluator deployment, `ui-navbar`, isolated Neon DB) — or `https://krikbuzz-live-ten-sandy.vercel.app` (`vercel-free`) if verifying the original demo — after deployment checks pass. Use mobile data, disable Wi-Fi, and keep a second viewer online. Record the UTC time, device, OS, browser, deployment SHA, domain and carrier. Create a disposable fan on the evaluator (or use `judge@gmail.com` on the original site). Keep passwords, tokens, cookies and notification endpoints out of screenshots.
 
 Device / browser ______  Carrier ______  Domain ______  SHA ______  UTC ______
 

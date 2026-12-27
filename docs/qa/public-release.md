@@ -1,42 +1,31 @@
-# Evaluator access and release gates
+# Evaluator Access and Release Status
 
-[Public application](https://krikbuzz-live-ten-sandy.vercel.app) · [Reviewed source](https://github.com/lokeshsattineni018-cmd/krikbuzz-live/tree/ui-navbar) · [Installation](../../README.md#option-b--local-clean-node-24-run) · [Five-minute demo](recruiter-walkthrough.md)
+[Public Evaluator (`ui-navbar`)](https://krikbuzz-eval-6f4d8f9.vercel.app) · [GitHub Source (`ui-navbar`)](https://github.com/lokeshsattineni018-cmd/krikbuzz-live/tree/ui-navbar) · [Architecture](../../ARCHITECTURE.md) · [Installation](../../README.md#option-b--local-clean-node-24-run) · [Five-Minute Demo](recruiter-walkthrough.md)
 
-## Which build is accessible?
+## Active Evaluator vs Preserved Original Production
 
-The public deployment is `vercel-free` at `9325682`. The reviewed candidate includes the compact strip at `df24e9f`. GitHub's default branch is `phase-3`, so use the explicit source link. The [assignment](../problem.md) permits any stack, specifies a looping demo, and imposes no five-over limit. The recorded T20 and existing storage choices meet those scope constraints.
+| Target | Branch & Scope | Purpose | Access |
+|---|---|---|---|
+| **https://krikbuzz-eval-6f4d8f9.vercel.app** | `ui-navbar` on isolated Vercel project (`prj_nl1jkXb9c8Xq8mNFn514XDqy2RnF`) + Neon DB `krikbuzz-eval-db` | **Final Evaluator Submission URL** (`BALL_MS=2000`, Node 24, lock-free Gemini, first-party jerseys) | Open anonymous access in incognito; `/signup` creates a `fan`. |
+| **https://krikbuzz-live-ten-sandy.vercel.app** | `vercel-free` (`9325682`) on original project (`krikbuzz-live`) | Preserved earlier production reference (left untouched) | Open anonymous access (`judge@gmail.com` lives here). |
 
-| Signed-out check | Existing public site | ui-navbar preview |
-|---|---|---|
-| HTTPS home, health, matches | 200, health reported ok, demo listed | 302 to vercel.com for all three |
-| WSS upgrade at /ws | Connected over TLS | 302 before upgrade |
-| Live delivery | Sequences 41144–41148, receipt gaps 2100, 1751, 2103 and 2108 ms | Blocked |
-| Reconnect with since=41148 | After a 5.2 s pause, two missed records then the next sequence, 41149–41151 in order matching HTTP history | Blocked |
+*(Historical note: before provisioning the dedicated public evaluator project `krikbuzz-eval-6f4d8f9`, automatic branch previews on the original `krikbuzz-live` project were gated by Vercel Authentication SSO.)*
 
-One read-only spectator at a time. Receipt spacing measures cadence, not creation-to-receipt latency. No hosted load test, account writes, database restart or provider calls were attempted. Full API contracts passed locally in [Phase 13](final-report.md). The public check covers only the reads above. A previous [CI run](https://github.com/lokeshsattineni018-cmd/krikbuzz-live/actions/runs/52065611403) passed Docker and the isolated PostgreSQL entry check.
+## Architecture & Hosting Notes
 
-## Two independent preview blockers
+- **Cloud transport & WebSockets:** Static UI is served from `public/`; `/api/*` and `/ws` route to `api/server.js` (Fluid Compute, `maxDuration: 300`). `cloud/postgres.mjs` normalizes SSL mode to `verify-full` and stores coordinated room state in `kb_demo_v1` plus wicket push claims in `kb_demo_v1_claims`. External Gemini HTTP calls run **outside** `FOR UPDATE` transactions (`TXN 1 -> fetch / waitOnly -> TXN 2`).
+- **300 s Hobby cutoff:** `cloud/server.mjs` sends staggered `1012` reconnects (`270–288 s`) after a live delivery so browser and compliant WS clients resume seamlessly from `?since=LAST`.
+- **Self-hosted alternative:** [deploy/compose.yaml](../../deploy/compose.yaml) provides an always-on Node 24 + Caddy + SQLite WAL + optional Redis + Qwen3 0.6B stack without any socket lifetime limit.
 
-1. Vercel Authentication has `all_except_custom_domains` enabled. This is [Standard Protection](https://vercel.com/docs/deployment-protection/methods-to-protect-deployments/vercel-authentication), covering preview URLs before application code executes. A Krikbuzz fan account cannot satisfy this gate. A browser share session alone is insufficient for anonymous HTTP and native WebSocket clients. Keep project protection in place.
-2. The project has a Production database binding and a Preview binding restricted to `vercel-free-preview`. Neither supplies `ui-navbar`. The function entry calls `connect()` before serving requests and requires `DATABASE_URL`. With approval, provision an empty PostgreSQL database and separate role, without a production data copy. In Vercel set a new [branch-specific variable](https://vercel.com/docs/environment-variables) for Preview → ui-navbar only, using its pooled TLS connection string via private input. Preserve the other two bindings. The first initialization creates the demo table in this empty database. Obtain approval for that initialization and redeploy only the preview. This repairs the database path while preserving authentication.
-
-## Hosting and submission decision
-
-The web client uses same-origin HTTPS and WSS. Vercel routes the API and /ws to api/server.js. Fluid compute is enabled. The cloud adapter persists a PostgreSQL snapshot, serializes writes and reconstructs sequenced deliveries from the recorded book and clock segments. It can catch up after inactivity. It has no continuously running simulator process. [Vercel WebSockets](https://vercel.com/docs/functions/websockets) end at the [function duration limit](https://vercel.com/docs/functions/configuring-functions/duration). This project sets 300 seconds and schedules renewal at 270–288 seconds. Clients must reconnect with the last sequence. This can interrupt a raw evaluator socket.
-
-**Preferred independent evaluator release** — with owner approval, run the reviewed branch on an existing always-on Node 24 host with [Compose](../../deploy/compose.yaml), a fresh persistent volume and a separate public hostname. Caddy handles TLS and upgrades. Node continuously ticks, stores deliveries in SQLite WAL and replays in order. This avoids changes to the existing Vercel project and needs no preview database secret. Confirm host capacity, DNS and approval for the new database before startup. Do not create paid services without approval.
+## Environment Matrix
 
 | Setting | Purpose |
 |---|---|
-| MATCH_HOST | Dedicated DNS hostname for Compose and TLS |
-| APP_ORIGIN | Exact public HTTPS origin for Node. Compose derives it from the hostname. Leave unset for same-host Vercel preview checks. |
-| DB_PATH | Persistent local SQLite file for Node. Compose mounts /app/data. |
-| DATABASE_URL | Vercel only, isolated pooled PostgreSQL connection with TLS |
-| BALL_MS | Set 2000 for a two-second target. Default 2500 ms. |
-| AI_MODE | Node local uses provisioned Qwen weights. Off gives deterministic fallback only. Verify actual model-backed features before submission. |
-| GEMINI_API_KEY | Optional server-only cloud provider credential. Use a separately authorized budget. Existing project binding is production-only. |
-| REDIS_URL, VAPID_SUBJECT | Optional shared Node hub bus and push contact respectively |
-
-If time only permits a Vercel release, use a separate evaluator project with its own public domain, empty database and explicit approval for the deployment. Function lifetime still applies. The fastest zero-change fallback is the existing public link with its older revision clearly disclosed.
-
-Before handing over a new URL, verify its commit, anonymous HTTP and WSS access, cadence, replay, isolated writes and model availability. Seek separate approval for the 50-client hosted check. Keep credentials out of Git, logs and submission links.
+| `DATABASE_URL` | Pooled TLS PostgreSQL connection string for serverless mode (`cloud/postgres.mjs`) |
+| `BALL_MS` | Clamped `[1000, 2750]` delivery interval (`2000` ms on evaluator/production, `2500` ms default) |
+| `AI_MODE` | `auto` (Gemini then Qwen), `gemini` (cloud serverless), `local` (Qwen only), or `off` (scorebook only) |
+| `GEMINI_MODEL` | Defaults to `gemini-3.5-flash-lite` |
+| `GEMINI_RPM` / `GEMINI_RPD` | Rolling per-DB caps (`3 / min`, `15 / 24 h`) |
+| `VAPID_SUBJECT` | Contact `mailto:` for Web Push wicket notifications |
+| `APP_ORIGIN` | Optional exact browser origin allowlist for CORS / WebSocket upgrade checks |
+| `REDIS_URL` | Optional multi-hub pub/sub channel for continuous Node instances |

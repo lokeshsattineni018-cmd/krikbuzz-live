@@ -1,25 +1,51 @@
 # Krikbuzz Live
 
-A live T20 match centre with a repeating India v Australia simulation (`demo`, `BALL_MS=2000`), recorded delivery history, fan accounts, over predictions, moderated fan chat, and grounded Gemini commentary/Q&A (with a local Qwen3 0.6B backup for self-hosted Node).
+A real-time T20 cricket match centre (`India v Australia`, `demo` match on a continuous `2.0 s` clock) with ordered WebSocket replay, deterministic live scorecard, first-over prediction locking, moderated fan chat, offline PWA scorecard, wicket Web Push alerts, Voice Ask, and grounded AI commentary/Q&A.
 
-## Recruitment submission
+- **Final Public Evaluator URL:** https://krikbuzz-eval-6f4d8f9.vercel.app (`ui-navbar`, Node 24, `BALL_MS=2000`, isolated Neon PostgreSQL `krikbuzz-eval-db`, zero paid billing)
+- **System Architecture:** [ARCHITECTURE.md](ARCHITECTURE.md) (Mermaid system & sequence diagrams, schema, lock-free Gemini pipeline, 100k scaling)
+- **Original Production (Preserved Untouched):** https://krikbuzz-live-ten-sandy.vercel.app (`vercel-free` @ `9325682`)
+- **Authoritative Spec & Submission Docs:** [docs/problem.md](docs/problem.md) · [SUBMISSION.md](SUBMISSION.md) · [docs/requirements.md](docs/requirements.md) · [docs/walkthrough.md](docs/walkthrough.md) · [docs/qa/recruiter-walkthrough.md](docs/qa/recruiter-walkthrough.md)
 
-- [Public demo](https://krikbuzz-live-ten-sandy.vercel.app) runs `vercel-free` at `9325682`. The reviewed UI is on [ui-navbar](https://github.com/lokeshsattineni018-cmd/krikbuzz-live/tree/ui-navbar). The public site still shows the earlier UI.
-- [Release checks and hosting requirements](docs/qa/public-release.md) · [Five-minute recruiter walkthrough](docs/qa/recruiter-walkthrough.md) · [Original evaluation contract](docs/problem.md)
-- For the reviewed UI, use the branch-specific installation below. The Vercel preview currently requires team authentication and lacks a branch-specific database.
+## Quick Evaluation Guide & Feature Status
 
+### 1. Live URL & 3-Minute Incognito Walkthrough
+Open **https://krikbuzz-eval-6f4d8f9.vercel.app** directly in an incognito browser (no Vercel platform login required):
+1. **Live Feed & Realtime (`/live`, `/scorecard`):** Watch deliveries arrive every ~`2.0 s` with fixed left/right batter slots, persistent over strip, animated schematic delivery replay (`"Animated replay, not tracking data"`), legal-ball overs (`CRR`/`RRR`/`need X off Y`), and Cricsheet-tested innings math. Refresh `/scorecard` offline to verify the `krikbuzz-layout-v26` PWA shell + saved public score.
+2. **Auth & Predictions (`/predict`, `/leaderboard`):** Click **Sign in → Create a fan account** (email + 8+ char password; signup always assigns `role: "fan"`). Pick `0-5`, `6-10`, or `11+` for the next open over; verify first-ball lock (even on wides), `409` duplicate rejection, automatic `10/3/0` settlement after the 6th legal ball, and live rank on `/leaderboard`.
+3. **Moderated Chat (`/chat`):** Open a second tab, send harmless cricket banter (delivers in real time), test `422` abuse rejection (never stored or broadcast), and exceed `5` messages in `10 s` to verify `429`.
+4. **Grounded Ask (`/ask`):** Ask `"Who is the top scorer?"` (matches `/scorecard` at the returned `seq`), try `"What is the weather?"` (closed refusal), or tap the mic button to use Voice Ask.
 
-- **Live judge fan login:** `judge@gmail.com` (**password supplied only in the private submission form — never committed**). Public `/signup` also creates a `fan`. Admin simulation (`POST /api/matches/demo/simulate`) uses a privately seeded admin account.
-- **Hosting limits** apply to the public demo. The function has a 300-second lifetime. Clients must reconnect using the last applied sequence. The cloud clock reconstructs elapsed play on demand. The [long-running Node alternative](deploy/compose.yaml) runs a continuous simulator with persistent SQLite storage.
+### 2. Test Accounts & Access
+- **Evaluator public signup:** Use **Sign in → Create a fan account** or `POST /api/auth/signup` (`{email, password, name}`) on `https://krikbuzz-eval-6f4d8f9.vercel.app` to create a disposable `fan` immediately. No shared password is committed to Git.
+- **Admin endpoint protection:** `POST /api/matches/demo/simulate` and `GET /api/admin/ai` enforce server-side `role === "admin"` (`401` anonymous, `403` fan, `200` admin only).
+- **Separate original production demo:** `https://krikbuzz-live-ten-sandy.vercel.app` (`vercel-free`) remains preserved separately with `judge@gmail.com` (password only in the private submission form).
 
-See [SUBMISSION.md](SUBMISSION.md), [walkthrough](docs/walkthrough.md), [requirements](docs/requirements.md), [load results](docs/load-test-results.md), [live checks](docs/live-check-results.md), [AI verification](docs/ai-results.md), [moderation results](docs/moderation-results.md), [device checklist](docs/manual-checks.md), [dependency audit](docs/dependency-audit.md), and the [project report PDF](docs/Krikbuzz-Live-Project-Report.pdf).
+### 3. Implemented Feature Matrix
 
-Run `npm test`, `npm run test:contract` and `npm run build` after installing both lockfiles below. The optional `npm run test:ai` requires local model assets. Keep load testing on isolated, authorized targets. Earlier hosted results refer to the revisions in their reports.
+| Requirement | Status | Implementation Highlights |
+| --- | --- | --- |
+| **M1 Auth & roles** | Complete | Scrypt salted password hashes, SHA-256 sessions, `HttpOnly` cookie + Bearer tokens, server-enforced `fan`/`admin` roles |
+| **M2 Live feed & model** | Complete | Monotonic `seq`, continuous `2.0 s` clock segments (`BALL_MS=2000`), legal overs, extras, CRR/RRR/chase, 245-ball loop, 251-ball Cricsheet replay check |
+| **M3 Realtime WS** | Complete | `/ws?matchId=demo&since=<seq>` 128-row ordered backlog replay + live broadcast; staggered `1012` reconnect ahead of Vercel `300 s` cap |
+| **M4 Predictions & board** | Complete | Unique `(cycle, innings, over_no, user)` transactional constraint, first-ball lock, 10/3/0 scoring, void incomplete overs |
+| **M5 Fan chat** | Complete | Realtime broadcast, `5 / 10 s` sliding rate cap (`429`), normalized English/Hinglish/Devanagari filter + Gemini (`422`), zero leak of blocked text |
+| **M6 Grounded AI** | Complete | Non-blocking Gemini outside PG `FOR UPDATE` locks, `14`-outcome commentary batching, strict enum schema validation, closed refusals, Qwen/scorebook fallback |
+| **M7 Engineering & UX** | Complete | Responsive 320–1280px UI, borderless accessible contrast, `:focus-visible`, `forced-colors`, reduced motion, 128 unit + 18 contract + 4 Playwright checks |
+| **Bonus (PWA / Voice / Push)** | Complete* | Offline `/scorecard` (`krikbuzz-layout-v26` + `kb-score-v1`), Web Speech Voice Ask, VAPID wicket push (`404`/`410` pruning). *Live notification/mic delivery depends on physical phone OS/carrier. |
 
-## Judge quick start and test accounts
+### 4. Hosting, AI Usage Log & Known Limitations
 
-### Option A — Live Production site
-Open **https://krikbuzz-live-ten-sandy.vercel.app** (`demo` match, no local setup required). Sign in as `judge@gmail.com` (using the password from the submission form) or create any new fan account via **Sign in → Create a fan account**.
+- **Hosting Platform:** Vercel Hobby (`iad1`, Node `24.x`, Fluid Compute) + Neon PostgreSQL (`krikbuzz-eval-db`, pooled TLS normalized to `verify-full`). Zero paid billing enabled.
+- **AI Usage Log & Grounding Scope:**
+  - **Free-tier caps:** Configured per-DB limits `GEMINI_RPM=3`, `GEMINI_RPD=15`, `GEMINI_INPUT_TPM=12000`, `GEMINI_TIMEOUT_MS=4500` on `gemini-3.5-flash-lite` with `reserve=1` for interactive `/ask`/`/chat`.
+  - **Three distinct text sources (never fabricated):** (1) *Live Gemini inference* (`provider: 'gemini'`) cached 30 days in `gemini_cache` and coalesced via `gemini_leases`; (2) *Outcome-batched Gemini commentary / innings summaries* (`provider: 'gemini'`, `commentaryPath: 'precomputed'`) seeded once via `scripts/cloud-admin.mjs`; (3) *Deterministic fallback* (`provider: 'scorebook'` or self-hosted `'qwen'` via `Qwen3 0.6B`) on HTTP `429`/timeout/unseeded cloud state.
+  - **Historical production baseline (`vercel-free`):** Logged `14/15` daily requests on `krikbuzz-live` during Dec 27 verification (`245` commentary lines `100/100` `gemini`). Evaluator DB (`krikbuzz-eval-db`) keeps usage strictly capped (`<= 8` requests for final verification).
+- **Known Limitations:**
+  - Vercel Hobby limits individual WebSocket lifetimes to `300 s`; sockets cleanly close with `1012` at `270–288 s` and require `?since=LAST` reconnect (browser client handles this automatically; self-hosted [deploy/compose.yaml](deploy/compose.yaml) removes the cap).
+  - Under `15 RPD` exhaustion, uncached novel Ask phrasing falls back to deterministic `scorebook` answers and uncached ambiguous chat relies on the local English/Hinglish/targeted-abuse filter.
+
+## Local Clean Node 24 Quick Start
 
 ### Option B — Local clean Node 24 run
 With Node 24 installed, run one command per line against an isolated SQLite database:
@@ -120,7 +146,7 @@ The mobile bottom bar links to all six pages. The desktop header includes the As
 
 ## Credits and attribution
 
-- **Player jersey vector template**: Rendered inline by `public/jersey.js` from `assets/third-party/jerseys/soccer-jersey-template.svg` (derived from `assets/third-party/jerseys/soccer-jersey-svgrepo-com.svg`, [SVG Repo License](https://www.svgrepo.com/page/licensing/#SVG%20Repo), exact source URL & owner sign-off marked `UNVERIFIED` in `assets/third-party/jerseys/NOTES.md`). Alternate kit `sleeves-navy-orange-football-shirt-svgrepo-com.svg` ([SVG Repo #349261](https://www.svgrepo.com/svg/349261/sleeves-navy-orange-football-shirt/), `dwdyer`, [PD License](https://www.svgrepo.com/page/licensing/#PD)) is kept unused in assets only. Fictional demo players get deterministic hash numbers; real Cricsheet replay players render initials only. See [docs/credits.md](docs/credits.md) for all runtime packages and fonts.
+- **Player jersey vector artwork**: Rendered inline by `public/jersey.js` (`stripJersey` and `<PlayerJersey>`) using first-party vector silhouettes authored in-repo with team colours, deterministic hash squad numbers for demo players, and initials only for real Cricsheet replay players. Unused third-party SVG Repo copies in `assets/third-party/jerseys/` are excluded from production builds (`NOTES.md` stays `UNVERIFIED`). See [docs/credits.md](docs/credits.md) for all runtime packages and fonts.
 - **2024 T20 World Cup replay data**: [Cricsheet](https://cricsheet.org/) ([ODC-By 1.0](https://opendatacommons.org/licenses/by/1-0/)). See [docs/credits.md](docs/credits.md).
 
 ## Release verification
@@ -175,7 +201,7 @@ All POST bodies use JSON. Supply the token from signup or login as `Authorizatio
 | POST /api/auth/login | Public | `{email,password}` returns `{token,user}`. |
 | GET /api/auth/me | Public | `{user}` or a null user. |
 | POST /api/auth/logout | Session | Ends that session. |
-| GET /api/admin/ai | Admin | Provider configuration, Qwen state, local Gemini budgets and cooldown without the key. |
+| GET /api/admin/ai | Admin | Provider configuration, Qwen state, local Gemini budgets/cooldown (without keys), delivery commentary provenance counts, and last 25 sanitized AI telemetry events. |
 | GET /api/matches | Public | `{matches:[...]}` with the latest seq, innings, over and score. |
 | GET /api/matches/demo | Public | Current cycle snapshot, including scorebook, chat, picks, votes, summaries, model state and public push key. |
 | GET /api/matches/demo/balls?since=230 | Public | `{balls:[...]}` with every stored seq greater than 230 in ascending order, across restarts and cycles. |
@@ -249,13 +275,14 @@ On vercel-free, deploy this repository root following the [GitHub and Neon instr
 | src/match.json and scripts/fixture.mjs | Fictional T20 scorebook and its reproducible generator |
 | tests/ | Contract, scoring, replay, concurrency, rendering and load tests |
 
-The artwork is bundled with the client. Inter and DM Sans include their OFL notices in the fonts directory. The Qwen3 0.6B Q4_K_M weights by Qwen and Unsloth are installed through the locked tripilot-model-qwen npm data packages. The package includes Apache-2.0 licensing, a notice and provenance. No model weights or native binaries are embedded in the source archive.
+The artwork is bundled with the client. Self-hosted Inter includes its OFL notice (`public/fonts/Inter-OFL.txt`) in the fonts directory; all UI artwork and `<PlayerJersey>` vector silhouettes are first-party assets authored in-repo (see [docs/credits.md](docs/credits.md)). The Qwen3 0.6B Q4_K_M weights by Qwen and Unsloth are installed through the locked tripilot-model-qwen npm data packages. The package includes Apache-2.0 licensing, a notice and provenance. No model weights or native binaries are embedded in the source archive.
 
 ## Runtime configuration
 
 | Variables | Purpose |
 |---|---|
-| HOST, PORT, DB_PATH, BALL_MS | Bind address, port 3000, SQLite file and default 2500 ms interval |
+| HOST, PORT, DB_PATH, BALL_MS | Bind address, port 3000, SQLite file and delivery interval (`2500` ms default, `2000` ms on evaluator/production) |
+| DATABASE_URL | Optional pooled TLS PostgreSQL URL for Vercel / serverless cloud mode (`cloud/postgres.mjs`) |
 | NODE_ENV, APP_ORIGIN, TRUSTED_PROXY_IP | Production cookies, exact browser origins and optional immediate trusted peer |
 | DEMO_FANS, REDIS_URL, REDIS_CHANNEL | Optional samples outside production, shared pub/sub and match channel |
 | AI_MODE, LLM_THREADS, MODEL_DIR, GGUF_FILE | Production defaults to off if unset. Development defaults to auto. Local uses Qwen. Compose defaults to off. |

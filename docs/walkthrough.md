@@ -2,7 +2,7 @@
 
 ## 1. How a reconnecting fan gets missed balls
 
-Suppose the browser applied `seq 230` before losing signal. On reconnect it opens `wss://krikbuzz-live-ten-sandy.vercel.app/ws?matchId=demo&since=230` (exponential backoff starts at `400 ms`, doubles up to `6.5 s` plus up to `180 ms` jitter). The browser also keeps the latest scorecard in `localStorage` (`kb-score-v1`) and static assets in service worker cache `krikbuzz-layout-v14`.
+Suppose the browser applied `seq 230` before losing signal. On reconnect it opens `wss://krikbuzz-eval-6f4d8f9.vercel.app/ws?matchId=demo&since=230` (or `wss://krikbuzz-live-ten-sandy.vercel.app/ws?matchId=demo&since=230` on `vercel-free`; exponential backoff starts at `400 ms`, doubles up to `6.5 s` plus up to `180 ms` jitter). The browser also keeps the latest public match snapshot (`teams`, `id`, `overs`, `cycle`, `deliveries`, `summaries` — never tokens/users/picks/chat) in `localStorage` (`kb-score-v1`) and static assets in service worker cache `krikbuzz-layout-v26`.
 
 On the server (`cloud/server.mjs` and `server/hub.mjs`), the socket starts with `replaying = true` so ordinary live broadcasts skip it while catch-up runs. The server reads committed rows with `seq > since` in ascending pages of `128` deliveries, yields between full pages so the event loop stays responsive, and on the final short page clears the replay flag and switches to live fan-out in the same synchronous turn—eliminating any race window between the backlog tail and live deliveries. The client ignores duplicates (`msg.seq <= last`) and reconnects from `last` on any gap (`> 1`), with `GET /api/matches/demo/balls?since=<seq>` backed by the exact same store. A secondary snapshot refresh catches up `chat`, `predictions`, `leaderboard`, and `summaries` for the active `cycle`, while `seq` itself increments forever across match loops.
 
@@ -10,8 +10,11 @@ On Vercel Hobby, each serverless WebSocket invocation has a `300 s` cap. To prev
 
 **Measured proof:**
 - **Production (`https://krikbuzz-live-ten-sandy.vercel.app`, Run 5 at `BALL_MS=2000`, `0af80a5`)**: 50 clients over `300 s` (`seq 4573–4722`) received **`7,500 / 7,500`** deliveries (`0` missing/duplicate/unordered/invalid), live latency `p50 239 / p95 397 / p99 417 / max 617 ms`, max stored gap `2,000 ms`, max arrival gap `2,401 ms`; `10/10` clients dropped for `30 s` recovered all `150/150` missed balls (`max 611 ms`), and `40/40` `1012` renewals resumed cleanly.
+- **Evaluator (`https://krikbuzz-eval-6f4d8f9.vercel.app`, baseline `6f4d8f9` on `dpl_Vdg2Pgc7JJtT24uj6LoNo7puazPp`, `BALL_MS=2000`)**: Before adding `GEMINI_API_KEY`, 50 concurrent TLS sockets across `seq 241–340` received **`5,000 / 5,000`** deliveries (`0` missing/duplicate/unordered/socket errors), latency `p50 291 / p95 447 / p99 466 / max 519 ms` raw (`312/468/487/540 ms` midpoint, `773 ms` conservative upper bound); separate 5/15/60 s drops recovered `2/2`, `8/8`, `30/30`; socket renewed at `276.97 s` (`code 1012`). After the Gemini-env redeploy (`dpl_FoSnCEUqNgwbv1P6zb1yYLREPgPi`), an anonymous probe verified `10/10` WS balls (`3` replayed + `7` live, steady-state lag `187–389 ms`); a fresh 50-client load run on the updated deployment awaits authorization.
 - **Plain non-reconnecting `ws` cutoff check (`330 s`, `0af80a5`)**: A single client without reconnect logic closed cleanly at `273.926 s` (`code 1012`) and missed `28` deliveries (`seq 4868–4895`), proving reconnect-with-`since` is required above `270 s` on Vercel Hobby.
 - **Local Docker + Redis (`becc6ff`)** & **2024 Cricsheet Final (`tests/real-match.test.mjs`)**: `5,950/5,950` receipts (`max 31 ms`, `10/10` recovered) and `251/251` deliveries replayed cleanly across the `128`-row page boundary (`176/7` vs `169/8`).
+
+*(Static shell cache in `public/sw.js` on `ui-navbar` is `krikbuzz-layout-v26`.)*
 
 ## 2. How AI is stopped from inventing stats
 
@@ -34,14 +37,14 @@ At our deployed `BALL_MS=2000` (`2.0 s` delivery interval) and an assumed `500`-
 - **Reconnect storm:** `100,000` clients `128` balls behind = `12.8 million` logical event reads.
 
 **Exact first bottlenecks:**
-1. **On the deployed Vercel + Neon architecture (`cloud/`):** **Database write lock contention breaks FIRST**, followed closely by serverless WebSocket concurrency / renewal storms. Currently `repo.write()` acquires `SELECT ... FOR UPDATE` on row `id=1` of `kb_demo_v1` and re-serializes the full room JSONB snapshot on every `POST /chat` or `POST /predictions`. Under thousands of concurrent fan writes/sec, PostgreSQL lock wait and Neon connection limits saturate long before egress bandwidth does; additionally, `100,000` Vercel Hobby serverless connections exceed plan invocation concurrency and create `~350` reconnect handshakes/second from `270–288 s` `1012` renewals.
+1. **On the deployed Vercel + Neon architecture (`cloud/`):** **Database write lock contention breaks FIRST**, followed closely by serverless WebSocket concurrency / renewal storms. External Gemini HTTP calls and lease-wait polling (`POST /ask`, `POST /chat`) now run outside PostgreSQL row locks (`cloud/server.mjs`), so slow AI no longer holds `FOR UPDATE`; however, every short mutation (`POST /predictions`, `POST /chat`, `POST /auth`) still acquires `SELECT ... FOR UPDATE` on row `id=1` of `kb_demo_v1` and re-serializes the room JSONB snapshot. Under thousands of concurrent fan writes/sec, PostgreSQL lock wait and Neon connection limits saturate long before egress bandwidth does; additionally, `100,000` Vercel Hobby serverless connections exceed plan invocation concurrency and create `~350` reconnect handshakes/second from `270–288 s` `1012` renewals.
 2. **On a single always-on Node gateway (`server/`):** Outbound network bandwidth / per-process socket event-loop fan-out (`50 MB` serialized per `2.0 s` tick) and single-file SQLite writer lock contend before disk storage. Our measured runs covered `50` live clients (`617 ms` max on Vercel WSS, `31 ms` max on local Docker TCP, and a `9,347 ms` -> `351 ms` spike on local PGlite); a `100,000`-fan test was not executed.
 
 **Scale-out architecture:** Shard WebSocket termination across stateless regional gateways using Redis/Kafka pub/sub and cached immutable `128`-ball replay chunks; split `picks`, `chat`, `users`, and `balls` into partitioned relational/append-only tables; broadcast leaderboard deltas + personal `myRank` instead of full rankings; isolate AI and Web Push on background worker queues.
 
 ## 4. Five-minute live demo
 
-Use `https://krikbuzz-live-ten-sandy.vercel.app`, match ID `demo`, one incognito/guest window, and one window signed in as `judge@gmail.com` (password in the private submission form).
+Use `https://krikbuzz-eval-6f4d8f9.vercel.app` (branch `ui-navbar`, isolated Neon DB; or `https://krikbuzz-live-ten-sandy.vercel.app` on `vercel-free`), match ID `demo`, one incognito/guest window, and one fan account (created via **Sign in → Create a fan account** on the evaluator, or `judge@gmail.com` on `vercel-free`).
 
 | Time | Action | Expected observation |
 |---|---|---|

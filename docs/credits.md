@@ -2,23 +2,10 @@
 
 Every third-party library, font, dataset, and visual asset shipped by Krikbuzz Live is listed below. The production build script (`scripts/build.mjs`) verifies that every shipped runtime dependency and public asset group has a matching entry here.
 
-## Player Jerseys (Third-Party Vector Base)
+## Player Jerseys & Visual Assets
 
-- **Active Base Template**: `assets/third-party/jerseys/soccer-jersey-template.svg` (rendered inline by `public/jersey.js` as `<PlayerJersey>`)
-  - **Original source file**: `assets/third-party/jerseys/soccer-jersey-svgrepo-com.svg` (unmodified copy)
-  - **Observed SVG Repo URLs** (byte-for-byte SHA-256 matches `2d5b76943b5b9cb10e63e5867496cdfdc7f0171ed53ce6cd2b322570c1389c4b`): `https://www.svgrepo.com/svg/5440/soccer-jersey/`, `https://www.svgrepo.com/svg/86524/soccer-jersey/`, `https://www.svgrepo.com/svg/140013/soccer-jersey/`, `https://www.svgrepo.com/svg/147423/soccer-jersey/`
-  - **Licence**: `SVG Repo License` (`https://www.svgrepo.com/page/licensing/#SVG%20Repo`)
-  - **Author**: Not listed on SVG Repo (`the author has waived their rights or is SVG Repo LLC; attribution is not required but is appreciated`)
-  - **Verification status**: **UNVERIFIED** — exact source URL, author, and licence approval tracked in `assets/third-party/jerseys/NOTES.md`.
-  - **Modifications**: Removed XML prolog, generator comment, `Capa_1` ID, and the baked-in `"8"` path; replaced fills with `--kit-primary` / `--kit-secondary`; overlaid team squad numbers (deterministic FNV-1a hash for fictional demo players, initials only for Cricsheet real players) and subtle shadow/gradient layers in `public/jersey.js`.
-- **Unused Alternate Kit**: `assets/third-party/jerseys/sleeves-navy-orange-football-shirt-svgrepo-com.svg` (kept unmodified in assets only, not rendered in the UI)
-  - **Source URL**: `https://www.svgrepo.com/svg/349261/sleeves-navy-orange-football-shirt/`
-  - **Author**: `dwdyer` (`https://github.com/dwdyer/football-kit-icons`)
-  - **Licence**: `PD License` (`https://www.svgrepo.com/page/licensing/#PD`)
-  - **Verification status**: **UNVERIFIED** — tracked in `assets/third-party/jerseys/NOTES.md`.
-
-## Typography & Original Visual Assets
-
+- **Inline Player Jerseys (`public/jersey.js`)**: Both `stripJersey` (live strip & scorecard) and `<PlayerJersey>` (Player Sheet modal) now render **first-party vector silhouettes authored directly in this repository** (`commit 7052311` contour geometry paired with team colours, gradient sheen, shadow, deterministic squad numbers for demo players, and initials only for Cricsheet real players).
+- **Unshipped Legacy SVG Repo Copies (`assets/third-party/jerseys/`)**: Kept solely as inactive archive files on disk and excluded from `dist/` and runtime bundles via `scripts/build.mjs`; exact source URL/author provenance remains marked `UNVERIFIED` in `assets/third-party/jerseys/NOTES.md`.
 - **Inter** (`public/fonts/inter-latin-400-normal.woff2`, `public/fonts/inter-latin-500-normal.woff2`, `public/fonts/inter-latin-600-normal.woff2`, `public/fonts/inter-latin-700-normal.woff2`) — Copyright 2020 The Inter Project Authors (`https://github.com/rsms/inter`), SIL Open Font License 1.1 (`public/fonts/Inter-OFL.txt`).
 - **Team Helmets, Brand Icons & UI Artwork** (`public/assets/helmet-india-*.{avif,webp}`, `public/assets/helmet-aus-*.{avif,webp}`, `public/assets/helmets.webp`, `public/assets/gear.webp`, `public/assets/k192.png`, `public/assets/k512.png`, `public/k.svg`, `public/icons.js`) — First-party artwork and bespoke vector icons created for Krikbuzz Live.
 
