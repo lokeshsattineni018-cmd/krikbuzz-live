@@ -7,7 +7,7 @@
     "api/server.js": {
       "maxDuration": 300,
       "includeFiles": "{src/match.json,public/score.mjs}",
-      "excludeFiles": "{docs/**,tests/**,models/**,data/**,dist/**,server/model.mjs}"
+      "excludeFiles": "{docs/**,tests/**,models/**,data/**,dist/**,assets/**,dev/**,deploy/**,.agents/**,.github/**,artifacts/**,CODEX_HANDOFF.md,ARCHITECTURE.md,README.md,SUBMISSION.md,server/model.mjs}"
     }
   },
   "rewrites": [

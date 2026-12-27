@@ -5,11 +5,6 @@ data/
 models/
 coverage/
 artifacts/
-assets/
-deploy/
-dev/
-docs/
-tests/
 history/
 verification/
 vercel-site/
@@ -22,12 +17,8 @@ vercel-site/
 .env
 .env.*
 !.env.example
-Dockerfile
-compose.yaml
+dev/
+assets/third-party/
+docs/unslop-audit/
 CODEX_HANDOFF.md
-ARCHITECTURE.md
-README.md
 SUBMISSION.md
-server/model.mjs
-scripts/*
-!scripts/install-cloud.mjs
