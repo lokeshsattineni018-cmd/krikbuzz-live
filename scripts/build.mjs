@@ -1,4 +1,4 @@
-import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { execFileSync } from 'node:child_process'
 import { join } from 'node:path'
 import assert from 'node:assert/strict'
@@ -62,10 +62,10 @@ for (const file of shippedPublic) {
     assert.ok(credits.includes(family), `Shipped asset missing from docs/credits.md: ${file}`)
   }
 }
-assert.ok(credits.includes('soccer-jersey-svgrepo-com.svg'), 'Jersey base asset missing from docs/credits.md')
+assert.ok(credits.includes('public/jersey.js'), 'Jersey provenance missing from docs/credits.md')
 assert.ok(credits.includes('1415755.json'), 'Cricsheet fixture missing from docs/credits.md')
-assert.ok(readme.includes('soccer-jersey-svgrepo-com.svg'), 'Jersey attribution missing from README.md')
-assert.ok(indexHtml.includes('SVG Repo'), 'Jersey attribution missing from public/index.html footer')
+assert.ok(readme.includes('cricsheet.org'), 'Cricsheet attribution missing from README.md')
+assert.ok(indexHtml.includes('Cricsheet'), 'Cricsheet attribution missing from public/index.html footer')
 
 rmSync('dist', { recursive: true, force: true })
 for (const f of [
@@ -88,6 +88,7 @@ for (const f of [
       recursive: true,
       filter: (path) =>
         !path.includes('node_modules') &&
+        !path.includes('third-party') &&
         !/(^|\/)\.env(?!\.example$)/.test(path) &&
         !(f === 'public' && /^public\/lab-/.test(path)),
     })
@@ -106,6 +107,13 @@ for (const file of readdirSync(join('dist', 'public'), { recursive: true })) {
   }
 }
 assert.equal(existsSync(join('dist', 'dev')), false, 'Dev lab directory must stay excluded from production dist/')
+assert.equal(existsSync(join('dist', 'assets', 'third-party')), false, 'Unverified third-party jersey assets must stay excluded from dist/')
+for (const file of readdirSync(join('dist', 'public'), { recursive: true })) {
+  if (/\.(?:html|js|mjs|css)$/i.test(file)) {
+    const body = readFileSync(join('dist', 'public', file), 'utf8')
+    assert.equal(/svgrepo|soccer-jersey/i.test(body), false, `Third-party jersey reference leaked into dist/public/${file}`)
+  }
+}
 const distVercel = readFileSync(join('dist', 'vercel.json'), 'utf8')
 assert.equal(/\/lab\//.test(distVercel), false, '/lab/* route leaked into vercel.json')
 assert.equal(/\/lab\//.test(readFileSync('public/sw.js', 'utf8')), false, '/lab/* route leaked into public/sw.js')

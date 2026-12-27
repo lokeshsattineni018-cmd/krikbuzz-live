@@ -43,16 +43,17 @@ const esc = (t) =>
     (v) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[v],
   )
 
-const BODY_POINTS =
-  '48,7.5 37,2.5 40.363,4.029 43,11.5 29,11.5 15,11.5 17.637,4.029 21,2.5 10,7.5 0,23.5 8,29.5 14,22.5 14,55.5 29,55.5 44,55.5 44,22.5 49,29.5 58,23.5'
+// Independently authored 58x58 cricket kit silhouette matching stripJersey() proportions.
+const JERSEY_BODY_PATH =
+  'M21 3Q29 5 37 3L47 7Q50 8 51 11L57 23 48 28 44 21 45 53Q29 57 13 53L14 21 10 28 1 23 7 11Q8 8 11 7Z'
 
-const TRIM_MARKUP =
-  '<path fill="var(--kit-secondary,#659C35)" d="M24.087,8.955c0.637,0.631,1.291,1.075,1.894,1.389C25.378,10.031,24.724,9.586,24.087,8.955z"/>' +
-  '<path fill="var(--kit-secondary,#659C35)" d="M21.35,3.998c0.395,1.403,0.919,2.529,1.505,3.432C22.269,6.527,21.745,5.401,21.35,3.998z"/>' +
-  '<path fill="var(--kit-secondary,#659C35)" d="M28.999,11.049c-0.295,0.037-0.48,0.043-0.48,0.043s-1.131-0.017-2.538-0.748c1.407,0.731,2.538,0.748,2.538,0.748S28.704,11.086,28.999,11.049z"/>' +
-  '<path fill="var(--kit-secondary,#659C35)" d="M15,11.5h14v-0.451l-0.001,0c-0.295,0.037-0.48,0.044-0.48,0.044s-1.131-0.017-2.538-0.748c-0.603-0.313-1.257-0.758-1.894-1.389c-0.425-0.42-0.842-0.924-1.232-1.526c-0.585-0.903-1.109-2.029-1.505-3.432C21.218,3.53,21.101,3.031,21,2.5l-3.363,1.529L15,11.5z"/>' +
-  '<path fill="var(--kit-secondary,#659C35)" d="M29.481,11.093c0,0-0.186-0.006-0.481-0.044V11.5h14l-2.637-7.471L37,2.5C35.389,11.003,29.481,11.093,29.481,11.093z"/>' +
-  '<rect x="14" y="47.5" fill="var(--kit-secondary,#659C35)" width="30" height="3"/>'
+const JERSEY_TRIM_MARKUP =
+  '<path fill="#081831" opacity=".16" d="M14 21 10 28 1 23 11 22 14 14 16 27 23 31 17 30 19 44 14 52 25 49 19 54 13 53ZM44 21 48 28 57 23 47 22 44 14 42 29 36 37 42 33 41 46 33 50 45 53Z"/>' +
+  '<path fill="#ffffff" opacity=".14" d="M3 20 10 8 22 4 17 8 11 10ZM37 4 48 8 54 18 47 11 39 9Z"/>' +
+  '<path fill="var(--kit-secondary,#FF9933)" d="M1 23 2.4 20.2 11.6 25.1 10 28ZM57 23 55.6 20.2 46.4 25.1 48 28ZM21 3Q29 5 37 3Q36 10 29 13Q22 10 21 3"/>' +
+  '<path fill="#101828" opacity=".78" d="M23 4Q29 6 35 4Q34 8 29 10Q24 8 23 4"/>' +
+  '<path fill="var(--kit-secondary,#FF9933)" d="M14 47.5Q29 50 44 47.5L44.2 50.5Q29 53 13.8 50.5Z"/>' +
+  '<path fill="none" stroke="#ffffff" stroke-opacity=".35" stroke-width="0.9" d="M20 6 12 10 8 16M38 6 46 10 50 16"/>'
 
 function hexLuminance(hex) {
   const raw = String(hex || '').trim()
@@ -175,17 +176,17 @@ export function PlayerJersey({
     `<svg viewBox="0 0 58 58" width="${px}" height="${px}" class="${esc(cls)}" role="img" aria-label="${esc(aria)}" ` +
     `style="--kit-primary:${kit.primary};--kit-secondary:${kit.secondary};--kit-number:${kit.number}">` +
     `<defs>` +
-    `<clipPath id="${esc(clipId)}"><polygon points="${BODY_POINTS}"/></clipPath>` +
+    `<clipPath id="${esc(clipId)}"><path d="${JERSEY_BODY_PATH}"/></clipPath>` +
     `<linearGradient id="${esc(gradId)}" x1="12%" y1="4%" x2="88%" y2="96%">` +
-    `<stop offset="0%" stop-color="#ffffff" stop-opacity="0.24"/>` +
-    `<stop offset="48%" stop-color="#ffffff" stop-opacity="0.03"/>` +
+    `<stop offset="0%" stop-color="#ffffff" stop-opacity="0.20"/>` +
+    `<stop offset="48%" stop-color="#ffffff" stop-opacity="0.02"/>` +
     `<stop offset="100%" stop-color="#081731" stop-opacity="0.16"/>` +
     `</linearGradient>` +
     `</defs>` +
-    `<ellipse class="jersey-shadow" cx="29" cy="56.6" rx="14.5" ry="1.2" fill="rgba(8,23,49,0.18)"/>` +
-    `<polygon points="${BODY_POINTS}" fill="var(--kit-primary,#F0C419)"/>` +
-    `<polygon points="${BODY_POINTS}" clip-path="url(#${esc(clipId)})" fill="url(#${esc(gradId)})"/>` +
-    TRIM_MARKUP +
+    `<ellipse class="jersey-shadow" cx="29" cy="56.6" rx="15" ry="1.2" fill="rgba(8,23,49,0.18)"/>` +
+    `<path d="${JERSEY_BODY_PATH}" fill="var(--kit-primary,#F0C419)"/>` +
+    `<path d="${JERSEY_BODY_PATH}" clip-path="url(#${esc(clipId)})" fill="url(#${esc(gradId)})"/>` +
+    JERSEY_TRIM_MARKUP +
     `<text x="29" y="38" text-anchor="middle" fill="var(--kit-number,#FFFFFF)" font-family="Inter,system-ui,sans-serif" font-weight="800" font-size="${fontSize}" style="font-variant-numeric:tabular-nums">${esc(mark.text)}</text>` +
     `</svg>`
 

@@ -1605,20 +1605,32 @@ function voice() {
       sizeQuestion()
     }
   }
-  sr.onerror = () => toast('Could not hear your question. Check microphone access.')
-  sr.onend = () => {
+  const resetVoice = () => {
     recognition = null
     const button = $('[data-action="voice"]')
     button?.classList.remove('listening')
     button?.setAttribute('aria-pressed', 'false')
     v.listening = false
   }
-  sr.start()
+  sr.onerror = (e) => {
+    if (e?.error === 'aborted') return
+    if (e?.error === 'not-allowed' || e?.error === 'service-not-allowed')
+      toast('Microphone permission is denied. Type your question instead.')
+    else if (e?.error === 'no-speech') toast('No speech detected. Try again or type your question.')
+    else toast('Could not hear your question. Check microphone access.')
+  }
+  sr.onend = resetVoice
+  try {
+    sr.start()
+  } catch {
+    resetVoice()
+    return toast('Voice input is unavailable. Type your question instead.')
+  }
   recognition = sr
   v.listening = true
   const button = $('[data-action="voice"]')
-  button.classList.add('listening')
-  button.setAttribute('aria-pressed', 'true')
+  button?.classList.add('listening')
+  button?.setAttribute('aria-pressed', 'true')
 }
 async function savePick(key) {
   if (!signed() || v.saving) return

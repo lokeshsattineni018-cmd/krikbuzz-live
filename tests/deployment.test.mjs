@@ -46,8 +46,8 @@ test('Credits doc covers every runtime dependency and shipped asset group', () =
   for (const dep of [...Object.keys(pkg.dependencies), ...Object.keys(cloudPkg.dependencies)]) {
     assert.ok(credits.includes('`' + dep + '`'), `Missing dependency credit: ${dep}`)
   }
-  assert.ok(credits.includes('soccer-jersey-svgrepo-com.svg'))
-  assert.ok(credits.includes('sleeves-navy-orange-football-shirt-svgrepo-com.svg'))
+  assert.ok(credits.includes('public/jersey.js'))
+  assert.ok(credits.includes('UNVERIFIED'))
 })
 test('Relay forwards originless cursor, browser origin, ordered replay and live data', async (t) => {
   const a = await setup(t)

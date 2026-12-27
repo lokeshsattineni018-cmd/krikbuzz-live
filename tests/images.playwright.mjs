@@ -233,12 +233,23 @@ test(
         }
       }
 
-      // Inline player row: 3 borderless slots (2 batters + bowler), responsive sizing
+      // Inline player row: 3 borderless slots (2 batters + bowler), responsive sizing matching compact strip CSS
       assert.equal(metrics.slots.length, 3, `Expected 3 inline player slots at ${width}px`)
-      const expectedJersey = width < 360 ? 38 : width <= 480 ? 44 : width <= 900 ? 46 : 64
+      const expectedJersey = width <= 900 ? Math.max(30, Math.min(36, width * 0.09)) : 48
       for (const c of metrics.slots) {
-        assert.equal(c.svgW, expectedJersey, `Expected ${expectedJersey}px jersey width at ${width}px`)
-        assert.equal(c.svgH, expectedJersey, `Expected ${expectedJersey}px jersey height at ${width}px`)
+        if (width > 900) {
+          assert.equal(c.svgW, 48, `Expected 48px jersey width at ${width}px`)
+          assert.equal(c.svgH, 48, `Expected 48px jersey height at ${width}px`)
+        } else {
+          assert.ok(
+            Math.abs(c.svgW - expectedJersey) <= 0.15,
+            `Expected ~${expectedJersey}px jersey width at ${width}px, got ${c.svgW}`,
+          )
+          assert.ok(
+            Math.abs(c.svgH - expectedJersey) <= 0.15,
+            `Expected ~${expectedJersey}px jersey height at ${width}px, got ${c.svgH}`,
+          )
+        }
         assert.equal(c.viewBox, '0 0 58 58')
         assert.match(c.label, /^Jersey for .+, (India|Australia)$/)
       }
@@ -1149,7 +1160,7 @@ test(
           overflow: document.documentElement.scrollWidth - window.innerWidth,
         }
       })
-      assert.ok(offScore.cacheKeys.includes('krikbuzz-layout-v25'), `Expected krikbuzz-layout-v25 in ${offScore.cacheKeys}`)
+      assert.ok(offScore.cacheKeys.includes('krikbuzz-layout-v26'), `Expected krikbuzz-layout-v26 in ${offScore.cacheKeys}`)
       assert.equal(offScore.brokenImgs, 0)
       assert.ok(offScore.fontsLoaded >= 4, `Expected >= 4 loaded Inter WOFF2 faces offline, got ${offScore.fontsLoaded}`)
       assert.ok(offScore.overflow <= 0)

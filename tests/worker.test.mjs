@@ -91,8 +91,13 @@ test('Offline scorecard gets the shell and dependencies, never API responses or 
     assert.ok((await w.read(file)).length, file)
   assert.equal(w.read('/api/matches/demo'), undefined)
   assert.equal(w.read('/api/auth/me'), undefined)
+  assert.equal(w.read('/api/matches/demo/predictions'), undefined)
   assert.equal(w.read('/api/matches/demo/chat', 'cors', 'POST'), undefined)
   assert.equal(w.read('https://other.example/app.js'), undefined)
+  const appSource = readFileSync('public/app.js', 'utf8')
+  const saveBlock = appSource.match(/function saveScore\(\)\s*\{[\s\S]*?\n\}/)?.[0] || ''
+  assert.match(saveBlock, /\{ teams, id, overs, cycle, deliveries, summaries \}/)
+  assert.doesNotMatch(saveBlock, /token|user|predictions|chat/)
 })
 test('Worker renders the delivered wicket and opens the match when the notification is clicked', async () => {
   const w = worker()

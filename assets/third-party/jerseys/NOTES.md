@@ -1,6 +1,7 @@
 # Third-Party Jersey Assets
 
-**Verification Status:** **UNVERIFIED** (pending repository owner confirmation and paste/approval of final source URL, licence, and author before any merge to `vercel-free`).
+**Verification Status:** **UNVERIFIED — UNUSED & EXCLUDED FROM SHIPPED CODE / BUILDS.**
+All shipped player jerseys (`stripJersey` and `<PlayerJersey>` in `public/jersey.js`) now use the project's first-party vector silhouette authored in commit `7052311`. These SVG Repo reference copies are excluded from `dist/` (`scripts/build.mjs`) and from Vercel builds. Their external licences remain **UNVERIFIED**; visual replacement of `<PlayerJersey>` never marks any external licence cleared.
 
 ## 1. Original Base Template (kept unmodified)
 
@@ -30,7 +31,7 @@
   4. Replaced `style="fill:#F0C419;"` on the torso/sleeves `<polygon>` with `fill="var(--kit-primary,#F0C419)"`.
   5. Replaced `style="fill:#659C35;"` on the 5 collar `<path>` elements and bottom hem `<rect x="14" y="47.5" width="30" height="3"/>` with `fill="var(--kit-secondary,#659C35)"`.
   6. No `<c2pa:manifest>` or external metadata included (unlike `~/Downloads/jersey-recolorable.svg`).
-- **Status:** Used via `public/jersey.js` (`<PlayerJersey>`) with runtime per-slot unique `<defs>` IDs for optional body-clipped light gradient and subtle under-hem shadow.
+- **Status:** Unused in `public/jersey.js` (replaced in UI modal by first-party geometry; kept solely as inactive unshipped reference).
 
 ## 3. Alternate Jersey Asset (unused, kept unmodified)
 

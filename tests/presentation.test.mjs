@@ -302,8 +302,8 @@ test('Feed renders over summaries, filters, wicket card, strip bowler, between-m
   assert.match(htmlIndex, /width="991"\s+height="793"/)
   assert.match(htmlIndex, /<img src="\/k\.svg" alt="" width="34" height="34"/)
   assert.match(htmlIndex, /<nav id="desktop" aria-label="Main">/)
-  assert.match(htmlIndex, /SVG Repo/)
-  assert.doesNotMatch(htmlIndex, /Ashley Seo|DiceBear|\/lab\//i)
+  assert.match(htmlIndex, /Cricsheet/)
+  assert.doesNotMatch(htmlIndex, /Ashley Seo|DiceBear|SVG Repo|\/lab\//i)
 
   const baseState = {
     m: liveM,
