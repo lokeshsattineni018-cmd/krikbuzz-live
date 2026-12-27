@@ -196,12 +196,14 @@ function route(p, replace = false) {
   if (!pages.includes(p) && !extraPages.includes(p)) return
   if (!replace && p !== v.path) history.pushState({}, '', p)
   if (modal.open) modal.close()
+  if (changed) $('#toast').textContent = ''
   if (v.path === '/ask' && p !== '/ask') recognition?.abort()
   v.path = p
   v.innings = undefined
   v.shown = 12
   v.feedUntil = null
   shell()
+  if (!userScrolledOver) scrollOverToLatest($('#strip .over-track'), true)
   redraw(true)
   window.scrollTo(0, 0)
   pageTransition?.cancel()
@@ -244,6 +246,7 @@ function bindOverTrack() {
   const prev = $('[data-step="-1"]', row)
   const next = $('[data-step="1"]', row)
   function update() {
+    if (!track.clientWidth) return
     const end = track.scrollWidth - track.clientWidth - track.scrollLeft < 3
     prev.disabled = track.scrollLeft < 3
     next.disabled = end
@@ -285,7 +288,7 @@ function bindOverTrack() {
   requestAnimationFrame(update)
 }
 function scrollOverToLatest(track, instant = false) {
-  if (!track) return
+  if (!track?.clientWidth) return
   const want = Math.max(0, track.scrollWidth - track.clientWidth)
   userScrolledOver = false
   const btn = $('#strip .over-latest')
@@ -452,6 +455,22 @@ function liveIndicator() {
 }
 
 const sky = $('.sky')
+const mini = $('#mini-score')
+const brand = $('.brand')
+function syncMiniScore() {
+  if (!v.s) return
+  const side = v.s.inChase ? v.s.batting : v.s.defending
+  const summary = v.s.done ? 'Final' : v.s.active.overs + ' ov'
+  const text = (side.code || side.name) + ' ' + v.s.active.runs + '/' + v.s.active.wickets + '\n' + summary
+  if (mini.textContent !== text) mini.textContent = text
+  const label = mini.hidden ? 'Krikbuzz Live' : 'Krikbuzz Live, ' + text.replace('\n', ', ')
+  if (brand.getAttribute('aria-label') !== label) brand.setAttribute('aria-label', label)
+}
+const scoreObserver = new IntersectionObserver(([entry]) => {
+  mini.hidden = entry.isIntersecting || entry.boundingClientRect.bottom > 0
+  syncMiniScore()
+})
+scoreObserver.observe($('#score'))
 const pointerMotion = matchMedia('(min-width: 768px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference)')
 let lean = 0, goal = 0, leanFrame = 0
 function easeHelmet() {
@@ -485,6 +504,7 @@ if (v.path === '/' && motion()) {
 
 let lastHeroSeq = 0
 function score(animate = false) {
+  syncMiniScore()
   const fields = hero(v.s)
   const prev = $('#score').textContent
   for (const [key, val] of Object.entries(fields)) {
@@ -1300,6 +1320,7 @@ function updateProfileStats() {
 function accountModal() {
   if (!signed()) return
   if (!profile.inert) return closeProfile(true)
+  $('#toast').textContent = ''
   profile.innerHTML = `<div class="profile-id">
     <span class="avatar" aria-hidden="true">${initials(v.user.name)}</span>
     <div><strong>${esc(v.user.name)}</strong><small>${esc(v.user.email)}</small></div></div>

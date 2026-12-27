@@ -22,12 +22,9 @@
       imagesrcset="/assets/helmet-aus-160.avif 160w, /assets/helmet-aus-280.avif 280w, /assets/helmet-aus-400.avif 400w, /assets/helmet-aus-640.avif 640w, /assets/helmet-aus-991.avif 991w"
       imagesizes="(max-width: 767px) 26vw, (max-width: 1100px) 28vw, (max-width: 1640px) 31vw, 510px"
     />
-    <link rel="preload" as="font" href="/fonts/inter-latin-400-normal.woff2" type="font/woff2" crossorigin />
-    <link rel="preload" as="font" href="/fonts/inter-latin-500-normal.woff2" type="font/woff2" crossorigin />
-    <link rel="preload" as="font" href="/fonts/inter-latin-600-normal.woff2" type="font/woff2" crossorigin />
-    <link rel="preload" as="font" href="/fonts/inter-latin-700-normal.woff2" type="font/woff2" crossorigin />
-    <link rel="stylesheet" href="/styles.css" />
     <script src="/boot.js"></script>
+    <link rel="stylesheet" href="/styles.css" />
+    <link rel="preload" as="font" href="/fonts/inter-latin-700-normal.woff2" type="font/woff2" crossorigin />
     <script type="module" src="/app.js"></script>
   </head>
   <body>
@@ -35,7 +32,7 @@
     <header class="site-header">
       <div class="top">
         <a href="/" class="brand" aria-label="Krikbuzz Live">
-          <img src="/k.svg" alt="" width="34" height="34" />krikbuzz
+          <img src="/k.svg" alt="" width="34" height="34" /><span class="brand-name">krikbuzz</span><span id="mini-score" hidden></span>
         </a>
         <nav id="desktop" aria-label="Main"></nav>
         <div class="actions">

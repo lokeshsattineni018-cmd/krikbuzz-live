@@ -573,6 +573,19 @@ test(
       }
     }
 
+    // Returning from a route with a hidden strip must reveal the authoritative latest delivery.
+    await page.goto(baseUrl + '/scorecard', { waitUntil: 'networkidle' })
+    await page.locator('#desktop a[href="/"]').click()
+    await page.waitForFunction(() => {
+      const track = document.querySelector('.over-track')
+      return track.clientWidth && track.scrollWidth - track.clientWidth - track.scrollLeft < 3
+    }, null, { timeout: 3000 })
+    await page.locator('.feed-item').first().evaluate(el => el.scrollIntoView())
+    await page.waitForSelector('#mini-score:visible')
+    const mini = await page.locator('#mini-score').innerText()
+    assert.ok(mini.includes(await page.locator('#score').innerText()))
+    assert.ok(mini.includes('IND'))
+
     // Manual horizontal scroll stops auto-scroll and shows Latest pill; keyboard ArrowLeft/End scrolls track
     await page.goto(baseUrl + '/', { waitUntil: 'networkidle' })
     await page.waitForSelector('#strip .player-slot svg.row-jersey')
@@ -1129,7 +1142,7 @@ test(
           overflow: document.documentElement.scrollWidth - window.innerWidth,
         }
       })
-      assert.ok(offScore.cacheKeys.includes('krikbuzz-layout-v24'), `Expected krikbuzz-layout-v24 in ${offScore.cacheKeys}`)
+      assert.ok(offScore.cacheKeys.includes('krikbuzz-layout-v25'), `Expected krikbuzz-layout-v25 in ${offScore.cacheKeys}`)
       assert.equal(offScore.brokenImgs, 0)
       assert.ok(offScore.fontsLoaded >= 4, `Expected >= 4 loaded Inter WOFF2 faces offline, got ${offScore.fontsLoaded}`)
       assert.ok(offScore.overflow <= 0)
