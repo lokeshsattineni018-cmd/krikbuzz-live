@@ -136,7 +136,14 @@ export function createGemini(db, { env = process.env, fetchImpl = globalThis.fet
       if (get('SELECT 1 FROM gemini_leases WHERE id=? AND expires>?', id, ts)) return { wait: true }
       if (pause(ts)) return null
       const u = usage(ts)
-      if (u.today >= limits.rpd || u.recent >= limits.rpm || u.tokens + units > limits.tpm) return null
+      // A cold backfill must not spend the last request available for interactive Ask or moderation.
+      const reserve = task.kind === 'commentary' || task.kind === 'summary' ? 1 : 0
+      if (
+        u.today + reserve >= limits.rpd ||
+        u.recent + reserve >= limits.rpm ||
+        u.tokens + units > limits.tpm
+      )
+        return null
       run('DELETE FROM gemini_requests WHERE ts<=?', ts - day)
       run('DELETE FROM gemini_leases WHERE expires<=?', ts)
       run('DELETE FROM gemini_cache WHERE expires<=?', ts)

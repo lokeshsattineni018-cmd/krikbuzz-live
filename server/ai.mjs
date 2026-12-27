@@ -249,6 +249,12 @@ export function createAI(mode = 'local', { db, gemini, worker = true } = {}) {
       .replace(/^abhi (score|run rate) kya hai$/i, '$1')
       .replace(/^how many sixs$/i, 'how many sixes')
       .replace(/^who is the top scorrer$/i, 'who is the top scorer')
+      .replace(/^how many (more )?runs (are )?required$/i, 'how many runs needed')
+      .replace(/^how many (boundaries|fours|sixes) have been scored$/i, 'how many $1')
+      .replace(/^what happened in the (previous|last) over$/i, 'how many runs in the last over')
+      .replace(/^what happened on the last delivery$/i, 'last delivery')
+      .replace(/^summari[sz]e (the |this )?current innings$/i, 'current score')
+      .replace(/^who won the match$/i, 'who won')
 
     const scoreQuery =
       /^(?:(?:what is|what's|show me|show|tell me) )?(?:the )?(?:current |live |match )?(?:score|scoreboard|crr|run rate)(?: right now| now| so far)?$/i
