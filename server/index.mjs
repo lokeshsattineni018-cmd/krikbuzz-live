@@ -1,3 +1,4 @@
+import { gzipSync } from 'node:zlib'
 import { createServer } from 'node:http'
 import { isIP } from 'node:net'
 import { pipeline } from 'node:stream/promises'
@@ -25,7 +26,7 @@ const types = {
   '.png': 'image/png',
 }
 const assets = new Map()
-function serve(path, res, isProd = process.env.NODE_ENV === 'production') {
+function serve(path, res, isProd, encoding = '') {
   const isDev = !isProd && process.env.NODE_ENV !== 'production'
   const devLabFile = resolve('dev', 'lab-jerseys.js')
   if (!isDev && (path.startsWith('/lab/') || path.startsWith('/__dev/'))) fail(404, 'Page not found.')
@@ -44,7 +45,19 @@ function serve(path, res, isProd = process.env.NODE_ENV === 'production') {
   if (isDev || !assets.has(file)) assets.set(file, readFileSync(file))
   res.setHeader('content-type', types[extname(file)])
   res.setHeader('cache-control', /^\/(assets|fonts)\//.test(path) ? 'public,max-age=86400' : 'no-cache')
-  res.end(assets.get(file))
+  const bytes = assets.get(file)
+  // Only compress public text assets. Never negotiate or cache private JSON here.
+  if (isProd && bytes.length >= 1024 && types[extname(file)].startsWith('text/')) {
+    res.setHeader('vary', 'Accept-Encoding')
+    const gzip = encoding.split(',').find(entry => /^\s*gzip\s*(;|$)/i.test(entry))
+    if (gzip && !/;\s*q=0(?:\.0*)?\s*$/i.test(gzip)) {
+      const key = file + ':gzip'
+      if (!assets.has(key)) assets.set(key, gzipSync(bytes))
+      res.setHeader('content-encoding', 'gzip')
+      return res.end(assets.get(key))
+    }
+  }
+  res.end(bytes)
 }
 export async function jsonBody(req) {
   if (!/^application\/json(?:\s*;|$)/i.test(req.headers['content-type'] || '')) fail(415, 'Send JSON.')
@@ -434,7 +447,7 @@ export function httpHandler(route, isProd = process.env.NODE_ENV === 'production
     res.setHeader('cache-control', 'no-store')
     try {
       const url = new URL(req.url, 'http://localhost')
-      if (!url.pathname.startsWith('/api/')) return serve(url.pathname, res, isProd)
+      if (!url.pathname.startsWith('/api/')) return serve(url.pathname, res, isProd, req.headers['accept-encoding'])
       const payload = await route(req, res, url)
       if (res.writableEnded || res.destroyed) return
       res.setHeader('content-type', 'application/json')
