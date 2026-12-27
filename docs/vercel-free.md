@@ -40,7 +40,7 @@ Under **Environment Variables** enter the following. Remove conflicting old valu
 
 | Variable | Production | Preview |
 |---|---|---|
-| DATABASE_URL | Production pooled URL | Separate preview pooled URL, restricted to vercel-free |
+| DATABASE_URL | Production pooled URL | Separate empty database per preview branch. Scope each pooled URL to its exact Git branch. See [ui-navbar release checks](qa/public-release.md). |
 | APP_ORIGIN | https://krikbuzz-live-ten-sandy.vercel.app | Leave unset so the browser must match the preview hostname |
 | VAPID_SUBJECT | Optional mailto: address you monitor for push | Leave unset |
 | GEMINI_API_KEY | Optional server-side key for Ask | Leave unset |

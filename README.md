@@ -2,14 +2,19 @@
 
 A live T20 match centre with a repeating India v Australia simulation (`demo`, `BALL_MS=2000`), recorded delivery history, fan accounts, over predictions, moderated fan chat, and grounded Gemini commentary/Q&A (with a local Qwen3 0.6B backup for self-hosted Node).
 
-**Live Production URL (Vercel Hobby + Neon PostgreSQL, branch `vercel-free`):** https://krikbuzz-live-ten-sandy.vercel.app (deployed commit `9325682`).
+## Recruitment submission
+
+- [Public demo](https://krikbuzz-live-ten-sandy.vercel.app) runs `vercel-free` at `9325682`. The reviewed UI is on [ui-navbar](https://github.com/lokeshsattineni018-cmd/krikbuzz-live/tree/ui-navbar). The public site still shows the earlier UI.
+- [Release checks and hosting requirements](docs/qa/public-release.md) · [Five-minute recruiter walkthrough](docs/qa/recruiter-walkthrough.md) · [Original evaluation contract](docs/problem.md)
+- For the reviewed UI, use the branch-specific installation below. The Vercel preview currently requires team authentication and lacks a branch-specific database.
+
 
 - **Live judge fan login:** `judge@gmail.com` (**password supplied only in the private submission form — never committed**). Public `/signup` also creates a `fan`. Admin simulation (`POST /api/matches/demo/simulate`) uses a privately seeded admin account.
-- **Honest platform note:** Vercel Hobby enforces a `300 s` WebSocket ceiling. `cloud/server.mjs` issues staggered `1012` reconnects at `270–288 s` so browsers and reconnecting clients resume seamlessly with `?since=LAST` (Run 5: `7,500/7,500` receipts, max `617 ms`, `10/10` recovered); a non-reconnecting plain socket closes cleanly with `1012` at `273.9 s`. An always-on Docker Compose alternative ([deploy/compose.yaml](deploy/compose.yaml)) is also provided and CI-tested (`5,950/5,950`, max `31 ms`).
+- **Hosting limits** apply to the public demo. The function has a 300-second lifetime. Clients must reconnect using the last applied sequence. The cloud clock reconstructs elapsed play on demand. The [long-running Node alternative](deploy/compose.yaml) runs a continuous simulator with persistent SQLite storage.
 
 See [SUBMISSION.md](SUBMISSION.md), [walkthrough](docs/walkthrough.md), [requirements](docs/requirements.md), [load results](docs/load-test-results.md), [live checks](docs/live-check-results.md), [AI verification](docs/ai-results.md), [moderation results](docs/moderation-results.md), [device checklist](docs/manual-checks.md), [dependency audit](docs/dependency-audit.md), and the [project report PDF](docs/Krikbuzz-Live-Project-Report.pdf).
 
-On a clean checkout with Node 24, run `npm ci` and `npm ci --prefix cloud --ignore-scripts`, then `npm test`, `npm run test:contract`, `npm run test:ai`, and `npm run build`. Run `node scripts/live-check.mjs https://krikbuzz-live-ten-sandy.vercel.app --watch` for anonymous live verification, `npm run test:load -- wss://krikbuzz-live-ten-sandy.vercel.app/ws` for the 50-client 5-minute load test (`--quick` for 60 s), `npm run measure:ai -- https://krikbuzz-live-ten-sandy.vercel.app 100` for commentary coverage, and `npm run test:replay` for the 251-delivery 2024 T20 World Cup final Cricsheet check.
+Run `npm test`, `npm run test:contract` and `npm run build` after installing both lockfiles below. The optional `npm run test:ai` requires local model assets. Keep load testing on isolated, authorized targets. Earlier hosted results refer to the revisions in their reports.
 
 ## Judge quick start and test accounts
 
@@ -20,8 +25,11 @@ Open **https://krikbuzz-live-ten-sandy.vercel.app** (`demo` match, no local setu
 With Node 24 installed, run one command per line against an isolated SQLite database:
 
 ```sh
+git clone --branch ui-navbar --single-branch https://github.com/lokeshsattineni018-cmd/krikbuzz-live.git
+cd krikbuzz-live
 npm ci
-AI_MODE=off DB_PATH=data/judge.sqlite npm start
+npm ci --prefix cloud --ignore-scripts
+AI_MODE=off BALL_MS=2000 DB_PATH=data/judge.sqlite npm start
 ```
 
 Open http://localhost:3000. Sign up with a new email and an 8+ character password (always creates a `fan`; `/simulate` returns `403`). [Seed a private administrator](#seed-a-private-administrator) against the same `DB_PATH` to demonstrate admin simulation. Restart with `AI_MODE=local` for local Qwen3 0.6B inference (`~1.13 GiB` RAM), or configure `GEMINI_API_KEY` for cloud inference.
