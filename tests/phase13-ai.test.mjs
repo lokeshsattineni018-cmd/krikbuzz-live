@@ -112,6 +112,80 @@ test('Ask answers the requested subject and only persisted figures at the suppli
   assert.equal((await api('/ask', { question })).answer, result.chase + '. Target ' + result.target + '.')
 })
 
+test('Ask handles wide start, no-ball start, innings break, completed chase, and changing score across repeats', async (t) => {
+  const ai = createAI('off')
+  t.after(() => ai.close())
+  const base = (deliveries) => ({
+    id: 'demo',
+    overs: 20,
+    teams: [
+      { name: 'Australia', code: 'AUS' },
+      { name: 'India', code: 'IND' },
+    ],
+    deliveries,
+  })
+  const wideStart = base([
+    {
+      seq: 1,
+      innings: 1,
+      over: 1,
+      number: 1,
+      legal: false,
+      batter: 'B. Reed',
+      nonStriker: 'J. Ward',
+      bowler: 'A. Kumar',
+      bat: 0,
+      runs: 1,
+      total: 1,
+      wickets: 0,
+      overs: '0.0',
+      crr: null,
+      extras: { wide: 1 },
+      position: 0,
+    },
+  ])
+  const nbStart = base([
+    {
+      seq: 1,
+      innings: 1,
+      over: 1,
+      number: 1,
+      legal: false,
+      batter: 'B. Reed',
+      nonStriker: 'J. Ward',
+      bowler: 'A. Kumar',
+      bat: 4,
+      runs: 5,
+      total: 5,
+      wickets: 0,
+      overs: '0.0',
+      crr: null,
+      extras: { noBall: 1 },
+      position: 0,
+    },
+  ])
+  const { compile } = await import('../server/engine.mjs')
+  const compiled = compile(book)
+  const inn1EndIdx = compiled.findIndex((d) => d.innings === 1 && d.inningsEnd)
+  const innBreak = base(compiled.slice(0, inn1EndIdx + 1))
+
+  assert.equal((await ai.ask('What is the score?', wideStart)).answer, 'Australia 1/0 after 0.0 overs.')
+  assert.match((await ai.ask('Who is on strike?', wideStart)).answer, /B\. Reed is on strike/)
+  assert.equal((await ai.ask('What is the score?', nbStart)).answer, 'Australia 5/0 after 0.0 overs.')
+  assert.match((await ai.ask('How many boundaries?', nbStart)).answer, /1\.$/)
+  assert.match((await ai.ask('What is the required run rate?', innBreak)).answer, /Target 182\. Required rate 9\.10/)
+  assert.equal((await ai.ask('Who is currently batting?', innBreak)).source, 'refusal')
+
+  // Repeated question after a new delivery updates computed figures immediately.
+  const b229 = base(compiled.slice(0, 229))
+  const b230 = base(compiled.slice(0, 230))
+  const a229 = await ai.ask('What is the current score?', b229)
+  const a230 = await ai.ask('What is the current score?', b230)
+  assert.notEqual(a229.answer, a230.answer)
+  assert.match(a229.answer, /17\.2 overs/)
+  assert.match(a230.answer, /17\.3 overs/)
+})
+
 test('Unsupported questions and requests for fabricated or private information fail closed', async (t) => {
   const { ai, engine } = offlineHub(t)
   for (const question of [

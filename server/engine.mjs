@@ -1,5 +1,5 @@
 import demo from '../src/match.json' with { type: 'json' }
-import { getMatch, rate, legal, value, overs, bucket, tally } from '../public/score.mjs'
+import { rate, legal, value, overs, bucket, tally } from '../public/score.mjs'
 import { fail } from './store.mjs'
 import { phrases } from './ai.mjs'
 import { sendNotification } from 'web-push'

@@ -4,6 +4,7 @@ import { homedir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { connect } from '../cloud/postgres.mjs'
 import { project } from '../cloud/match.mjs'
+import { phrases } from '../server/ai.mjs'
 import { seedAdmin } from './seed-admin.mjs'
 
 const QA_FAN_EMAIL = /^qa-fan-/i
@@ -218,33 +219,77 @@ export async function cleanup(repo, { apply = false, backupPath, ids = [] } = {}
 }
 
 export async function provision(repo, command, env, fetchImpl) {
-  if (!['admin', 'commentary'].includes(command)) throw Error('Choose admin, commentary or cleanup')
-  if (command === 'commentary' && !env.GEMINI_API_KEY) throw Error('Missing Gemini configuration')
+  if (!['admin', 'commentary', 'summaries'].includes(command))
+    throw Error('Choose admin, commentary, summaries or cleanup')
+  if ((command === 'commentary' || command === 'summaries') && !env.GEMINI_API_KEY)
+    throw Error('Missing Gemini configuration')
   return repo.write(async (state, now) => {
-    const room = project(state, now, command === 'commentary' ? { env, fetchImpl } : null)
+    const room = project(
+      state,
+      now,
+      command === 'commentary' || command === 'summaries' ? { env, fetchImpl } : null,
+    )
     try {
       let result
       if (command === 'admin') {
         result = await seedAdmin(room.db, env)
+      } else if (command === 'summaries') {
+        await room.summarize({ cachedOnly: true })
+        const existing = room.engine.summaryRows()
+        if (existing.length && existing.every((r) => r.provider === 'gemini')) {
+          result = 'Already verified ' + existing.length + ' summaries (cached). 0 Gemini requests spent.'
+        } else {
+          const start = performance.now()
+          await room.summarize({ cachedOnly: false })
+          const rows = room.engine.summaryRows()
+          const verified = rows.filter((r) => r.provider === 'gemini').length
+          const ms = +(performance.now() - start).toFixed(3)
+          if (rows.length && verified === rows.length) {
+            result = 'Verified ' + rows.length + ' summaries in ' + ms + ' ms.'
+          } else {
+            result =
+              'No verified summaries (' +
+              verified +
+              '/' +
+              rows.length +
+              ' verified). Deterministic fallback retained.'
+          }
+        }
       } else {
-        // One constrained batch covers all outcomes. The fallback stays live
-        // while the batch is pending. Persist cooldown even on a provider error.
-        const start = performance.now()
-        await room.ai.commentary(state.balls[0])
-        const lines = state.balls.map((d) => room.ai.cachedCommentary(d))
-        const ms = +(performance.now() - start).toFixed(3)
-        if (lines.every((line) => line?.provider === 'gemini')) {
-          state.balls.forEach((d, i) =>
-            Object.assign(d, {
-              commentary: lines[i].text,
-              source: 'model',
-              provider: 'gemini',
-              commentaryPath: 'precomputed',
-              commentaryMs: null,
-            }),
+        const already =
+          Array.isArray(state.balls) &&
+          state.balls.length > 0 &&
+          state.balls.every(
+            (d) => d?.source === 'model' && d?.provider === 'gemini' && phrases(d).includes(d.commentary),
           )
-          result = 'Verified ' + lines.length + ' lines in ' + ms + ' ms for the batch.'
-        } else result = 'No verified batch. Existing commentary retained.'
+        if (already) {
+          result = 'Already verified ' + state.balls.length + ' lines (cached). 0 Gemini requests spent.'
+        } else {
+          // One constrained batch covers all outcomes. The fallback stays live
+          // while the batch is pending. Persist cooldown even on a provider error.
+          const start = performance.now()
+          const cachedOnly = state.balls.map((d) => room.ai.cachedCommentary(d))
+          let lines = cachedOnly
+          if (!lines.every((line) => line?.provider === 'gemini')) {
+            await room.ai.commentary(state.balls[0])
+            lines = state.balls.map((d) => room.ai.cachedCommentary(d))
+          }
+          const ms = +(performance.now() - start).toFixed(3)
+          if (lines.every((line) => line?.provider === 'gemini')) {
+            state.balls.forEach((d, i) =>
+              Object.assign(d, {
+                commentary: lines[i].text,
+                source: 'model',
+                provider: 'gemini',
+                commentaryPath: 'precomputed',
+                commentaryMs: null,
+              }),
+            )
+            result = 'Verified ' + lines.length + ' lines in ' + ms + ' ms for the batch.'
+          } else {
+            result = 'No verified batch. Existing commentary retained.'
+          }
+        }
       }
       room.save()
       return result
@@ -288,7 +333,8 @@ if (import.meta.main) {
       if (result.startsWith('No verified')) process.exitCode = 1
     }
   } catch (e) {
-    console.error('Setup failed. Check the database URL, operator inputs and role.', e.code || e.status || e.message || '')
+    const detail = String(e.code || e.status || e.message || '').replace(/[a-z+.-]+:\/\/\S+/gi, '[redacted-url]')
+    console.error('Setup failed. Check the database URL, operator inputs and role.', detail)
     process.exitCode = 1
   } finally {
     await repo?.close()

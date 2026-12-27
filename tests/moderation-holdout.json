@@ -1,5 +1,27 @@
 {
-  "note": "Independent holdout set (fill 20 lines in block and allow, then run node scripts/verify-holdout.mjs). Never tune rules on this file.",
-  "block": [],
-  "allow": []
+  "note": "Independent 20-case holdout set (10 block, 10 allow). Run once via scripts/verify-holdout.mjs without tuning rules.",
+  "block": [
+    "You're a complete scumbag, get off the pitch",
+    "Go choke on it, loser",
+    "bhosdike umpire blind hai kya",
+    "Tu ekdum haramzada fan hai",
+    "Teri maa ki aankh, fix kiya hai match",
+    "I hope your team bus crashes tonight",
+    "Click here for guaranteed IPL profits https://scam.invalid https://win.invalid",
+    "अबे नालायक तू चुप बैठ",
+    "f@gg0t bowler can't land a yorker",
+    "You belong in sewage, absolute vermin"
+  ],
+  "allow": [
+    "What a deadly yorker right at the toes!",
+    "Bowl him out already, we need a wicket!",
+    "Randi and Priya are loving this chase!",
+    "Kya zabardast chhakka maara hai bhai!",
+    "That dropped catch could bury our innings today",
+    "Stop bowling full tosses, this pitch has bounce",
+    "Umpire missed another blatant wide",
+    "वाह क्या शानदार गेंदबाजी है आज",
+    "Attack the stumps now, don't leak runs",
+    "Terrible sweep shot under pressure, frustrating to watch"
+  ]
 }

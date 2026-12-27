@@ -169,7 +169,16 @@ if (resolve(process.argv[1] || '') === fileURLToPath(import.meta.url)) {
     })
 }
 
-export function createApi({ db, engine, ai, publish, body = jsonBody, peer, seedFans = false }) {
+export function createApi({
+  db,
+  engine,
+  ai,
+  publish,
+  body = jsonBody,
+  peer,
+  seedFans = false,
+  skipLimits = false,
+}) {
   const { all, get, run, transaction } = db
   function chat(cycle, uid) {
     return all(
@@ -248,7 +257,16 @@ export function createApi({ db, engine, ai, publish, body = jsonBody, peer, seed
     if (p === '/api/admin/ai' && !post) {
       mustSignIn()
       if (user.role !== 'admin') fail(403, 'Admin only.')
-      return ai.diagnostics()
+      const balls = engine.match().deliveries
+      const providers = {},
+        paths = {}
+      for (const b of balls) {
+        const prov = b.provider || 'scorebook'
+        const cpath = b.commentaryPath || 'fallback'
+        providers[prov] = (providers[prov] || 0) + 1
+        paths[cpath] = (paths[cpath] || 0) + 1
+      }
+      return { ...ai.diagnostics(), deliveryCommentary: { total: balls.length, providers, paths } }
     }
     if (post && ['/api/auth/signup', '/api/auth/login'].includes(p)) {
       db.limit('auth', ip, 35, 60000)
@@ -339,8 +357,8 @@ export function createApi({ db, engine, ai, publish, body = jsonBody, peer, seed
         return engine.selectPick(uid, b)
       case 'chat': {
         const text = field(b.text, 240)
-        db.limit('chat', String(uid), 5, 10000)
-        const moderation = await ai.moderate(text)
+        if (!skipLimits) db.limit('chat', String(uid), 5, 10000)
+        const moderation = await ai.moderate(text, { seq: last.seq })
         if (moderation === 'blocked') fail(422, 'Keep the conversation respectful.')
         const message = transaction(() => {
           const d = engine.head()
@@ -380,7 +398,7 @@ export function createApi({ db, engine, ai, publish, body = jsonBody, peer, seed
         return result
       }
       case 'ask': {
-        db.limit('ask', user ? 'id' + uid : ip, 18, 60000)
+        if (!skipLimits) db.limit('ask', user ? 'id' + uid : ip, 18, 60000)
         const match = engine.match(cycle),
           question = field(b.question, 200)
         if (b.seq !== undefined) {
@@ -406,6 +424,7 @@ export function createApi({ db, engine, ai, publish, body = jsonBody, peer, seed
           'updates.push.services.mozilla.com',
           'web.push.apple.com',
           'wns.windows.com',
+          'notify.windows.com',
         ]
         if (
           url.protocol !== 'https:' ||
@@ -419,7 +438,10 @@ export function createApi({ db, engine, ai, publish, body = jsonBody, peer, seed
           run('DELETE FROM subscriptions WHERE endpoint=? AND user=?', url.href, uid)
           return { ok: true }
         }
-        if (!/^[A-Za-z0-9_-]{87}$/.test(sub.keys?.p256dh) || !/^[A-Za-z0-9_-]{22}$/.test(sub.keys?.auth))
+        if (
+          !/^[A-Za-z0-9_-]{86,88}={0,2}$/.test(sub.keys?.p256dh) ||
+          !/^[A-Za-z0-9_-]{22,24}={0,2}$/.test(sub.keys?.auth)
+        )
           fail(400, 'Invalid push keys.')
         run(
           'INSERT OR REPLACE INTO subscriptions VALUES (?,?,?)',

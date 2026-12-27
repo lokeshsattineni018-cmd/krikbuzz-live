@@ -111,6 +111,7 @@ const tables = [
   'gemini_requests',
   'gemini_leases',
   'gemini_pause',
+  'ai_events',
 ]
 export function project(state, now, gemini) {
   const db = store(':memory:', state.keys)
@@ -123,7 +124,7 @@ export function project(state, now, gemini) {
         }
       }
     })
-    const ai = createAI(gemini ? 'gemini' : 'off', { db, gemini, worker: false })
+    const ai = createAI(gemini ? 'gemini' : 'off', { db, gemini: gemini ? { now: () => now, ...gemini } : gemini, worker: false })
     const close = () => {
       ai.close()
       db.close()
@@ -163,21 +164,17 @@ export function project(state, now, gemini) {
       summaryRows: () => summaries,
     }
     const summaries = []
-    async function summarize() {
-      const local = createAI('off')
-      try {
-        const { cycle, deliveries } = clock.match()
-        for (const d of deliveries.filter((d) => d.inningsEnd)) {
-          const stats = tally(deliveries.filter((x) => x.innings === d.innings))
-          summaries.push({
-            type: 'summary',
-            cycle,
-            innings: d.innings,
-            ...(await local.summary(demo.teams[d.innings - 1].name, stats)),
-          })
-        }
-      } finally {
-        local.close()
+    async function summarize({ cachedOnly = true } = {}) {
+      summaries.length = 0
+      const { cycle, deliveries } = clock.match()
+      for (const d of deliveries.filter((d) => d.inningsEnd)) {
+        const stats = tally(deliveries.filter((x) => x.innings === d.innings))
+        summaries.push({
+          type: 'summary',
+          cycle,
+          innings: d.innings,
+          ...(await ai.summary(demo.teams[d.innings - 1].name, stats, { cachedOnly, seq: d.seq })),
+        })
       }
     }
     function save() {

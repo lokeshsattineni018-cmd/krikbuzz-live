@@ -517,3 +517,83 @@ test(
     }
   },
 )
+
+test('Cloud push accepts padded keys, notify.windows.com, and legacy states without ai_events', async (t) => {
+  const repo = memory()
+  // Simulate an older persisted state snapshot predating ai_events.
+  await repo.write((state) => {
+    delete state.tables.ai_events
+  })
+  const app = await launch(t, repo)
+  const api = client(app)
+  const { token } = await api('/api/auth/signup', { ...account, email: 'push-pad@example.org' })
+  await api(
+    '/push',
+    {
+      subscription: {
+        endpoint: 'https://notify.windows.com/wns2/test-channel',
+        keys: { p256dh: 'A'.repeat(86) + '==', auth: 'B'.repeat(22) + '==' },
+      },
+    },
+    token,
+  )
+  await api(
+    '/push',
+    {
+      subscription: {
+        endpoint: 'https://notify.windows.com/wns2/test-channel',
+        keys: { p256dh: 'A'.repeat(86) + '==', auth: 'B'.repeat(22) + '==' },
+      },
+      remove: true,
+    },
+    token,
+  )
+  assert.equal((await repo.read()).state.tables.subscriptions.length, 0)
+})
+
+test(
+  'PostgreSQL FOR UPDATE lock is released before slow Gemini HTTP calls',
+  { skip: !process.env.KB_TEST_POSTGRES },
+  async (t) => {
+    const repo = await connect(process.env.KB_TEST_POSTGRES, 'kb_pg_lock_' + process.pid)
+    t.after(() => repo.close())
+    let enteredFetch
+    const fetchStarted = new Promise((r) => {
+      enteredFetch = r
+    })
+    const gemini = {
+      env: { GEMINI_API_KEY: 'pg-lock-test-key', GEMINI_RPM: '20', GEMINI_RPD: '20', GEMINI_TIMEOUT_MS: '2500' },
+      fetchImpl: async (_, req) => {
+        enteredFetch?.()
+        enteredFetch = null
+        await new Promise((r) => setTimeout(r, 900))
+        const schema = JSON.parse(req.body).generationConfig.responseJsonSchema
+        const answer = Object.fromEntries(
+          Object.entries(schema.properties).map(([k, field]) => [k, field.enum.at(-1)]),
+        )
+        return Response.json({
+          candidates: [{ finishReason: 'STOP', content: { parts: [{ text: JSON.stringify(answer) }] } }],
+        })
+      },
+    }
+    const app = await launch(t, repo, gemini)
+    const api = client(app)
+    const slowAsk = api('/ask', { question: 'top scorer' })
+    await fetchStarted
+
+    const startedAt = performance.now()
+    const fan = await api('/api/auth/signup', { ...account, email: 'pg-concurrent-' + randomUUID() + '@example.org' })
+    const match = await api('')
+    const openOver = match.deliveries.at(-1).over + 1
+    await api(
+      '/predictions',
+      { cycle: match.cycle, innings: match.deliveries.at(-1).innings, over: openOver, bucket: '6-10' },
+      fan.token,
+    )
+    const lockElapsed = performance.now() - startedAt
+    assert.ok(lockElapsed < 350, 'PostgreSQL writes blocked behind Gemini HTTP: ' + lockElapsed + 'ms')
+
+    const askRes = await slowAsk
+    assert.equal(askRes.provider, 'gemini')
+  },
+)

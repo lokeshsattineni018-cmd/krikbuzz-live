@@ -82,8 +82,7 @@ function payload({ kind, facts, fields }) {
   })
 }
 
-function retryMs(response, body, now) {
-  const retry = response.headers.get('retry-after')
+function retryMs(retry, body, now) {
   let ms = 0
   if (retry) ms = /^\d+$/.test(retry) ? Number(retry) * 1000 : Math.max(0, (Date.parse(retry) || now) - now)
   const details = body?.error?.details
@@ -96,7 +95,34 @@ function retryMs(response, body, now) {
   }
   return Math.max(minute, ms)
 }
-export function createGemini(db, { env = process.env, fetchImpl = globalThis.fetch, now = Date.now } = {}) {
+
+export async function callGeminiApi({ endpoint, key, body, timeout }, fetchImpl = globalThis.fetch, signal) {
+  const started = performance.now()
+  try {
+    const response = await fetchImpl(endpoint, {
+      method: 'POST',
+      redirect: 'error',
+      signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(timeout)]) : AbortSignal.timeout(timeout),
+      headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
+      body,
+    })
+    const json = await response.json().catch(() => null)
+    return {
+      ok: response.ok,
+      status: response.status,
+      retryAfter: response.headers?.get?.('retry-after') ?? null,
+      json,
+      elapsedMs: Math.round(performance.now() - started),
+    }
+  } catch {
+    return { networkError: true, elapsedMs: Math.round(performance.now() - started) }
+  }
+}
+
+export function createGemini(
+  db,
+  { env = process.env, fetchImpl = globalThis.fetch, now = Date.now, onEvent, transport } = {},
+) {
   const key = env.GEMINI_API_KEY?.trim()
   if (!key) return null
   const limits = settings(env)
@@ -164,46 +190,44 @@ export function createGemini(db, { env = process.env, fetchImpl = globalThis.fet
     )
     console.warn('Gemini paused (' + reason + '). Using local inference.')
   }
-  async function execute(id, task, body) {
-    const owner = randomUUID()
-    // Serialized UTF-8 bytes plus protocol headroom provide a conservative input estimate.
-    const state = claim(id, task, Buffer.byteLength(body) + 256, owner)
-    if (!state) return null
-    if (state.hit) return state.hit
-    if (state.wait) {
-      // A different process owns this prompt. Wait briefly for its validated result.
-      const until = Date.now() + timeout
-      while (!closed && Date.now() < until) {
-        await delay(80, undefined, { signal: stop.signal })
-        if (closed) return null
-        const hit = read(id, task)
-        if (hit) return hit
-        if (!get('SELECT 1 FROM gemini_leases WHERE id=?', id)) break
-      }
-      return null
-    }
+  function recordResult(id, task, started, owner, outcome) {
     try {
-      const signal = AbortSignal.any([stop.signal, AbortSignal.timeout(timeout)])
-      const response = await fetchImpl(endpoint, {
-        method: 'POST',
-        redirect: 'error',
-        signal,
-        headers: { 'content-type': 'application/json', 'x-goog-api-key': key },
-        body,
-      })
-      const json = await response.json().catch(() => null)
       if (closed) return null
-      if (!response.ok) {
-        const wait =
-          response.status === 429
-            ? retryMs(response, json, now())
-            : response.status >= 500
-              ? minute
-              : 5 * minute
-        backOff('HTTP ' + response.status, wait)
+      const elapsedMs = outcome.elapsedMs ?? Math.round(performance.now() - started)
+      if (outcome.networkError) {
+        // Neither provider error bodies nor request headers are logged.
+        backOff('network or timeout', minute)
+        onEvent?.({
+          feature: task.kind,
+          seq: task.seq ?? null,
+          cache: 'miss',
+          model,
+          elapsedMs,
+          outcome: 'network_timeout',
+          used: false,
+        })
         return null
       }
-      const candidate = json?.candidates?.[0]
+      if (!outcome.ok) {
+        const wait =
+          outcome.status === 429
+            ? retryMs(outcome.retryAfter, outcome.json, now())
+            : outcome.status >= 500
+              ? minute
+              : 5 * minute
+        backOff('HTTP ' + outcome.status, wait)
+        onEvent?.({
+          feature: task.kind,
+          seq: task.seq ?? null,
+          cache: 'miss',
+          model,
+          elapsedMs,
+          outcome: 'http_' + outcome.status,
+          used: false,
+        })
+        return null
+      }
+      const candidate = outcome.json?.candidates?.[0]
       let result
       if (candidate?.finishReason === 'STOP') {
         try {
@@ -216,6 +240,15 @@ export function createGemini(db, { env = process.env, fetchImpl = globalThis.fet
       }
       if (!result) {
         backOff('invalid reply', minute)
+        onEvent?.({
+          feature: task.kind,
+          seq: task.seq ?? null,
+          cache: 'miss',
+          model,
+          elapsedMs,
+          outcome: 'invalid_reply',
+          used: false,
+        })
         return null
       }
       run(
@@ -224,14 +257,110 @@ export function createGemini(db, { env = process.env, fetchImpl = globalThis.fet
         JSON.stringify(result),
         now() + 30 * day,
       )
+      onEvent?.({
+        feature: task.kind,
+        seq: task.seq ?? null,
+        cache: 'miss',
+        model,
+        elapsedMs,
+        outcome: result.verdict ? 'verdict_' + result.verdict : 'accepted',
+        used: true,
+      })
       return result
-    } catch {
-      // Neither provider error bodies nor request headers are logged.
-      backOff('network or timeout', minute)
-      return null
     } finally {
-      if (!closed) run('DELETE FROM gemini_leases WHERE id=? AND owner=?', id, owner)
+      if (!closed && owner) run('DELETE FROM gemini_leases WHERE id=? AND owner=?', id, owner)
     }
+  }
+  async function execute(id, task, body) {
+    const owner = randomUUID(),
+      started = performance.now()
+    // Serialized UTF-8 bytes plus protocol headroom provide a conservative input estimate.
+    const state = claim(id, task, Buffer.byteLength(body) + 256, owner)
+    if (!state) {
+      const reason = pause(now()) ? 'paused' : 'budget'
+      onEvent?.({
+        feature: task.kind,
+        seq: task.seq ?? null,
+        cache: reason,
+        model,
+        elapsedMs: Math.round(performance.now() - started),
+        outcome: 'fallback',
+        used: false,
+      })
+      return null
+    }
+    if (state.hit) {
+      onEvent?.({
+        feature: task.kind,
+        seq: task.seq ?? null,
+        cache: 'hit',
+        model,
+        elapsedMs: Math.round(performance.now() - started),
+        outcome: 'accepted',
+        used: true,
+      })
+      return state.hit
+    }
+    if (state.wait) {
+      if (transport?.defer) {
+        transport.defer({ waitOnly: true, id, task, timeout, started, model })
+      }
+      // A different process owns this prompt. Wait briefly for its validated result.
+      const until = Date.now() + timeout
+      while (!closed && Date.now() < until) {
+        await delay(80, undefined, { signal: stop.signal })
+        if (closed) return null
+        const hit = read(id, task)
+        if (hit) {
+          onEvent?.({
+            feature: task.kind,
+            seq: task.seq ?? null,
+            cache: 'coalesced',
+            model,
+            elapsedMs: Math.round(performance.now() - started),
+            outcome: 'accepted',
+            used: true,
+          })
+          return hit
+        }
+        if (!get('SELECT 1 FROM gemini_leases WHERE id=?', id)) break
+      }
+      onEvent?.({
+        feature: task.kind,
+        seq: task.seq ?? null,
+        cache: 'coalesced',
+        model,
+        elapsedMs: Math.round(performance.now() - started),
+        outcome: 'fallback',
+        used: false,
+      })
+      return null
+    }
+    if (transport?.defer) {
+      transport.defer({ waitOnly: false, id, task, owner, endpoint, key, body, timeout, started, model })
+    }
+    const outcome = await callGeminiApi({ endpoint, key, body, timeout }, fetchImpl, stop.signal)
+    return recordResult(id, task, started, owner, outcome)
+  }
+  function settle(job, outcome) {
+    if (closed) return null
+    if (job.waitOnly) {
+      const hit = read(job.id, job.task)
+      onEvent?.({
+        feature: job.task.kind,
+        seq: job.task.seq ?? null,
+        cache: 'coalesced',
+        model,
+        elapsedMs: outcome?.elapsedMs ?? Math.round(performance.now() - job.started),
+        outcome: hit ? 'accepted' : 'fallback',
+        used: !!hit,
+      })
+      transport?.settled?.set(job.id, hit ?? null)
+      return hit ?? null
+    }
+    const result = recordResult(job.id, job.task, job.started, job.owner, outcome)
+    transport?.settled?.set(job.id, result ?? null)
+    return result
   }
   function prepare(task) {
     const body = payload(task)
@@ -241,11 +370,26 @@ export function createGemini(db, { env = process.env, fetchImpl = globalThis.fet
     }
     function resolve() {
       if (closed) return Promise.resolve(null)
+      if (transport?.settled?.has(id)) return Promise.resolve(transport.settled.get(id))
       const hit = peek()
-      if (hit) return Promise.resolve(hit)
+      if (hit) {
+        onEvent?.({
+          feature: task.kind,
+          seq: task.seq ?? null,
+          cache: 'hit',
+          model,
+          elapsedMs: 0,
+          outcome: hit.verdict ? 'verdict_' + hit.verdict : 'accepted',
+          used: true,
+        })
+        return Promise.resolve(hit)
+      }
       if (!pending.has(id)) {
         const result = execute(id, task, body)
-          .catch(() => null)
+          .catch((e) => {
+            if (e?.defer) throw e
+            return null
+          })
           .finally(() => pending.delete(id))
         pending.set(id, result)
       }
@@ -267,6 +411,7 @@ export function createGemini(db, { env = process.env, fetchImpl = globalThis.fet
   }
   return {
     prepare,
+    settle,
     status,
     close() {
       closed = true

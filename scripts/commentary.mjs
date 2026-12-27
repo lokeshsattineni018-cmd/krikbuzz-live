@@ -6,6 +6,7 @@ import { stats, targets } from './load-test.mjs'
 
 export function summarize(balls) {
   const providers = {},
+    paths = {},
     timings = {}
   let model = 0,
     fallback = 0,
@@ -24,6 +25,8 @@ export function summarize(balls) {
     }
     const key = d.provider ?? 'scorebook'
     providers[key] = (providers[key] ?? 0) + 1
+    const cpath = d.commentaryPath ?? 'unknown'
+    paths[cpath] = (paths[cpath] ?? 0) + 1
     if (Number.isFinite(d.commentaryMs)) (timings[d.commentaryPath] ??= []).push(d.commentaryMs)
     else untimed++
   }
@@ -35,6 +38,7 @@ export function summarize(balls) {
     fallback,
     invalid,
     providers,
+    paths,
     untimed,
     latency: Object.fromEntries(Object.entries(timings).map(([key, values]) => [key, stats(values)])),
   }
