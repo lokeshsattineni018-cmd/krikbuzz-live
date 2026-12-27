@@ -2280,8 +2280,6 @@ tbody tr:last-child th {
   width: 100%;
   border-radius: 100px;
   background: var(--surface-2);
-}
-  background: #edf1f6;
   height: 12px;
   margin-top: 0.33em;
   overflow: hidden;

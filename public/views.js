@@ -494,7 +494,7 @@ export function strip(s, m = null) {
     '<button type="button" class="over-latest" data-action="over-latest" hidden>Back to live</button>' +
     replayButton(data.last) +
     '</div><div class="delivery-detail" popover="auto" role="dialog" aria-label="Delivery details"></div></div>' +
-    '<p class="sr-only" id="over-live" aria-live="polite" aria-atomic="true">' +
+    '<p class="sr-only" id="over-live">' +
     esc(latestBallAnnouncement(s)) +
     '</p>'
   )
