@@ -71,7 +71,7 @@ Restart with `npm run dev`. The server loads .env on startup. A pre-existing env
 3. Open Ask the match. You can inspect the answer's provider field in the network response. A successful Gemini reply or cache hit says `gemini`. A local reply says `qwen`. The scorebook supplies a last-resort answer. Unrecognized questions may go to Gemini to choose a supported calculation.
 4. On a fresh database, a positive cache count means a Gemini response passed validation. On a reused database, a cache hit can come from earlier runs, even if the key has since changed. A 403 can indicate a key or access problem. After correcting configuration, restart and allow any recorded cooldown to expire.
 
-With no key, auto mode uses local Qwen. To force local processing set `AI_MODE=local`. For deterministic tests without an LLM use `AI_MODE=off`. Qwen stays available for chat moderation in both auto and local modes. Fan chat and account details stay local. Unfamiliar Ask questions may be sent to Google for classification. Avoid personal details.
+With no key, auto mode uses local Qwen. To force local processing set `AI_MODE=local`. For deterministic tests without an LLM use `AI_MODE=off`. Qwen stays available for chat moderation in both auto and local modes. With Gemini enabled, unfamiliar questions may go to Google for classification and chat text may go to Google for moderation after local filtering. The model does not need account credentials. Avoid personal details.
 
 ### Cloud budget and caching
 
@@ -82,7 +82,7 @@ With no key, auto mode uses local Qwen. To force local processing set `AI_MODE=l
 | GEMINI_INPUT_TPM | 12000 | Estimated input budget per minute, using the UTF-8 bytes of the request plus 256 units of headroom per call |
 | GEMINI_TIMEOUT_MS | 4500 | Request timeout before local fallback |
 
-These are app limits. Check your project quota and lower them if necessary. Zero disables cloud processing. Input estimates can differ from Google's token meter. Other apps or databases using the same Google project can consume its quota independently. Keep the SQLite file persistent and shared by both hubs. A fresh file starts a fresh counter.
+On Node, commentary and summary jobs leave the final request in each minute and day window for interactive use. Input units remain shared. These are app limits. Check your project quota and lower them if necessary. Zero disables cloud processing. Input estimates can differ from Google's token meter. Other apps or databases using the same Google project can consume its quota independently. Keep the SQLite file persistent and shared by both hubs. A fresh file starts a fresh counter.
 
 - A new demo typically uses one request for the 14 independent delivery types and one for the completed first innings. The commentary batch uses the outcome, extras, dismissal type and recorded shot. The scorer supplies player names locally. Each delivery starts with a cached or scorebook line, and late AI text updates it asynchronously.
 - Ask computes the record at the requested sequence first. Equivalent questions with identical answer facts share a reply. A change to a relevant figure creates a new cache key. The current seq and overs are attached to each response separately.
@@ -114,6 +114,18 @@ The mobile bottom bar links to all six pages. The desktop header includes the As
 
 - **Player jersey vector template**: Rendered inline by `public/jersey.js` from `assets/third-party/jerseys/soccer-jersey-template.svg` (derived from `assets/third-party/jerseys/soccer-jersey-svgrepo-com.svg`, [SVG Repo License](https://www.svgrepo.com/page/licensing/#SVG%20Repo), exact source URL & owner sign-off marked `UNVERIFIED` in `assets/third-party/jerseys/NOTES.md`). Alternate kit `sleeves-navy-orange-football-shirt-svgrepo-com.svg` ([SVG Repo #349261](https://www.svgrepo.com/svg/349261/sleeves-navy-orange-football-shirt/), `dwdyer`, [PD License](https://www.svgrepo.com/page/licensing/#PD)) is kept unused in assets only. Fictional demo players get deterministic hash numbers; real Cricsheet replay players render initials only. See [docs/credits.md](docs/credits.md) for all runtime packages and fonts.
 - **2024 T20 World Cup replay data**: [Cricsheet](https://cricsheet.org/) ([ODC-By 1.0](https://opendatacommons.org/licenses/by/1-0/)). See [docs/credits.md](docs/credits.md).
+
+## Release verification
+
+See the [Phase 13 report](docs/qa/final-report.md), [requirement matrix](docs/qa/requirements-matrix.md) and [five-minute walkthrough](docs/qa/recruiter-walkthrough.md). The measurements are local. The public site at the top of this guide runs on a separate branch.
+
+To repeat the [synchronized WebSocket measurements](docs/qa/websocket-performance.md), run these commands one at a time after installing dependencies. Each starts isolated local services. The final command requires redis-server on PATH.
+
+```sh
+node tests/phase13-realtime.mjs fanout
+node tests/phase13-realtime.mjs recovery
+node tests/phase13-realtime.mjs redis
+```
 
 ## Test and package
 
@@ -193,7 +205,7 @@ Innings and over inputs are one-based. A prediction is accepted only for the nex
 
 The scorer computes facts from stored balls at the requested cursor. Supported questions cover scores, run rates, targets, top scorers, batter runs, counts, partnership, strike, last delivery, wickets and the effect of a six. For new wording the model chooses an allowed calculation or unsupported. The cached choice is re-evaluated at the requested cursor. Incorrect classification is possible. Explicit team and player names are matched in English. Use AI_MODE=local to keep questions local. No arbitrary model-generated number is accepted.
 
-Gemini uses structured replies constrained to approved factual wordings, and the server checks each response against its allowed values. Qwen3 0.6B uses grammar-constrained inference through node-llama-cpp. Both models select wording for facts computed by the scorer. An innings summary includes three computed highlights. Moderation combines normalized abuse checks with a local two-label classifier. A small classifier can miss abuse or reject benign text.
+Gemini uses structured replies constrained to approved factual wordings, and the server checks each response against its allowed values. Qwen3 0.6B uses grammar-constrained inference through node-llama-cpp. Both models select wording for facts computed by the scorer. An innings summary includes three computed highlights. Moderation combines normalized abuse checks with a two-label classifier when a provider is available. A small classifier can miss abuse or reject benign text.
 
 The score stream never waits for either model. If both fail, the scorer still supplies deterministic text and the local abuse filter remains active. Run the separate model check before presenting the project.
 

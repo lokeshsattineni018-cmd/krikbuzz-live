@@ -1,0 +1,9 @@
+# Phase 13 release handoff
+
+Last application revision `f591b08` on `ui-navbar`. Starting remote `c213177`. The owner explicitly approved the separate earlier UI commit `cbabf85`. Production is `vercel-free`. Keep the GitHub push confined to `ui-navbar`. No merge, force push, live load test or production deployment is authorized.
+
+- Completed the [QA review](docs/qa/final-report.md), [14 fixes](docs/qa/bug-fixes.md), [command record](docs/qa/verification-log.md), [traceability](docs/qa/requirements-matrix.md) and [walkthrough](docs/qa/recruiter-walkthrough.md).
+- Production build passed. 121 Node, 4 browser, 1 portable and 2 Docker context checks passed, 0 failed. 16 contracts are included. Two synchronized local 50-client windows each received 5,000/5,000, P95 3 ms, maximum 8 ms across both. Two sets of ten recovery cases passed. No Gemini traffic.
+- Six routes and 66 route/width combinations, 14 primary axe checks, six reflow checks, 239 live events in ten minutes. LCP 2.18 s on short and 3.01 s on long history. Local evidence is ignored in `artifacts/phase-13/`. The local candidate listener uses port 4316, temporary state and AI off.
+- Release checks after the documentation commit are to compare `git rev-parse HEAD` with `git ls-remote github refs/heads/ui-navbar`, inspect the matching Competition checks job and verify the [preview](https://krikbuzz-live-git-ui-navbar-lokeshsattineni018-cmds-projects.vercel.app) target, alias and health. Use the current commit's status. The previous remote result predates the fixes.
+- Remaining gates include hosted performance, real device and provider evidence, local Docker unavailability, format warnings, and confirmation of the recorded 20-over and SQLite/PostgreSQL scope. See [deployment readiness](docs/qa/deployment-readiness.md). Before any next release work, verify branch and clean status and read the current CI and preview evidence.

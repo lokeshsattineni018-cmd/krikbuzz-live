@@ -44,3 +44,17 @@ The recovery command tested real wall-clock pauses with a faster local engine cl
 |403–430 repeated ×5|231, 235, 239, 243, 247|233, 237, 241, 245, 249|2 each|235, 239, 243, 247, 251|
 
 Redis plus shared local SQLite passed on two hubs. Both received message IDs 1–5, the sixth hit 429, a pick settled at 10, and duplicate bus signals did not duplicate balls. The publisher was stopped after 239. The survivor saw 231–243 once, and the rejoined client saw 240–243. Actual creation gaps were 713–760 ms under an accelerated 700 ms test clock. There is no permanent elected leader. Both processes can tick, with the transactional due time fencing each write. This evidence applies to one host with shared SQLite, not two MongoDB nodes or Vercel. Redis command exit 0. Fanout and recovery produced complete result files before a session interruption. Rerun records are tracked in the final report where available.
+
+## Clean archive repeat
+
+The same commands ran sequentially against revision `7a39989` in a second directory. Fanout and recovery each exited 0. The later application change only enlarged CSS hit areas and added a browser assertion. Raw samples are in the local final archive under `artifacts/phase-13/realtime/`. Logs in the worktree are `logs/repeat-fanout.log` and `logs/repeat-recovery.log` under the Phase 13 evidence folder.
+
+| Connected/requested | Live range | Received/expected | Min ms | Mean ms | Median ms | P95 ms | P99 ms | Max ms |
+|---|---|---|---:|---:|---:|---:|---:|---:|
+| 1/1 | 231–235 | 5/5 | 0 | 1.2 | 1 | 2 | 2 | 2 |
+| 10/10 | 231–240 | 100/100 | 0 | 1.3 | 1 | 3 | 3 | 3 |
+| 50/50 | 231–330 | 5000/5000 | 0 | 1.6524 | 2 | 3 | 4 | 4 |
+
+Again all anomaly, error and disconnect counts were zero. In the 50-client repeat, the start and end timestamps were 1798350350379 and 1798350458055 ms since epoch, including drain. Creation gaps were 1,059–1,067 ms. Server CPU was 1,083.44 ms and RSS moved from 32,034,896 to 31,806,000 bytes, peak 75,712 KiB. Across both synchronized 50-client runs, the largest observed delay was 8 ms.
+
+All ten recovery scenarios passed again. Pauses of 5,004, 15,008, 30,009 and 60,003 ms missed 32, 98, 197 and 394 events. The interrupted replay advanced from 231 to 256 before reconnecting again and receiving the remainder through 461 followed by live balls. Each of five short disconnects missed two records. Counts depend on tick alignment.
