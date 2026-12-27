@@ -392,7 +392,7 @@ export function renderStripRow(data) {
   const partnershipHtml = `<div class="strip-meta-line">
     <b>Partnership</b>
     <span class="slot-score"><b class="slot-runs">${data.stand.runs}</b>
-    <small class="slot-balls">off ${data.stand.balls}</small></span>
+    <small class="slot-balls">(${data.stand.balls})</small></span>
     <span class="last-fall">Last wicket <strong>${esc(data.lastWkt)}</strong></span>
   </div>`
   const bowlHtml = data.bowler
